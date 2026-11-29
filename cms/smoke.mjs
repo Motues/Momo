@@ -261,7 +261,23 @@ await sleep(100)
 if (app.querySelector('.media-lightbox')) throw new Error('FAIL: 大图详情未关闭')
 console.log('PASS: 媒体库多选开关、详情操作与大图开关正常')
 
-// ---------- 11. 编辑器：从媒体库插入图片 ----------
+// ---------- 10.1 媒体库：分组顺序可在「博客顺序 / ID 顺序」之间切换 ----------
+const orderBlog = document.getElementById('media-order-blog')
+const orderId = document.getElementById('media-order-id')
+if (!orderBlog || !orderId) throw new Error('FAIL: 媒体库缺少分组顺序切换')
+orderId.click()
+await sleep(300)
+if (!orderId.classList.contains('active') || orderBlog.classList.contains('active')) {
+  throw new Error('FAIL: 切到 ID 顺序后按钮状态未更新')
+}
+orderBlog.click()
+await sleep(300)
+if (!orderBlog.classList.contains('active') || orderId.classList.contains('active')) {
+  throw new Error('FAIL: 切回博客顺序后按钮状态未更新')
+}
+console.log('PASS: 媒体库分组顺序可切换（博客顺序 / ID 顺序）')
+
+// ---------- 11. 编辑器：从媒体库一次插入多张图片 ----------
 await render(renderEditor, 'markdown')
 const editorMd = await waitFor(() => document.getElementById('md-editor'), 10000)
 if (!editorMd) throw new Error('FAIL: 编辑器未渲染')
@@ -272,10 +288,37 @@ if (!(await waitFor(() => app.querySelector('.media-picker-dialog'), 5000))) {
 if (!(await waitFor(() => app.querySelector('.picker-item'), 15000))) {
   throw new Error('FAIL: 选图弹窗没有列出本文图片')
 }
-app.querySelector('.media-picker-dialog .media-lightbox-close').click()
+const pickerItems = app.querySelectorAll('.picker-item')
+if (pickerItems.length < 2) throw new Error('FAIL: 测试文章图片不足 2 张，无法验证多选插入')
+pickerItems[0].click()
+pickerItems[1].click()
 await sleep(100)
-if (app.querySelector('.media-picker-dialog')) throw new Error('FAIL: 选图弹窗未关闭')
-console.log('PASS: 编辑器可从媒体库选图')
+const pickerInsert = document.getElementById('picker-insert')
+if (!pickerInsert || pickerInsert.disabled || !pickerInsert.textContent.includes('插入 2 张')) {
+  throw new Error('FAIL: 多选后「插入」按钮状态不正确: ' + (pickerInsert?.textContent || '缺失'))
+}
+pickerInsert.click()
+await sleep(300)
+if (app.querySelector('.media-picker-dialog')) throw new Error('FAIL: 插入后选图弹窗未关闭')
+const inserted = editorMd.value.match(/!\[[^\]]*\]\(\.\/[^)]+\)/g) || []
+if (inserted.length < 2) throw new Error('FAIL: 一次插入多张图片失败: ' + editorMd.value)
+console.log('PASS: 编辑器可从媒体库一次插入多张图片')
+
+// 关闭多选后恢复「点一张即插入」
+document.getElementById('tool-media').click()
+if (!(await waitFor(() => app.querySelector('.picker-item'), 15000))) {
+  throw new Error('FAIL: 第二次打开选图弹窗没有列出图片')
+}
+const multiToggle = document.getElementById('picker-multi')
+if (!multiToggle) throw new Error('FAIL: 选图弹窗缺少多选开关')
+multiToggle.click()
+await sleep(100)
+const beforeSingle = editorMd.value.length
+app.querySelector('.picker-item').click()
+await sleep(200)
+if (app.querySelector('.media-picker-dialog')) throw new Error('FAIL: 单选模式点击图片后弹窗未关闭')
+if (editorMd.value.length <= beforeSingle) throw new Error('FAIL: 单选模式点击图片未插入引用')
+console.log('PASS: 关闭多选后恢复点一张即插入')
 
 function closeDialog() {
   const btns = [...app.querySelectorAll('.media-upload-dialog .modal-actions .btn')]

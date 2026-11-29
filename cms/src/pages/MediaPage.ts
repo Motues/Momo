@@ -1,6 +1,6 @@
 // MediaPage.ts — 媒体库：浏览 / 图床弹窗上传 / 复制引用 / 重命名 / 替换 / 移动 / 删除 / 未引用清理
 import { api } from '../api'
-import type { MediaArticleTarget, MediaEstimate, MediaItem, MediaList, MediaScope } from '../types'
+import type { MediaArticleTarget, MediaEstimate, MediaItem, MediaList, MediaOrder, MediaScope } from '../types'
 import { el } from '../dom'
 import { createSelect, type SelectControl } from '../select'
 import { toast } from '../ui'
@@ -21,6 +21,8 @@ import { pageHeader } from './header'
 interface MediaState {
   scope: MediaScope
   q: string
+  /** 分组顺序：博客顺序（置顶 → 日期）/ ID 顺序（文章路径） */
+  order: MediaOrder
   list: MediaList | null
   /** 批量选择：默认关闭，关闭时卡片上没有多选框 */
   batchMode: boolean
@@ -63,10 +65,22 @@ const STATUS_TEXT: Record<QueueStatus, string> = {
   error: '上传失败',
 }
 
+// 分组顺序记在 localStorage：下次打开媒体库沿用上次的选择
+const ORDER_KEY = 'cms-media-order'
+
+function readOrder(): MediaOrder {
+  try {
+    return localStorage.getItem(ORDER_KEY) === 'id' ? 'id' : 'blog'
+  } catch {
+    return 'blog'
+  }
+}
+
 export async function renderMedia(root: HTMLElement) {
   const state: MediaState = {
     scope: 'blog',
     q: '',
+    order: readOrder(),
     list: null,
     batchMode: false,
     selected: new Set(),
@@ -111,6 +125,29 @@ export async function renderMedia(root: HTMLElement) {
       debouncedLoad()
     },
   })
+
+  // 分组顺序切换：博客顺序（置顶 → 发布日期倒序）/ ID 顺序（文章路径字母序）
+  const orderBlogBtn = el('button', {
+    class: 'view-btn' + (state.order === 'blog' ? ' active' : ''),
+    id: 'media-order-blog',
+    type: 'button',
+    title: '博客顺序：置顶优先，其次发布日期倒序',
+    onclick: () => setOrder('blog'),
+  }, ['博客顺序'])
+  const orderIdBtn = el('button', {
+    class: 'view-btn' + (state.order === 'id' ? ' active' : ''),
+    id: 'media-order-id',
+    type: 'button',
+    title: 'ID 顺序：按文章路径字母序',
+    onclick: () => setOrder('id'),
+  }, ['ID 顺序'])
+  const orderToggle = el('div', {
+    class: 'view-toggle',
+    id: 'media-order',
+    role: 'group',
+    title: '媒体库分组顺序',
+    'aria-label': '媒体库分组顺序',
+  }, [orderBlogBtn, orderIdBtn])
 
   const countEl = el('span', { class: 'cms-count', id: 'media-count' })
   const notice = el('div', { class: 'media-notice', id: 'media-notice', hidden: true })
@@ -157,6 +194,7 @@ export async function renderMedia(root: HTMLElement) {
     el('div', { class: 'cms-toolbar' }, [
       el('div', { class: 'media-tabs', role: 'tablist' }, [tabBlog, tabPublic]),
       searchInput,
+      orderToggle,
       batchToggle,
       unusedBtn,
       countEl,
@@ -186,6 +224,25 @@ export async function renderMedia(root: HTMLElement) {
     timer = window.setTimeout(() => void load(), 250)
   }
 
+  // 排序控件只对博客图片有意义（public 的分组是普通目录，没有博客顺序）
+  function syncOrderUi() {
+    orderBlogBtn.classList.toggle('active', state.order === 'blog')
+    orderIdBtn.classList.toggle('active', state.order === 'id')
+    orderToggle.hidden = state.scope !== 'blog'
+  }
+
+  function setOrder(order: MediaOrder) {
+    if (state.order === order) return
+    state.order = order
+    try {
+      localStorage.setItem(ORDER_KEY, order)
+    } catch {
+      /* localStorage 不可用时只在本次会话生效 */
+    }
+    syncOrderUi()
+    void load()
+  }
+
   function setScope(scope: MediaScope) {
     if (state.scope === scope) return
     state.scope = scope
@@ -198,6 +255,7 @@ export async function renderMedia(root: HTMLElement) {
     tabPublic.classList.toggle('active', scope === 'public')
     tabBlog.setAttribute('aria-selected', String(scope === 'blog'))
     tabPublic.setAttribute('aria-selected', String(scope === 'public'))
+    syncOrderUi()
     updateBatchUi()
     void load()
   }
@@ -413,7 +471,7 @@ export async function renderMedia(root: HTMLElement) {
     const seq = ++loadSeq
     if (!state.list) grid.textContent = '加载中…'
     try {
-      const list = await api.mediaList({ scope: state.scope, q: state.q })
+      const list = await api.mediaList({ scope: state.scope, q: state.q, order: state.order })
       if (seq !== loadSeq) return
       state.list = list
       render()
@@ -1355,6 +1413,7 @@ export async function renderMedia(root: HTMLElement) {
 
   selectAllBox.addEventListener('change', () => toggleAll(selectAllBox.checked))
 
+  syncOrderUi()
   await load()
 
   ;(root as AppRoot).__cleanup = () => {

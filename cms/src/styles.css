@@ -2097,6 +2097,7 @@ button.media-thumb {
 }
 
 .picker-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2112,6 +2113,40 @@ button.media-thumb {
 }
 
 .picker-item:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+
+.picker-item.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* 多选角标：用装饰性圆圈而不是 checkbox，避免把可交互元素塞进 button */
+.picker-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 2px var(--bg);
+  color: transparent;
+  font-size: 11px;
+  line-height: 1;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.picker-check.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.picker-check.is-on::after { content: '✓'; }
 
 .picker-thumb {
   display: flex;
@@ -2167,6 +2202,25 @@ button.media-thumb {
   padding: 0 5px;
   font-size: 11px;
 }
+
+/* 多选插入：已选数量 / 全选当前 / 清空 / 插入 */
+.picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.picker-selected-count {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-right: 2px;
+}
+
+.picker-actions #picker-insert { margin-left: auto; }
 
 /* 移动 */
 .media-move-warning {

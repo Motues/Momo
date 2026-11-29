@@ -65,6 +65,8 @@ export interface FriendLinkItem {
 
 // ---- 媒体库（server/media.mjs）----
 export type MediaScope = 'blog' | 'public'
+/** 媒体库分组顺序：blog = 博客顺序（置顶 → 发布日期倒序），id = 文章路径字母序 */
+export type MediaOrder = 'blog' | 'id'
 
 export interface MediaItem {
   path: string
@@ -101,6 +103,8 @@ export interface MediaArticleTarget {
 
 export interface MediaList {
   scope: MediaScope
+  /** 本次使用的分组顺序（服务端回显） */
+  order: MediaOrder
   total: number
   truncated: boolean
   sharp: boolean

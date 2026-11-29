@@ -8,6 +8,7 @@ import type {
   MediaEstimate,
   MediaList,
   MediaMoveResult,
+  MediaOrder,
   MediaRefs,
   MediaScope,
   MediaUnused,
@@ -106,9 +107,10 @@ export const api = {
   },
 
   // ---- 媒体库 ----
-  mediaList(params: { scope: MediaScope; q?: string }) {
+  mediaList(params: { scope: MediaScope; q?: string; order?: MediaOrder }) {
     const sp = new URLSearchParams({ scope: params.scope })
     if (params.q) sp.set('q', params.q)
+    if (params.order) sp.set('order', params.order)
     return req<MediaList>(`/api/media?${sp.toString()}`)
   },
 

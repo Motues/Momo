@@ -36,6 +36,9 @@ const MAX_UPLOAD = 20 * 1024 * 1024 // 20MB
 const LONG_EDGE = 2400
 const QUALITY = 82
 const IO_CONCURRENCY = 8
+// 媒体库分组顺序：default 与文章列表一致（置顶 → 发布日期倒序），id 按文章路径字母序
+const ORDER_DEFAULT = 'blog'
+const ORDERS = new Set(['blog', 'id'])
 
 // sharp 是原生依赖，加载失败时退化：上传不压缩、宽高走文件头解析
 let sharp = null
@@ -312,7 +315,8 @@ async function toItem(scope, root, file, articleDirs) {
   }
 }
 
-async function listMedia(scope, q) {
+async function listMedia(scope, q, order = ORDER_DEFAULT) {
+  const sortOrder = ORDERS.has(order) ? order : ORDER_DEFAULT
   const { root, files, articleDirs, dirs, truncated } = await scanScope(scope)
   const parsed = await mapLimit(files, IO_CONCURRENCY, (file) => toItem(scope, root, file, articleDirs))
   let list = parsed.filter(Boolean)
@@ -327,15 +331,6 @@ async function listMedia(scope, q) {
     if (!groups.has(item.dir)) groups.set(item.dir, [])
     groups.get(item.dir).push(item)
   }
-  const grouped = [...groups.entries()]
-    .map(([dir, items]) => ({ dir, items }))
-    .sort((a, b) => (a.dir === '.' ? -1 : b.dir === '.' ? 1 : a.dir.localeCompare(b.dir)))
-
-  // 上传目录候选：blog 用「含 markdown 的文章目录」，public 用实际存在的目录；
-  // 即使某个目录还没有图片（例如刚建好文章）也要能作为上传目标出现
-  const uploadDirs = scope === 'blog'
-    ? [...new Set([...articleDirs, ...dirs])].filter((dir) => dir !== '').sort((a, b) => a.localeCompare(b))
-    : [...dirs].sort((a, b) => a.localeCompare(b))
 
   // 上传弹窗的目标列表：两个 scope 都返回文章目录，图片统一落到 <文章目录>/images
   // 顺序与文章列表的默认排序一致：置顶优先 → 发布日期倒序 → 路径兜底
@@ -353,8 +348,31 @@ async function listMedia(scope, q) {
         a.dir.localeCompare(b.dir),
     )
 
+  // 分组顺序：blog = 按上面 articles 的顺序（置顶 → 日期）；id = 按文章路径字母序。
+  // 不在任何文章目录下的图片（blog 的 "."、public 的分组）在 blog 顺序里排在最后。
+  const articleRank = new Map(articles.map((a, i) => [a.dir, i]))
+  const grouped = [...groups.entries()]
+    .map(([dir, items]) => ({ dir, items }))
+    .sort((a, b) => {
+      if (sortOrder === 'blog') {
+        const ra = articleRank.get(a.dir)
+        const rb = articleRank.get(b.dir)
+        if (ra !== undefined || rb !== undefined) {
+          return (ra ?? Number.MAX_SAFE_INTEGER) - (rb ?? Number.MAX_SAFE_INTEGER)
+        }
+      }
+      return a.dir === '.' ? -1 : b.dir === '.' ? 1 : a.dir.localeCompare(b.dir)
+    })
+
+  // 上传目录候选：blog 用「含 markdown 的文章目录」，public 用实际存在的目录；
+  // 即使某个目录还没有图片（例如刚建好文章）也要能作为上传目标出现
+  const uploadDirs = scope === 'blog'
+    ? [...new Set([...articleDirs, ...dirs])].filter((dir) => dir !== '').sort((a, b) => a.localeCompare(b))
+    : [...dirs].sort((a, b) => a.localeCompare(b))
+
   return {
     scope,
+    order: sortOrder,
     total: list.length,
     truncated,
     sharp: !!sharp,
@@ -628,12 +646,13 @@ async function listUnused(scope) {
 
 const media = new Hono()
 
-// GET /api/media?scope=blog|public&q=
+// GET /api/media?scope=blog|public&q=&order=blog|id
 media.get('/', async (c) => {
   const scope = normalizeScope(c.req.query('scope'))
   if (!scope) return c.json({ error: 'scope 只能是 blog 或 public' }, 400)
   const q = (c.req.query('q') || '').trim()
-  return c.json(await listMedia(scope, q))
+  const order = c.req.query('order') || ORDER_DEFAULT
+  return c.json(await listMedia(scope, q, order))
 })
 
 // GET /api/media/file?scope=&path= —— 媒体库缩略图与原图（只读两个根目录内的图片）

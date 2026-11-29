@@ -657,18 +657,25 @@ function pickFile(state: EditorState) {
   input.click()
 }
 
-// 从媒体库插入正文图片：选中了文字就当 alt，没选则用文件名
+// 从媒体库插入正文图片：可一次选多张，按点选顺序写入；选中了文字且只选一张时当作 alt
 function pickMedia(root: HTMLElement, state: EditorState) {
   const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
   if (!md) return
+  const selected = md.value.slice(md.selectionStart, md.selectionEnd).trim()
   openMediaPicker({
     root,
     articleDir: state.path,
     title: '从媒体库插入图片',
-    onPick: (item, _scope, ref) => {
-      const selected = md.value.slice(md.selectionStart, md.selectionEnd).trim()
-      const alt = selected || item.altName || stripExt(item.name)
-      insertMarkdown(md, `![${alt}](${ref})`)
+    multiple: true,
+    onPick: (picked) => {
+      const blocks = picked.map(({ item, ref }) => {
+        const alt = picked.length === 1 && selected
+          ? selected
+          : item.altName || stripExt(item.name)
+        return `![${alt}](${ref})`
+      })
+      // 多张之间空一行：源码更好读，博客的拼图插件仍会把连续的图片块合并
+      insertMarkdown(md, blocks.join('\n\n'))
     },
   })
 }
@@ -679,11 +686,14 @@ function pickCover(root: HTMLElement, state: EditorState) {
     root,
     articleDir: state.path,
     title: '选择封面图',
-    onPick: (item, _scope, ref) => {
-      state.data.image = ref
+    multiple: false,
+    onPick: (picked) => {
+      const first = picked[0]
+      if (!first) return
+      state.data.image = first.ref
       syncForm(state)
       markDirty(state)
-      toast(`已选择封面 ${item.name}，记得保存`)
+      toast(`已选择封面 ${first.item.name}，记得保存`)
     },
   })
 }
