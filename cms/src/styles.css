@@ -98,12 +98,37 @@ body {
   vertical-align: 2px;
 }
 
+/* 页面顶栏（header.ts 的 pageHeader）：Logo | 导航 | 操作区 三段网格。
+   以前是 flex + 导航 margin: 0 auto，导航只在「Logo 与操作区之间的空白」里居中：
+   配置页右侧多一个「重新加载」与「未保存」提示后，导航就被挤着往左跳。grid 的 1fr 两侧列
+   让导航永远落在容器正中；两侧写 1fr 而不是 minmax(0, 1fr)，宽度不够时列会按内容撑开，
+   宁可轻微偏心也不让按钮溢出顶栏。编辑页有自己的一套（.editor-header），不受影响。 */
+.cms-page-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+}
+
+.cms-page-header > .cms-logo { justify-self: start; }
+
+.cms-page-header > .cms-nav { justify-self: center; }
+
+/* 右侧操作区（配置页的两个按钮 + 未保存提示都塞在这里） */
+.cms-header-right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
 /* ---------- 页面导航 ---------- */
 .cms-nav {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 0 auto;
   padding: 0 16px;
 }
 
@@ -2221,6 +2246,9 @@ button.media-thumb {
   .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .editor-header { flex-wrap: wrap; }
   .cms-header-inner { padding: 12px 16px; flex-wrap: wrap; }
+  /* 窄屏改为两行：Logo / 操作区一行，导航整行居中（grid 三段布局在这里放不下） */
+  .cms-page-header { display: flex; flex-wrap: wrap; }
+  .cms-header-right { margin-left: auto; }
   .cms-nav { order: 3; width: 100%; justify-content: center; padding: 8px 0 0; }
   .cms-main { padding: 16px; }
   .overview-cols { grid-template-columns: 1fr; }
