@@ -1,10 +1,11 @@
 import { api } from '../api'
-import type { ArticleDetail, FrontmatterData } from '../types'
+import type { ArticleDetail, FrontmatterData, PreviewImageGroup } from '../types'
 import { navigate } from '../router'
 import { el, encodePath, escapeHtml } from '../dom'
 import { createSelect } from '../select'
 import { toast } from '../ui'
 import { closeActiveOverlays, stripExt } from '../media-shared'
+import { reorderImageTokens } from '../image-order'
 import { openMediaPicker } from './media-picker'
 
 interface EditorState {
@@ -18,6 +19,12 @@ interface EditorState {
   saving: boolean
   previewTimer: number
   previewSeq: number
+  // 最近一次预览渲染时用的正文，以及它返回的图片分组元数据（拖拽排序回写用）
+  previewBody: string
+  imageGroups: PreviewImageGroup[]
+  // 预览里正在拖拽：暂停重建 iframe，拖完再补一次
+  previewHold: boolean
+  previewDirty: boolean
 }
 
 interface AppRoot extends HTMLElement {
@@ -45,12 +52,16 @@ export async function renderEditor(root: HTMLElement, path: string) {
     lang: initialLang,
     detail,
     data: { ...file.data },
-    body: file.content,
+    body: normalizeBody(file.content),
     snapshot: '',
     dirty: false,
     saving: false,
     previewTimer: 0,
     previewSeq: 0,
+    previewBody: '',
+    imageGroups: [],
+    previewHold: false,
+    previewDirty: false,
   }
   state.snapshot = makeSnapshot(state)
 
@@ -58,6 +69,12 @@ export async function renderEditor(root: HTMLElement, path: string) {
   syncForm(state)
   bindTabs(state)
   schedulePreview(state, true)
+}
+
+// 编辑器内部统一用 LF 换行：textarea 的 value 会把 CRLF 归一成 LF，
+// 而预览返回的图片区间是按提交的正文算出来的，不统一就会错位（拖拽排序依赖字符偏移）
+function normalizeBody(text: string) {
+  return text.replace(/\r\n?/g, '\n')
 }
 
 function emptyData(path: string): FrontmatterData {
@@ -312,6 +329,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
   bindForm(shell, state)
 
   const offScrollSync = setupScrollSync()
+  const offImageReorder = setupImageReorder(state)
 
   const onKey = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -338,6 +356,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
     window.removeEventListener('beforeunload', onBeforeUnload)
     clearInterval(autosaveTimer)
     offScrollSync()
+    offImageReorder()
     closeActiveOverlays()
   }
 }
@@ -420,6 +439,94 @@ function setupScrollSync(): () => void {
   }
 }
 
+// ---------------- 预览里的图片拖拽排序 ----------------
+// iframe 只负责手势与视觉顺序，真正的改写在这里：把新顺序写回 Markdown 源码
+function setupImageReorder(state: EditorState): () => void {
+  const onMessage = (e: MessageEvent) => {
+    const data = e.data as { type?: string; gid?: number; order?: number[] } | null
+    if (!data || typeof data.type !== 'string') return
+
+    if (data.type === 'cms-image-drag-start') {
+      state.previewHold = true
+      return
+    }
+    if (data.type === 'cms-image-drag-end') {
+      state.previewHold = false
+      if (state.previewDirty) {
+        state.previewDirty = false
+        schedulePreview(state, true)
+      }
+      return
+    }
+    if (data.type !== 'cms-image-reorder') return
+    if (typeof data.gid !== 'number' || !Array.isArray(data.order)) return
+    applyImageReorder(state, data.gid, data.order)
+  }
+
+  window.addEventListener('message', onMessage)
+  return () => window.removeEventListener('message', onMessage)
+}
+
+function applyImageReorder(state: EditorState, gid: number, order: number[]) {
+  // 预览不是最新正文：区间可能已经错位，宁可放弃也不写坏源码
+  if (state.body !== state.previewBody) {
+    toast('正文刚有改动，等预览刷新后再拖动', 'error')
+    return
+  }
+  const group = state.imageGroups.find((item) => item.gid === gid)
+  if (!group) return
+
+  const patch = reorderImageTokens(state.body, group, order)
+  if (!patch) return
+
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  if (!md) return
+  const next = state.body.slice(0, patch.start) + patch.text + state.body.slice(patch.end)
+  if (next === state.body) return
+
+  writeBodyPatch(md, patch)
+  state.body = md.value
+
+  // 旧正文的渲染还没回来也一并作废（否则会用旧顺序把预览刷回去）
+  state.previewSeq += 1
+  // 乐观同步：元数据跟着更新，可以接着拖第二次
+  state.previewBody = next
+  state.imageGroups = state.imageGroups.map((item) =>
+    item.gid === gid ? { ...item, images: patch.images } : item,
+  )
+  // 拖拽全程不动预览 DOM（避免行高反复变化），所以松手后必须重建一次，
+  // 让新顺序与新行高一次性出现：交给紧跟着的 cms-image-drag-end 立刻渲染
+  state.previewDirty = true
+  markDirty(state)
+}
+
+/**
+ * 把一组图片的新顺序写回 textarea。
+ * 用 execCommand('insertText') 而不是 setRangeText：前者会进原生撤销栈，
+ * 拖完之后按 Ctrl+Z 能一步撤回（setRangeText 在 Chromium 里不会入栈）。
+ * execCommand 需要焦点在那个 textarea 上，所以这里会顺手把焦点交给编辑器，
+ * 并原样恢复滚动位置（不跳版）。
+ */
+function writeBodyPatch(md: HTMLTextAreaElement, patch: { start: number; end: number; text: string }) {
+  const scrollTop = md.scrollTop
+  const selStart = md.selectionStart
+  const selEnd = md.selectionEnd
+  let ok = false
+  try {
+    md.focus({ preventScroll: true })
+    md.setSelectionRange(patch.start, patch.end)
+    ok = document.execCommand('insertText', false, patch.text)
+  } catch {
+    ok = false
+  }
+  if (!ok) {
+    // 老浏览器 / execCommand 被禁用：退化成不可撤销的写法，至少保证内容正确
+    md.setRangeText(patch.text, patch.start, patch.end, 'preserve')
+    md.setSelectionRange(selStart, selEnd)
+  }
+  md.scrollTop = scrollTop
+}
+
 // ---------------- 事件绑定 ----------------
 
 function bindForm(shell: HTMLElement, state: EditorState) {
@@ -494,7 +601,7 @@ function switchLang(state: EditorState, lang: string) {
   state.lang = lang
   const file = state.detail.files[lang]
   state.data = file ? { ...file.data } : emptyData(state.path)
-  state.body = file ? file.content : ''
+  state.body = file ? normalizeBody(file.content) : ''
   state.snapshot = makeSnapshot(state)
   state.dirty = false
   const badge = document.querySelector('#dirty-badge') as HTMLElement | null
@@ -525,12 +632,25 @@ async function renderPreview(state: EditorState) {
   const frame = document.querySelector('#preview-frame') as HTMLIFrameElement | null
   const status = document.querySelector('#preview-status') as HTMLElement | null
   if (!frame) return
+  // 预览里正在拖图：重建文档会把拖动打断，拖完再补
+  if (state.previewHold) {
+    state.previewDirty = true
+    return
+  }
   const seq = ++state.previewSeq
   if (status) status.textContent = '渲染中…'
+  // 固化本次渲染用的正文：拖拽排序的字符区间就是相对它算的
+  const body = state.body
   try {
-    const doc = await api.preview({ data: state.data, body: state.body, base: state.path, lang: state.lang })
+    const res = await api.preview({ data: state.data, body, base: state.path, lang: state.lang })
     if (seq !== state.previewSeq) return
-    frame.srcdoc = doc
+    if (state.previewHold) {
+      state.previewDirty = true
+      return
+    }
+    state.imageGroups = res.imageGroups
+    state.previewBody = body
+    frame.srcdoc = res.doc
     if (status) status.textContent = '✓ 已更新'
   } catch (e) {
     if (seq !== state.previewSeq) return

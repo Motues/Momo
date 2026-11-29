@@ -25,6 +25,7 @@ import { remarkCombined } from '../../src/plugins/remark-combined.ts'
 import { customFigurePlugin } from '../../src/plugins/rehype-figure-plugin.ts'
 import { rehypeLinkTarget } from '../../src/plugins/rehype-link-target.ts'
 import { rehypeImageCollage } from '../../src/plugins/rehype-image-collage.ts'
+import { annotatePreviewImages, tagPreviewCollage } from './preview-images.mjs'
 import { admonition } from '../../src/plugins/rehype-component-admonition.ts'
 import { GithubCardComponent } from '../../src/plugins/rehype-component-github-card.ts'
 import { MusicCardComponent } from '../../src/plugins/rehype-component-music-card.ts'
@@ -117,12 +118,19 @@ katexFonts.get('/*', async (c) => {
 // ---------- 正文样式（与博客 markdown.css 一致的精简版） ----------
 const proseCss = await readFile(join(dirname(fileURLToPath(import.meta.url)), 'prose.css'), 'utf-8')
 
+// 预览里的图片拖拽排序脚本（原样内联进预览文档）
+const previewDragScript = await readFile(
+  join(dirname(fileURLToPath(import.meta.url)), 'preview-drag.js'),
+  'utf-8',
+)
+
 // 博客的 public 目录：`/xxx.png` 这类绝对路径按它定位（与 astro.config.mjs 一致）
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 
 // ---------- 主管线：remark 阶段（与 astro.config.mjs 顺序一致） ----------
 // processor 一旦 process 就会被冻结，因此每个请求都新建
-function createProcessor(base, locale, ec, collage) {
+// imageMeta：{ offset, groups } —— 标注图片组，供编辑器在预览里拖拽排序后写回源码
+function createProcessor(base, locale, ec, collage, imageMeta) {
   const processor = unified()
     .use(remarkParse)
     // 解析并丢弃 frontmatter（yaml 节点在 remark-rehype 转换时被忽略，不会显示）
@@ -133,6 +141,8 @@ function createProcessor(base, locale, ec, collage) {
     .use(remarkTypst)
     .use(parseDirectiveNode)
     .use(remarkCombined)
+    // 图片分组标注：必须在 remark-rehype 之前（需要 mdast 的 position）
+    .use(annotatePreviewImages, imageMeta)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeKatex)
     .use(customFigurePlugin)
@@ -145,6 +155,8 @@ function createProcessor(base, locale, ec, collage) {
       baseDir: base ? join(BLOG_DIR, ...base.split('/')) : BLOG_DIR,
       publicDir: PUBLIC_DIR,
     })
+    // 把 gid 复制到拼图容器上：预览脚本靠它找到可以拖拽排序的组
+    .use(tagPreviewCollage)
     .use(rehypeComponents, {
       components: {
         github: GithubCardComponent,
@@ -175,16 +187,21 @@ preview.post('/', async (c) => {
   if (!body || typeof body !== 'object') return c.json({ error: '无效请求体' }, 400)
 
   const data = normalizeData(body.data || {})
-  const markdown = matter.stringify(body.body || '', data)
+  const content = typeof body.body === 'string' ? body.body : ''
+  const markdown = matter.stringify(content, data)
   const base = typeof body.base === 'string' ? body.base.replace(/^\/+/, '').replace(/\/+$/, '') : ''
   // 文章语言（编辑器传入），用于 Expressive Code 的界面文案
   const lang = typeof body.lang === 'string' ? body.lang.toLowerCase() : ''
   const locale = lang === 'zh-cn' ? 'zh-CN' : lang || undefined
 
   let html
+  const imageGroups = []
   try {
     const { ec, collage } = await getRuntime()
-    const file = await createProcessor(base, locale, ec, collage).process(markdown)
+    // 图片区间按「正文」计：frontmatter 是 matter.stringify 补在前面的，先求出正文的起始偏移
+    const bodyOffset = content ? markdown.indexOf(content) : 0
+    const imageMeta = { groups: imageGroups, offset: bodyOffset >= 0 ? bodyOffset : -1 }
+    const file = await createProcessor(base, locale, ec, collage, imageMeta).process(markdown)
     html = String(file)
   } catch (e) {
     console.error('[preview] render failed:', e?.stack || e)
@@ -196,11 +213,14 @@ preview.post('/', async (c) => {
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
     `<style>${katexCss}\n${proseCss}</style></head>` +
     `<body><article class="markdown-content">${html}</article>` +
+    // 只有存在可拖拽的图片组时才带上拖拽脚本，纯文字文章的预览更小
+    (imageGroups.length ? `<script>${previewDragScript}</script>` : '') +
     PREVIEW_SYNC_SCRIPT +
     '</body></html>'
 
-  // 用 text/plain 返回，避免 dev server 向预览文档注入 HMR 脚本（srcdoc 仍按 HTML 渲染）
-  return c.text(doc)
+  // 返回 JSON（不是 text/html），避免 dev server 向预览文档注入 HMR 脚本；
+  // doc 由前端写进 iframe 的 srcdoc，imageGroups 供拖拽排序后精确改写 Markdown
+  return c.json({ doc, imageGroups })
 })
 
 // 预览内脚本：与父窗口（编辑器）按滚动比例双向同步

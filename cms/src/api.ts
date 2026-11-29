@@ -14,6 +14,7 @@ import type {
   MediaUnused,
   MediaUploadResult,
   MetaInfo,
+  PreviewResult,
   Stats,
 } from './types'
 
@@ -60,7 +61,7 @@ export const api = {
     return req<{ ok: boolean }>(`/api/articles/${encodePath(path)}`, { method: 'DELETE' })
   },
 
-  // 实时预览：返回完整 HTML 文档字符串（用于 iframe srcdoc）
+  // 实时预览：返回完整 HTML 文档（写进 iframe srcdoc）与图片分组元数据（拖拽排序回写用）
   async preview(body: { data: FrontmatterData; body: string; base: string; lang?: string }) {
     const res = await fetch('/api/preview', {
       method: 'POST',
@@ -71,7 +72,7 @@ export const api = {
       const data = await res.json().catch(() => ({}))
       throw new Error((data as { error?: string }).error || '预览失败')
     }
-    return res.text()
+    return (await res.json()) as PreviewResult
   },
 
   upload(file: File, path: string) {

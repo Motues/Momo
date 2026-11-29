@@ -179,28 +179,38 @@ if (!smokeDeleted) throw new Error('FAIL: smoke-test-post 删除未完成')
 console.log('PASS: 删除完成, hash=' + location.hash)
 
 // ---------- 8. 空路径新建 → 自动生成 yyyy/yyyy-mm-dd ----------
-await render(renderList)
-await sleep(300)
-document.getElementById('btn-new').click()
-await sleep(200)
-document.getElementById('new-title').value = '自动路径文章'
-document.getElementById('new-path').value = '' // 路径留空
-document.getElementById('modal-submit').click()
-const autoPath = await waitFor(() => {
-  const m = location.hash.match(/^#\/edit\/(\d{4})\/(\d{4}-\d{2}-\d{2})$/)
-  return m ? m[1] + '/' + m[2] : null
-}, 10000)
-if (!autoPath) throw new Error('FAIL: 空路径未自动生成日期路径 (hash=' + location.hash + ')')
-console.log('PASS: 空路径自动生成 → #/edit/' + autoPath)
+// 今天已经有同路径的文章（很可能是用户自己的内容）时直接跳过：新建会被拒绝，也绝不能覆盖
+const { autoPath: defaultArticlePath } = await import('./src/pages/new-article.ts')
+const todayPath = defaultArticlePath()
+const todayExists = await fetch('/api/articles/' + encodeURI(todayPath))
+  .then((res) => res.ok)
+  .catch(() => false)
+if (todayExists) {
+  console.log('SKIP: 日期路径 ' + todayPath + ' 已有文章，跳过空路径自动生成测试')
+} else {
+  await render(renderList)
+  await sleep(300)
+  document.getElementById('btn-new').click()
+  await sleep(200)
+  document.getElementById('new-title').value = '自动路径文章'
+  document.getElementById('new-path').value = '' // 路径留空
+  document.getElementById('modal-submit').click()
+  const autoPath = await waitFor(() => {
+    const m = location.hash.match(/^#\/edit\/(\d{4})\/(\d{4}-\d{2}-\d{2})$/)
+    return m ? m[1] + '/' + m[2] : null
+  }, 10000)
+  if (!autoPath) throw new Error('FAIL: 空路径未自动生成日期路径 (hash=' + location.hash + ')')
+  console.log('PASS: 空路径自动生成 → #/edit/' + autoPath)
 
-// 清理自动生成的文章
-const autoPathStr = decodeURIComponent(location.hash.replace(/^#\/edit\//, ''))
-await render(renderEditor, autoPathStr)
-await sleep(500)
-document.querySelector('.btn-danger').click()
-const autoDeleted = await waitDeleted(autoPathStr)
-if (!autoDeleted) throw new Error('FAIL: 自动生成文章删除未完成: ' + autoPathStr)
-console.log('PASS: 自动生成文章已删除 (' + autoPathStr + ')')
+  // 清理自动生成的文章
+  const autoPathStr = decodeURIComponent(location.hash.replace(/^#\/edit\//, ''))
+  await render(renderEditor, autoPathStr)
+  await sleep(500)
+  document.querySelector('.btn-danger').click()
+  const autoDeleted = await waitDeleted(autoPathStr)
+  if (!autoDeleted) throw new Error('FAIL: 自动生成文章删除未完成: ' + autoPathStr)
+  console.log('PASS: 自动生成文章已删除 (' + autoPathStr + ')')
+}
 
 // ---------- 9. 列表批量模式：默认隐藏，点按钮才出现多选框与操作条 ----------
 await render(renderList)
@@ -319,6 +329,61 @@ await sleep(200)
 if (app.querySelector('.media-picker-dialog')) throw new Error('FAIL: 单选模式点击图片后弹窗未关闭')
 if (editorMd.value.length <= beforeSingle) throw new Error('FAIL: 单选模式点击图片未插入引用')
 console.log('PASS: 关闭多选后恢复点一张即插入')
+
+// ---------- 12. 预览里的图片拖拽排序：服务端分组元数据 + 源码改写的纯函数 ----------
+const { reorderImageTokens } = await import('./src/image-order.ts')
+const sampleBody = '开头\n\n![a](./a.png)\n\n![b](./b.png)\n\n![c](./c.png)\n\n结尾'
+const previewRes = await fetch('/api/preview', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    data: { title: '预览测试', pubDate: '2026-01-01' },
+    body: sampleBody,
+    base: '',
+    lang: 'zh-cn',
+  }),
+})
+if (!previewRes.ok) throw new Error('FAIL: /api/preview 请求失败 (' + previewRes.status + ')')
+const preview = await previewRes.json()
+if (!Array.isArray(preview.imageGroups) || preview.imageGroups.length !== 1) {
+  throw new Error('FAIL: 预览未返回单一图片组：' + JSON.stringify(preview.imageGroups))
+}
+const group = preview.imageGroups[0]
+if (group.gid !== 1 || group.images.length !== 3) {
+  throw new Error('FAIL: 图片组元数据不对：' + JSON.stringify(group))
+}
+const slices = group.images.map((img) => sampleBody.slice(img.start, img.end))
+if (slices.join('|') !== '![a](./a.png)|![b](./b.png)|![c](./c.png)') {
+  throw new Error('FAIL: 图片区间与正文对不上：' + slices.join('|'))
+}
+if (!preview.doc.includes('data-cms-gid="1"') || !preview.doc.includes('data-cms-idx="2"')) {
+  throw new Error('FAIL: 预览文档缺少拖拽排序用的 data-cms-gid / data-cms-idx 标注')
+}
+if (!preview.doc.includes('image-collage')) throw new Error('FAIL: 预览未生成拼图容器')
+console.log('PASS: 预览返回图片组元数据（区间 / gid / idx 均可用于排序）')
+
+const patch = reorderImageTokens(sampleBody, group, [2, 0, 1])
+if (!patch) throw new Error('FAIL: 拖拽排序未生成替换区间')
+const reordered = sampleBody.slice(0, patch.start) + patch.text + sampleBody.slice(patch.end)
+if (reordered !== '开头\n\n![c](./c.png)\n\n![a](./a.png)\n\n![b](./b.png)\n\n结尾') {
+  throw new Error('FAIL: 拖拽排序结果不对：' + JSON.stringify(reordered))
+}
+const reSlices = patch.images.map((img) => reordered.slice(img.start, img.end))
+if (reSlices.join('|') !== '![c](./c.png)|![a](./a.png)|![b](./b.png)') {
+  throw new Error('FAIL: 换位后的区间没有跟着图片走：' + reSlices.join('|'))
+}
+if (reorderImageTokens(sampleBody, group, [0, 0, 0]) !== null) {
+  throw new Error('FAIL: 非法顺序应当被拒绝')
+}
+if (reorderImageTokens('x' + sampleBody, group, [0, 1, 2]) !== null) {
+  throw new Error('FAIL: 区间错位（正文被改过）应当被拒绝')
+}
+// 连续拖两次：第二次的 order 用图片的稳定 idx，位置映射必须仍然正确
+const patch2 = reorderImageTokens(reordered, { ...group, images: patch.images }, [0, 1, 2])
+if (!patch2) throw new Error('FAIL: 连续第二次拖拽排序失败')
+const restored = reordered.slice(0, patch2.start) + patch2.text + reordered.slice(patch2.end)
+if (restored !== sampleBody) throw new Error('FAIL: 连续两次拖拽未能还原顺序：' + JSON.stringify(restored))
+console.log('PASS: 拖拽排序可精确改写源码（含连续两次、非法输入拒绝）')
 
 function closeDialog() {
   const btns = [...app.querySelectorAll('.media-upload-dialog .modal-actions .btn')]

@@ -28,6 +28,7 @@ pnpm cms
 - **媒体库**（`#/media`）：统一浏览 `src/content/blog/**` 与 `public/**` 下的图片，按文章目录（blog）或目录（public）分组，显示相对路径、宽高、大小与修改时间；blog 分组顺序可在**博客顺序**（置顶优先 → 发布日期倒序，与文章列表默认排序一致）与 **ID 顺序**（文章路径字母序）之间切换，选择记在 localStorage。上传采用**图床式弹窗**：选择目标文章（图片统一保存到 `<文章目录>/images/`，引用写作 `./images/xxx.png`）或 public 目录后，把图片拖进弹窗（也可点击选择、或在弹窗里粘贴外链直接生成引用），逐张显示上传状态与可复制的 Markdown；目标文章列表与文章列表页的默认顺序一致（置顶优先、发布日期倒序），下拉面板顶部带搜索框（同时匹配标题与目录）；**压缩质量可在弹窗里拖动滑块调整（40-100，默认 82），并按同一套 sharp 参数实时预估压缩后大小（总大小 / 单张节省比例）**；上传仍会压缩长边 > 2400px 的图片并按内容 sha256 跨同 scope 去重。**卡片本身不再放操作按钮**：点缩略图 / 卡片打开大图详情，详情里统一提供复制 Markdown / alt / 路径、原路径替换、移动到其他博客或 public 目录（会提示受影响的引用文件，但不会自动改写引用）、重命名与删除。其它已有能力包括搜索、**批量选择删除**、**未引用图片扫描清理**（扫描 `src/**` 与根目录配置后列出可确认删除的图片）
 - **编辑器从媒体库选图**：Markdown 工具栏的「媒体库」与封面图旁的「媒体库」都会打开选图弹窗；「本文图片 / public 图片」两个标签只列出当前文章目录与 `public` 下的图片（本文没有图片时提示先去媒体库上传/移动）。**正文选图默认开启「多选」**：点选多张后点「插入 N 张」，按点选顺序一次写入正文（多张之间空一行）；关掉「多选」则恢复点一张即插入并关闭。封面选图不支持多选，点击即回填封面（选中文字会作为单张图片的 alt）
 - **Markdown 编辑器**：frontmatter 表单 + 正文源码，左侧编辑右侧**实时预览**（防抖 500ms，重绘后保持原滚动位置）；编辑区上方**快速插入工具栏**（加粗/斜体/行内代码/链接/图片/引用（`> `）/自定义引用（`:::quote`）、代码块/Typst、行内/块公式、提示块（note/tip/important/caution/warning）、GitHub/音乐卡片、注音/折叠/彩虹/下划线），支持选中文本包裹与光标定位
+- **预览里拖拽调整图片顺序**：右侧预览中，连续放置的多张图片（拼图组）可以直接按住拖动重排；拖动时**其它图片一律不动**，只在目标位置显示插入标记（目标格子描边 + 插入侧竖线），松手后按新顺序改写左侧 Markdown 里这几段 `![]()`、预览立即重绘，并标记未保存（保存/自动保存后生效；拖完可直接 **Ctrl+Z** 一步撤回这次换位）。悬停在组内图片上会出现抓手光标与「拖动排序」提示；拖动中 Esc 可取消，触屏需长按起拖。只改图片本身的先后，不移动图片之间的空行、不动图片文件与媒体库
 - **自动保存**：编辑页每 60 秒自动写盘一次（`EditorPage.ts` 的 `AUTOSAVE_INTERVAL`），只在「有改动且没有保存在进行」时保存；提示做在顶栏（`已自动保存 HH:MM`），不弹 toast，也**不重建界面**（`navigate` 会重建编辑器、丢掉光标与撤销栈），只有 slugId 改名真的移动了文件夹时才静默对齐地址栏
 - **完整自定义语法预览**：与博客渲染管线一致（见下方语法表）
 - **多语言版本**：同路径 `zh-cn.md` / `en.md` 标签页切换，可新建缺失的语言版本
@@ -52,6 +53,8 @@ cms/
 │   ├── config.mjs        # GET/PUT /api/config：站点配置可视化编辑
 │   ├── reveal.mjs        # POST /api/reveal：用系统文件管理器打开文章文件夹
 │   ├── preview.mjs       # POST /api/preview：复用博客全部 remark/rehype 插件
+│   ├── preview-images.mjs # 预览图片分组标注：data-cms-gid / idx + 对应正文的字符区间
+│   ├── preview-drag.js   # 预览内联的图片拖拽排序脚本（微信朋友圈式）
 │   ├── upload.mjs        # POST /api/upload：封面图上传（multipart）
 │   ├── meta.mjs          # GET /api/meta：分类统计
 │   ├── stats.mjs         # GET /api/stats：概览页统计（字数 / 语言覆盖 / 最近文章）
@@ -61,7 +64,7 @@ cms/
 │   └── prose.css         # 预览正文样式（与博客 markdown.css 一致的精简版）
 └── src/                  # 前端（纯 TypeScript SPA，hash 路由，无框架）
     ├── main.ts / router.ts / api.ts / types.ts / styles.css
-    ├── dom.ts / ui.ts（toast）/ select.ts（自研下拉组件：createSelect / 可输入的 createComboSelect）/ media-shared.ts（引用路径 + 弹窗工具）
+    ├── dom.ts / ui.ts（toast）/ select.ts（自研下拉组件：createSelect / 可输入的 createComboSelect）/ media-shared.ts（引用路径 + 弹窗工具）/ image-order.ts（拖拽排序的源码改写纯函数）
     └── pages/ OverviewPage.ts（概览）、ListPage.ts（列表：卡片/表格 + 批量模式）、
               MediaPage.ts（媒体库：网格 / 图床上传弹窗 / 批量选择 / 详情 / 替换 / 移动 / 未引用清理）、
               media-picker.ts（编辑器选图弹窗）、EditorPage.ts、
@@ -82,7 +85,7 @@ cms/
 | POST | `/api/articles` | 新建文章 `{ path, lang?, title?, category? }`（标题缺省取路径最后一段） |
 | PUT | `/api/articles/:path/:lang` | 保存 `{ data, body }`；仅当 slugId 与路径一致且被修改时移动文件夹 |
 | DELETE | `/api/articles/:path` | 删除整篇文章（文件夹） |
-| POST | `/api/preview` | 实时预览 `{ data, body, base, lang }` → 完整 HTML 文档 |
+| POST | `/api/preview` | 实时预览 `{ data, body, base, lang }` → `{ doc, imageGroups }`：`doc` 是写进 iframe srcdoc 的完整 HTML，`imageGroups` 是正文里图片组的元数据（`gid` / 每张图的 `idx` 与在正文中的字符区间），供预览拖拽排序后精确改写源码；返回 JSON 而非 `text/html`，避免 dev server 注入 HMR 脚本 |
 | POST | `/api/upload` | 上传封面图（multipart: file + path） |
 | POST | `/api/reveal` | 用系统默认的文件管理器打开文章文件夹 `{ path }` |
 | GET | `/api/meta` | 分类统计 |
@@ -148,11 +151,12 @@ cms/
 - **`hidden` 属性统一由 `styles.css` 顶部的 `[hidden] { display: none !important }` 兜底**：组件类里一旦写了 `display: flex/grid`，浏览器对 `hidden` 的默认样式会被作者样式盖掉（批量操作条、拖拽提示都踩过这个坑），所以不要再给需要隐藏的元素单独写 `display` 而指望 `hidden` 生效。
 - **编辑器选图**（`pages/media-picker.ts` + `EditorPage.ts`）：工具栏「媒体库」与封面「媒体库」共用 `openMediaPicker()`；弹窗只列「本文图片」（`item.articleDir === state.path`）与 `public 图片`，分别生成 `./images/xxx.png` 与 `/xxx.png`。**正文选图默认开启「多选」**（`multiple: true`）：点选多张后点「插入 N 张」，按点选顺序一次插入，多张之间空一行；关掉「多选」恢复点一张即插入并关闭。选择用 `Map` 按点选顺序保存（键 `scope:path`），因此跨标签页、跨搜索结果也能混选；「全选当前」只作用于当前可见列表，「清空」清掉全部。封面选图传 `multiple: false`：没有多选按钮与操作条，点击即回填 `f-image` 并 markDirty。选中文字仅在只选一张时作为 alt（多张时各用文件名生成的 alt，避免同一段文字重复）。弹窗关闭/Esc/换路由统一走 `media-shared.ts` 的 `createOverlay()` / `closeActiveOverlays()`（编辑器 `__cleanup` 会强制关闭），避免残留 Esc 监听。
 - **媒体库**（`server/media.mjs` + `pages/MediaPage.ts`）：blog 图片按「最近的含 `.md` 的目录」归到所属文章，复制 Markdown 时用相对文章目录的 `./...`（上传到 `images/` 后自然是 `./images/xxx.png`），public 图片用 `/...`。分组顺序由 `/api/media?order=blog|id` 决定：`blog`（默认）按 `scanArticles()` 的默认排序（置顶 → 发布日期倒序 → 路径）给分组排序，不在文章目录下的图片（`.`）排最后；`id` 按文章路径字母序（`.` 在最前）。前端顶部「博客顺序 / ID 顺序」分段按钮只对博客图片显示，选择记在 `localStorage` 的 `cms-media-order`。上传统一走**图床式弹窗**：`state.list.articles` 提供目标文章（图片写入 `<文章目录>/images`，目录不存在会自动创建），拖拽 / 选择文件后逐张上传并在弹窗里给出可复制的 Markdown；弹窗还支持粘贴外链，只生成 `![alt](url)`，不落盘。**压缩质量滑块（40-100，默认 82）**通过 `/estimate` 逐个预估（缓存键含 `name:size:lastModified:quality`），队列行与底部汇总显示「预计大小 / 原始大小 / 节省比例」，上传时把同一个 `quality` 传给 `/upload`，因此预估与最终文件大小一致。JPEG / WebP 直接按 quality，AVIF 按 `quality × 0.73` 折算（sharp 的 AVIF 刻度更「高」），PNG 在 `<100` 时用调色板压缩、100 为无损，GIF / SVG / ICO 原样保存；重编码反而变大时保留原图（替换时除外）。上传先压缩再按内容 sha256 与同 scope 已有图片比对，命中重复不写盘并返回 `duplicate`（前端给一键复用）；重名自动加 `-1` / `-2`。宽高优先用 `sharp`，加载失败时退化为内置文件头解析并在响应里标注 `compressed: false`。目录扫描最多 2000 个文件，忽略 `node_modules` / `dist` / `.astro` 等目录。**卡片上不放操作按钮**：点卡片/缩略图打开详情，详情内提供复制 Markdown / alt / 路径、**替换**（保持原路径，格式不同时用 sharp 按目标扩展名重编码，GIF / SVG / ICO 只能同格式）、**移动**（按目录判定同名冲突并自动加后缀，前端会先用 `/refs` 提示受影响的 Markdown，但不会自动改写引用）、重命名与删除；**未引用扫描**把 `src/**` 文本与根目录配置拼成 haystack，按文件名做保守匹配（宁可多报也不误删），结果列成缩略图由用户勾选后删除。**引用查询**（`/refs`，详情与移动弹窗用）与未引用扫描不同，会把 Markdown / HTML 属性 / CSS `url()` / frontmatter `image` 里的引用解析成绝对路径后精确比对，不同目录下的同名图片不会互相算引用；`/` 开头的引用按 `public/` 解析。
+- **预览里的图片拖拽排序**（`server/preview-images.mjs` + `server/preview-drag.js` + `src/image-order.ts` + `EditorPage.ts`）：`/api/preview` 现在返回 `{ doc, imageGroups }`，`imageGroups` 里每张图带 `idx` 与它在正文里的字符区间 `[start, end)`（mdast 的 `position` 减去 frontmatter 前缀，`matter.stringify` 会补上 frontmatter）。服务端同时给图片打 `data-cms-gid` / `data-cms-idx`，并把 `gid` 复制到拼图容器上；iframe 里的脚本用 Pointer Events 拖出一个幽灵，**拖动期间绝不移动其它图片**——拼图按「行」算高度，图片一旦换行整行高度就重算，下面的图跟着移动、指针又落到别的格子上，会反复抖——只在目标位置画插入标记（`cms-drop-target` 描边 + `cms-drop-before/after` 竖线），松手后 `postMessage({ type: 'cms-image-reorder', gid, order })`（`order` 是 `data-cms-idx` 序列）。因为全程没动预览 DOM，松手后必须重建一次预览：`applyImageReorder()` 会置 `state.previewDirty = true`，紧跟着的 `cms-image-drag-end` 用 `schedulePreview(state, true)` 立刻渲染（同时清掉 500ms 防抖），新顺序与新行高一次性出现。另发 `cms-image-drag-start/end` 让父窗口在拖动期间**暂停重建 iframe**（`state.previewHold` / `previewDirty`）。父窗口用 `reorderImageTokens()` 只替换组内图片 token、保留图片之间的空行，再用 `execCommand('insertText')` 写回（**会进 textarea 的原生撤销栈，拖完按 Ctrl+Z 能一步撤回**；`setRangeText` 在 Chromium 里不入栈，只在 execCommand 不可用时兜底），并乐观更新 `previewBody` / `imageGroups`（重建前再拖一次也不会算错）。⚠️ 三个必须同时成立的前提：① 正文在编辑页统一用 **LF** 换行（`normalizeBody()`，textarea 的 `value` 会把 CRLF 归一成 LF，否则区间全部错位）；② `state.body === state.previewBody` 才允许改写（正文刚改过、预览还没刷新时直接放弃并提示）；③ 只有 ≥2 张连续图片（拼图组）才有 `data-cms-gid`。关闭「图片拼图」开关时没有拼图容器，预览里不支持拖动。
 - **批量操作**（`server/batch.mjs` + `pages/ListPage.ts`）：列表页默认**不是**批量模式，`state.batchMode` 为 false 时不渲染任何多选框、批量操作条隐藏；顶部「批量操作」按钮切换 `is-batch` 并重绘列表（表格多选列随开关增删，`fitTableColumns` 要传同一份列定义，窗口 resize 时也一样），退出批量会清空选中。动作按钮在没有选中 / 执行中时禁用。`/api/batch/update` 复用 `store.mjs` 的 `readArticle` / `saveArticle` 逐语言写 frontmatter，分类 / 置顶变化不会移动文件夹；批量删除由前端逐篇调 `DELETE /api/articles/:path` 并收集失败项。导出 ZIP 用 STORE（不压缩）+ 手写 CRC32 表，文件名 UTF-8 并置通用标志位 `0x0800`，因此体积等于所有 Markdown 原文之和（未做 deflate）。列表页的选中集合在每次刷新 / 切换筛选 / 切换视图后都与当前可见列表求交集。
 
 ## 测试
 
-`smoke.mjs` 是基于 jsdom 的端到端冒烟测试（真实点击「新建文章」→ 填标题 / 路径 / 自定义分类创建 → 编辑 → 实时预览 → 保存 → 删除），并覆盖空路径自动生成日期路径、列表批量模式的开关、媒体库渲染 / 分组顺序切换 / 图床弹窗（含压缩质量控件）/ 外链 Markdown / 大图详情与操作、编辑器从媒体库多选批量插入与关闭多选后的单张插入（上传与删除不放进冒烟，避免改动真实图片）。需先启动服务再运行：
+`smoke.mjs` 是基于 jsdom 的端到端冒烟测试（真实点击「新建文章」→ 填标题 / 路径 / 自定义分类创建 → 编辑 → 实时预览 → 保存 → 删除），并覆盖空路径自动生成日期路径、列表批量模式的开关、媒体库渲染 / 分组顺序切换 / 图床弹窗（含压缩质量控件）/ 外链 Markdown / 大图详情与操作、编辑器从媒体库多选批量插入与关闭多选后的单张插入（上传与删除不放进冒烟，避免改动真实图片）、**预览图片分组元数据（`/api/preview` 的 `imageGroups` 与 `data-cms-gid/idx`）与拖拽排序的源码改写纯函数（含连续两次拖拽的位置映射、非法输入拒绝）**。需先启动服务再运行：
 
 ```bash
 pnpm cms                  # 终端 1：启动服务

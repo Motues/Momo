@@ -457,3 +457,116 @@ body {
     aspect-ratio: var(--ratio-sm);
   }
 }
+
+/* ---------- 预览内的图片拖拽排序（服务端只给 ≥2 张的拼图组标 data-cms-gid） ---------- */
+.markdown-content .image-collage[data-cms-gid] .collage-item {
+  position: relative;
+  cursor: grab;
+  border-radius: var(--r-md);
+  transition: box-shadow 0.16s ease;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.markdown-content .image-collage[data-cms-gid] .collage-item img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.markdown-content .image-collage[data-cms-gid] .collage-item:hover {
+  box-shadow: 0 0 0 2px var(--link);
+}
+
+/* 悬停提示：只在鼠标指着的那张图上出现，移开即消失 */
+.markdown-content .image-collage[data-cms-gid] .collage-item:hover::after {
+  content: '拖动排序';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(17, 24, 33, 0.72);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.7;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+}
+
+/* 拖动中：原图留在原位、变淡。其它图片一律不动 —— 拼图按行算高度，
+   图片一旦换行整行高度就会重算，下面的图跟着移动、指针又落到别的格子上，会反复跳 */
+.markdown-content .image-collage[data-cms-gid] .collage-item.cms-drag-source {
+  opacity: 0.32;
+  cursor: grabbing;
+}
+
+.markdown-content .image-collage[data-cms-gid] .collage-item.cms-drag-source:hover::after {
+  content: none;
+}
+
+/* 插入位置：目标格子描边 + 插入侧的一条竖线（松手后图片就落在竖线处） */
+.markdown-content .image-collage[data-cms-gid] .collage-item.cms-drop-target {
+  box-shadow: 0 0 0 2px var(--link);
+}
+
+.markdown-content .image-collage[data-cms-gid] .collage-item.cms-drop-target::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: -6px;
+  width: 3px;
+  border-radius: var(--r-pill);
+  background: var(--link);
+  box-shadow: 0 0 0 2px var(--bg);
+  z-index: 3;
+}
+
+.markdown-content .image-collage[data-cms-gid] .collage-item.cms-drop-target.cms-drop-after::before {
+  left: auto;
+  right: -6px;
+}
+
+.markdown-content .image-collage[data-cms-gid] .collage-item.cms-drop-target:hover::after {
+  content: none;
+}
+
+/* 幽灵的外层容器：只为让 .markdown-content .image-collage … 这套选择器继续命中，本身不占位 */
+.markdown-content .cms-drag-ghost-wrap {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* 跟随光标的幽灵：fixed 定位，不参与栅格布局 */
+.markdown-content .cms-drag-ghost {
+  position: fixed !important;
+  left: 0 !important;
+  top: 0 !important;
+  z-index: 9999;
+  margin: 0 !important;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+  opacity: 0.86;
+  pointer-events: none;
+  will-change: transform;
+}
+
+html.cms-dragging,
+html.cms-dragging .markdown-content {
+  cursor: grabbing;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-content .image-collage[data-cms-gid] .collage-item {
+    transition: none;
+  }
+}

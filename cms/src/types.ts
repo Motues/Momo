@@ -156,3 +156,22 @@ export interface BatchUpdateResult {
   ok: number
   failed: { path: string; error: string }[]
 }
+
+// 预览里的图片组（拖拽排序用）：start / end 是该图片在正文 Markdown 里的字符区间
+export interface PreviewImage {
+  idx: number
+  start: number
+  end: number
+  src: string
+  alt: string
+}
+
+export interface PreviewImageGroup {
+  gid: number
+  images: PreviewImage[]
+}
+
+export interface PreviewResult {
+  doc: string
+  imageGroups: PreviewImageGroup[]
+}
