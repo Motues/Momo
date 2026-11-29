@@ -24,6 +24,8 @@
     * `depth`: 目录的深度
 * `blogNavi`
     * `enable`: 是否启用博客底部的页面导航
+* `externalLink`
+    * `enable`: 点击站外链接时是否先弹出确认框（「继续前往 / 留在本站」，默认开启）；同一根域名下的子域名（如 `www.example.com` 之于 `example.com`）不算站外，中键 / Ctrl 点击、`download` 链接与 `mailto:` / `tel:` 不拦截
 * `comments`
     * `enable`: 是否启用评论功能
     * `platform`: 评论平台，`default` 使用 Momo-backend，也支持 `twikoo`

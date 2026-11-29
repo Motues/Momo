@@ -24,6 +24,8 @@
     * `depth`: Table of contents depth
 * `blogNavi`
     * `enable`: Enable page navigation at the bottom of the blog
+* `externalLink`
+    * `enable`: Ask for confirmation before following a link to another site ("Continue" / "Stay here", enabled by default); subdomains of the same root domain (e.g. `www.example.com` for `example.com`) are not treated as external, and middle-click / Ctrl-click, `download` links and `mailto:` / `tel:` are never intercepted
 * `comments`
     * `enable`: Enable comment feature
     * `platform`: Comment platform, `default` uses Momo-backend, `twikoo` is also supported

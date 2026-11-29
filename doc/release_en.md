@@ -29,6 +29,13 @@ Below are general modification suggestions.
 
 > Version numbers follow the `YY.MM.DD` format
 
+### 26.11.29
+
+* **External link notice**: clicking a link to another site now asks for confirmation first — "Continue" or "Stay here" — so visitors don't leave the site by accident; subdomains of the same root domain are not treated as external. It is on by default, can be turned off with `siteConfig.externalLink.enable`, and the CMS has a switch under "Site settings → External link notice"
+* **Archive grouped by year collapses**: year headings on the archive page are now buttons that collapse / expand that year's posts, so a long archive no longer runs the whole page in one go
+* **CMS refinements**: in the editor's live preview you can drag images to reorder them (with an insertion marker and Ctrl+Z to undo); the media library can group by blog order or ID order and the picker inserts several images at once; `pnpm cms` opens the admin panel in your default browser, and the header navigation no longer shifts when switching pages
+* This release changes `src/config.ts` (new `siteConfig.externalLink`) and `src/i18n/` (external link notice strings) — merge them as prompted after overwriting
+
 ### 26.11.25
 
 * **A better CMS media library**: uploads now use an image-host style dialog with drag & drop or multi-select, an adjustable compression quality with a live size estimate, and external URLs that become Markdown directly; the image detail view offers replace, move, rename and delete plus a list of referencing posts; upload targets follow the post list's default order (pinned first, then newest) and the dropdown can search titles or folders
