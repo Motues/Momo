@@ -10,6 +10,8 @@ export default defineConfig({
   server: {
     port: 5188,
     strictPort: true,
+    // 每次 `pnpm cms` 启动后用系统默认浏览器打开 http://localhost:5188（只开一次，HMR / 重启不会重复弹）
+    open: true,
     watch: {
       // 忽略编辑器原子写入产生的临时文件，避免 Windows 下 EBUSY 崩溃
       ignored: ['**/*.tmp', '**/*.tmpdir/**'],

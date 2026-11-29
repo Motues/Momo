@@ -14,6 +14,8 @@ pnpm cms
 
 启动后访问 **http://localhost:5188**（单端口，前端与 API 由 Hono + Vite 一体提供，支持 HMR）。
 
+> 启动完成后 Vite 会用系统默认浏览器自动打开该地址（`cms/vite.config.ts` 的 `server.open`），不需要再手动复制链接；不想被打开时用 `BROWSER=none pnpm cms`（跨平台写法见 Vite 文档）。
+
 > 保存文章即直接写入博客内容目录，博客 dev server（`pnpm dev`）会实时热更新。
 
 ## 功能
@@ -136,6 +138,7 @@ cms/
 - 修改 `server/` 目录下的代码后需要重启 `pnpm cms`（服务端模块不参与 HMR）。
 - **整页滚动条**：`styles.css` 的 `html { scrollbar-gutter: stable }` 常驻预留纵向滚动条槽位。CMS 用原生滚动条，内容高度跨过一屏时滚动条会吃掉约 15px 宽度，居中的 `.cms-main` 与顶栏会整体左右跳一下；删掉这一行就会复现。
 - **顶栏三段布局**（`pages/header.ts` 的 `pageHeader()`）：`.cms-page-header` 用 grid `1fr auto 1fr`（Logo / 导航 / 操作区），导航永远落在容器正中；右侧操作区必须包在 `.cms-header-right` 里。⚠️ 不要改回「flex + 导航 `margin: 0 auto`」：那只会在 Logo 与操作区之间的空白里居中，配置页比其它页多一个「重新加载」按钮和「未保存」提示，导航会跟着往左跳。窄屏（≤860px）由媒体查询切回 flex 两行布局。编辑页的 `.editor-header` 是另一套（有自己的 tabs），不受影响。
+- **启动后自动打开浏览器**：`vite.config.ts` 的 `server.open: true`，Vite 在服务就绪后调用系统默认浏览器打开 http://localhost:5188。只在启动时打开一次，HMR / 改 `server/` 后的重启不会重复弹窗；临时不想打开用 `BROWSER=none pnpm cms`。
 - **下拉选择一律用 `src/select.ts` 的 `createSelect()`**（界面里的原生 `<select>` 已全部替换）：返回值就是触发器本身，`.value` / `setOptions(options)` 照旧可用，值变化走 `onChange` 回调。选项面板挂在 `body` 上并用 `position: fixed` 定位（编辑器工具栏 / 弹窗 / 配置网格各有层叠上下文与 overflow，留在原地会被裁掉或压住），靠近视口底部自动向上翻转、超出可用高度时面板内部滚动；键盘支持 ↑↓ / Home / End / Enter / Esc / 首字母跳转，焦点通常留在触发器上；传 `search: true` 时面板顶部出现搜索框（按 label / value 过滤），打开后焦点进入搜索框，↑↓ / Enter / Esc 由输入框接管。样式在 `styles.css` 的 `.cms-select-*`（箭头用两条边框画，颜色跟 `currentColor`，深浅色共用一套变量）。⚠️ 不要用触发器的 `blur` 来收起面板：触屏上点选项会先让按钮失焦，选项就永远选不上。
 - **「选已有或自己输入」的字段用 `createComboSelect()`**（同文件，目前是新建弹窗的分类）：外层是 `.input.cms-combo`，里面是真正的 `<input>` + 箭头按钮，`.value` 读写输入框文本、`.input` 拿输入框、`.closePanel()` 在关弹窗时收起面板；面板与 `createSelect` 共用 `.cms-select-*` 类名和同一个定位函数（`placePanel`），输入时按内容过滤，没有完全匹配时在顶部给一行「使用「xxx」」供直接采用。它监听的是输入框 `blur` / 面板项 `mousedown` 的 `preventDefault`——所以点选项不会先失焦。
 - **配置页悬浮目录栏**在 `src/pages/config-toc.ts`：目录项必须是 `<button>`，**不能**用 `#anchor` 链接——CMS 是 hash 路由，改 hash 会直接把页面切走；分区列表由 `renderBody` 每次重建表单后调 `setSections()` 刷新；「主题与动效」的分组靠 `FieldDef.group`（同名连续字段为一组，组间一条 `--border-soft` 横线）。
