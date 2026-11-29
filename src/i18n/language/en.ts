@@ -52,6 +52,12 @@ const translation: Translation = {
         next: "Next Blog",
         prev: "Previous Blog"
     },
+    externalLink: {
+        title: "Leaving this site",
+        note: "This link points to an external site whose content and privacy policy are not controlled by this site. Please protect your personal information.",
+        stay: "Stay here",
+        continue: "Continue"
+    },
     pagecard: {
         words: "words",
         minutes: "min read",

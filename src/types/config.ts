@@ -14,6 +14,9 @@ export type SiteConfig = {
     blogNavi: {
         enable: boolean;
     };
+    externalLink?: {
+        enable: boolean;
+    };
     comments: {
         enable: boolean;
         platform: string;

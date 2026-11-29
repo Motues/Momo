@@ -1,0 +1,330 @@
+---
+/**
+ * 外链提示弹窗：点击站外链接时先弹窗确认，再决定「继续前往 / 留在本站」。
+ *
+ * 开关在 `siteConfig.externalLink.enable`；同一根域名下的子域名不算站外（见 `@utils/externalLink`）。
+ * 组件放在 swup 容器里（每页重建，文案自动跟随语言），交互监听是只在首屏注册一次的事件委托，
+ * 每次点击都按 id 现取弹窗节点——换页后拿到的是新节点，不需要重新绑定。
+ */
+import { siteConfig } from '@/config';
+import { i18n } from 'astro:config/client';
+import i18nit from '@i18n/translation';
+
+const enabled = siteConfig.externalLink?.enable === true;
+const t = i18nit(Astro.currentLocale || i18n!.defaultLocale);
+---
+
+{enabled && (
+  <div
+    id="external-link-notice"
+    class="fixed inset-0 z-[var(--momo-z-modal)] pointer-events-none"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="external-link-title"
+    aria-describedby="external-link-note"
+    inert
+  >
+    <div class="ext-link-backdrop absolute inset-0 opacity-0" aria-hidden="true"></div>
+
+    <div class="absolute inset-0 flex items-center justify-center p-4" data-ext-surface>
+      <div class="ext-link-panel momo-panel w-full max-w-md p-6 opacity-0 scale-95">
+        <h2 id="external-link-title" class="ext-link-title">{t('externalLink.title')}</h2>
+        <p class="ext-link-target">
+          <span class="ext-link-host font-mono" data-ext-host></span>
+        </p>
+        <p id="external-link-note" class="ext-link-note">{t('externalLink.note')}</p>
+
+        <div class="flex justify-end gap-2 mt-6">
+          <button type="button" id="external-link-stay" class="momo-btn">
+            {t('externalLink.stay')}
+          </button>
+          <button type="button" id="external-link-go" class="momo-btn momo-btn--primary">
+            {t('externalLink.continue')}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+)}
+
+<script>
+  import { isExternalUrl } from '@utils/externalLink';
+  import { lockPageScroll, unlockPageScroll } from '@utils/scrollLock';
+
+  const NOTICE_ID = 'external-link-notice';
+  const FLAG = '__momoExternalLinkNotice';
+
+  interface PendingNav {
+    url: string;
+    newTab: boolean;
+    trigger: HTMLElement | null;
+  }
+
+  // 待确认的跳转；弹窗关闭后清空
+  let pending: PendingNav | null = null;
+  // 滚动锁只在真的加过锁时解，避免打穿计数（抽屉 / 灯箱共用同一个计数）
+  let locked = false;
+  // 「继续前往」里用临时 <a> 打开新标签页时会再派发一次 click，必须让拦截器放行这一次，
+  // 否则会被自己的捕获监听当成新的外链点击，弹窗重新打开并把跳转 preventDefault 掉
+  let allowProgrammaticClick = false;
+
+  const noticeEl = () => document.getElementById(NOTICE_ID);
+  const isOpen = (el: HTMLElement | null) => !!el && el.classList.contains('is-open');
+
+  function openNotice(url: string, newTab: boolean, trigger: HTMLElement | null): boolean {
+    const notice = noticeEl();
+    // 组件没渲染（开关关闭）就不拦，交给浏览器原生跳转
+    if (!notice) return false;
+
+    pending = { url, newTab, trigger };
+
+    const host = notice.querySelector<HTMLElement>('[data-ext-host]');
+    if (host) {
+      try {
+        host.textContent = new URL(url).host;
+      } catch {
+        host.textContent = url;
+      }
+    }
+
+    notice.removeAttribute('inert');
+    notice.classList.add('is-open');
+    if (!locked) {
+      lockPageScroll();
+      locked = true;
+    }
+
+    // 焦点交给主按钮：Enter 即「继续前往」
+    notice.querySelector<HTMLElement>('#external-link-go')?.focus({ preventScroll: true });
+    return true;
+  }
+
+  function closeNotice(restoreFocus = true): void {
+    const notice = noticeEl();
+    if (!isOpen(notice) || !notice) return;
+
+    const trigger = pending?.trigger;
+    pending = null;
+
+    notice.classList.remove('is-open');
+    notice.setAttribute('inert', '');
+    if (locked) {
+      unlockPageScroll();
+      locked = false;
+    }
+    if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
+  }
+
+  /** 点「继续前往」：保留原链接的新标签页语义（这里仍在点击的调用栈里，不会被弹窗拦截） */
+  function proceed(): void {
+    const target = pending;
+    closeNotice(false);
+    if (!target) return;
+
+    if (target.newTab) {
+      const anchor = document.createElement('a');
+      anchor.href = target.url;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      document.body.append(anchor);
+      // 临时 <a> 的 click 会同步冒泡回 document 的捕获监听，用开关放行这一次
+      allowProgrammaticClick = true;
+      try {
+        anchor.click();
+      } finally {
+        allowProgrammaticClick = false;
+        anchor.remove();
+      }
+      return;
+    }
+    window.location.assign(target.url);
+  }
+
+  function init(): void {
+    // 模块脚本带 src，换页不会重跑；这里再兜一层，防止极端情况下重复注册监听
+    const win = window as unknown as Record<string, boolean | undefined>;
+    if (win[FLAG]) return;
+    win[FLAG] = true;
+
+    // ---- 拦截站外链接 ----
+    // 捕获阶段：要在 swup 与浏览器默认跳转之前拿到事件。只拦普通左键，中键 / 功能键交给浏览器
+    document.addEventListener(
+      'click',
+      (event) => {
+        // 「继续前往」自己派发的临时 <a> 点击：放行，别再拦一次
+        if (allowProgrammaticClick) return;
+        // 开关关闭（组件没渲染）时直接放行，连 URL 解析都不做
+        if (!noticeEl()) return;
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+        const node = event.target instanceof Element ? event.target : null;
+        const link = node?.closest<HTMLAnchorElement>('a[href]');
+        if (!link || link.hasAttribute('download')) return;
+
+        let url: URL;
+        try {
+          url = new URL(link.href, window.location.href);
+        } catch {
+          return;
+        }
+        if (!isExternalUrl(url, window.location.hostname)) return;
+        // 已经在弹窗里点到了背后的链接：不重复打开
+        if (isOpen(noticeEl())) return;
+
+        const newTab = (link.target || '').toLowerCase() === '_blank';
+        if (!openNotice(url.href, newTab, link)) return;
+        event.preventDefault();
+      },
+      true,
+    );
+
+    // ---- 弹窗里的按钮 / 遮罩 ----
+    document.addEventListener('click', (event) => {
+      if (!isOpen(noticeEl())) return;
+      const node = event.target instanceof Element ? event.target : null;
+      if (!node) return;
+
+      if (node.closest('#external-link-go')) {
+        event.preventDefault();
+        proceed();
+        return;
+      }
+      if (node.closest('#external-link-stay')) {
+        event.preventDefault();
+        closeNotice();
+        return;
+      }
+      // 点面板外面的空白处 = 留在本站（点面板本身不关）
+      const surface = node.closest('[data-ext-surface]');
+      if (surface && !node.closest('.ext-link-panel')) closeNotice();
+    });
+
+    // ---- 键盘：Esc 关闭 + Tab 焦点陷阱 ----
+    document.addEventListener('keydown', (event) => {
+      const notice = noticeEl();
+      if (!notice || !isOpen(notice)) return;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeNotice();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      // 页面本身没有 inert，不拦 Tab 焦点会跑到弹窗背后的链接上
+      const buttons = Array.from(notice.querySelectorAll<HTMLElement>('button'));
+      if (buttons.length === 0) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      const active = document.activeElement;
+      const outside = !(active instanceof Node) || !notice.contains(active);
+
+      if (event.shiftKey && (outside || active === first)) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!event.shiftKey && (outside || active === last)) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    });
+
+    // 换页兜底：弹窗节点被换掉时把滚动锁放掉，别把整页滚动锁死
+    document.addEventListener('astro:after-swap', () => {
+      if (!locked) return;
+      const notice = noticeEl();
+      if (isOpen(notice)) return;
+      unlockPageScroll();
+      locked = false;
+      pending = null;
+    });
+  }
+
+  init();
+</script>
+
+<style>
+  /* 显隐：淡入淡出交给 .ext-link-backdrop / .ext-link-panel 自己，根节点只切 visibility。
+     ⚠️ 根节点千万不能做 opacity 过渡：它一旦 opacity < 1 就成为内部毛玻璃元素的 backdrop 根，
+     backdrop-filter 采样不到弹窗背后的页面，模糊会在整段动画里失效、直到根节点 opacity 回到 1
+     才「啪」一下出现（看着就是背景模糊末段突变）。元素自己的 opacity 不会破坏自己的 backdrop-filter，
+     所以画在 backdrop / panel 上是安全的。
+     关闭时 visibility 的延迟必须与淡出时长一致，淡出播完才真正不可见。 */
+  #external-link-notice {
+    visibility: hidden;
+    transition: visibility 0s linear var(--momo-t-base);
+  }
+
+  #external-link-notice.is-open {
+    visibility: visible;
+    pointer-events: auto;
+    transition: visibility 0s;
+  }
+
+  .ext-link-backdrop {
+    background-color: rgba(0, 0, 0, 0.35);
+    -webkit-backdrop-filter: blur(2px);
+    transition: opacity var(--momo-t-base) var(--momo-ease-out);
+  }
+
+  /* ⚠️ 压缩器会合并 backdrop-filter 与 -webkit- 前缀版，标准属性必须单独放进 @supports */
+  @supports (backdrop-filter: blur(1px)) {
+    .ext-link-backdrop {
+      backdrop-filter: blur(2px);
+    }
+  }
+
+  #external-link-notice.is-open .ext-link-backdrop {
+    opacity: 1;
+  }
+
+  /* 弹窗本体：打开 / 关闭同一套时长与透明度曲线（`--momo-t-base` + `--momo-ease-out`），
+     只有「打开时缩放带一点点过冲」是方向性的——反向过冲会在收起时看着抖一下，所以关闭用普通收尾。 */
+  .ext-link-panel {
+    transform-origin: center;
+    transition:
+      opacity var(--momo-t-base) var(--momo-ease-out),
+      scale var(--momo-t-base) var(--momo-ease-out);
+  }
+
+  #external-link-notice.is-open .ext-link-panel {
+    opacity: 1;
+    scale: 1;
+    transition:
+      opacity var(--momo-t-base) var(--momo-ease-out),
+      scale var(--momo-t-base) var(--momo-ease-pop);
+  }
+
+  .ext-link-title {
+    margin: 0;
+    font-size: var(--momo-font-size-lg);
+    font-weight: 600;
+    line-height: var(--momo-leading-tight);
+    color: var(--text-color);
+  }
+
+  .ext-link-target {
+    margin: var(--momo-space-1) 0 0;
+  }
+
+  .ext-link-host {
+    font-size: var(--momo-font-size-sm);
+    color: var(--link-color);
+    word-break: break-all;
+  }
+
+  .ext-link-note {
+    margin: var(--momo-space-3) 0 0;
+    font-size: var(--momo-font-size-sm);
+    line-height: var(--momo-leading-normal);
+    color: var(--text-color-70);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #external-link-notice,
+    .ext-link-backdrop,
+    .ext-link-panel {
+      transition-duration: 1ms;
+      transition-delay: 0s;
+    }
+  }
+</style>

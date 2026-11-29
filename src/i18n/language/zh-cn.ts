@@ -52,6 +52,12 @@ const translation: Translation = {
         next: "下一篇",
         prev: "上一篇"
     },
+    externalLink: {
+        title: "即将离开本站",
+        note: "该链接指向站外，外部网站的内容与隐私政策不受本站控制，请注意保护个人信息。",
+        stay: "留在本站",
+        continue: "继续前往"
+    },
     pagecard: {
         words: "字",
         minutes: "分钟",

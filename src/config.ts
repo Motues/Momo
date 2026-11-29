@@ -26,6 +26,11 @@ export const siteConfig: SiteConfig = {
     blogNavi: {
         enable: true // Enable blog navigation in the article footer
     },
+    externalLink: {
+        // Show a confirmation dialog before leaving the site through an external link.
+        // Links to subdomains of this site's own root domain (e.g. www.motues.top for momo.motues.top) are not intercepted.
+        enable: true
+    },
     comments: {
         enable: true,
         platform: "default", // Comment platform: "default" (Momo-backend) or "twikoo"

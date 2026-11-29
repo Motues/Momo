@@ -3,6 +3,7 @@ import Layout from '@layouts/Layout.astro';
 import Header from '@components/Header.astro';
 import Footer from '@components/Footer.astro';
 import Search from '@components/misc/Search.astro';
+import ExternalLinkNotice from '@components/misc/ExternalLinkNotice.astro';
 import PhotoCover from '@components/PhotoCover.astro';
 
 
@@ -88,6 +89,9 @@ const {
         <slot />
       </div>
       <slot name="overlay" />
+      <!-- 外链提示弹窗：放在 swup 容器内、淡入淡出元素之外 —— 每页重建（文案跟随语言），
+           又不会在换页的 200ms 里被 opacity 变成 fixed 的包含块。 -->
+      <ExternalLinkNotice />
     </main>
 
     <!-- 容器外：页脚与搜索弹窗保持存活（搜索索引只建一次） -->

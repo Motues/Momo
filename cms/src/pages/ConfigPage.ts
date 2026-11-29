@@ -89,6 +89,19 @@ function buildSections(values: ConfigValues): SectionDef[] {
       ],
     },
     {
+      id: 'external',
+      title: '外链提示',
+      desc: '点击站外链接时先弹窗确认「继续前往 / 留在本站」；同一根域名下的子域名（如 www.example.com）不算站外',
+      fields: [
+        {
+          path: ['siteConfig', 'externalLink', 'enable'],
+          label: '外链提示弹窗 externalLink.enable',
+          type: 'bool',
+          hint: '关闭后点击站外链接直接跳转（需重新构建博客才会生效）',
+        },
+      ],
+    },
+    {
       id: 'comments',
       title: '评论',
       fields: [

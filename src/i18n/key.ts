@@ -62,6 +62,12 @@ export interface Translation {
         next: string;
         prev: string;
     },
+    externalLink: {
+        title: string;
+        note: string;
+        stay: string;
+        continue: string;
+    },
     pagecard: {
         words: string;
         minutes: string;
@@ -150,7 +156,6 @@ export interface Translation {
         randomPost: string;
         recentPosts: string;
     },
-    /** 无障碍标签：读屏软件念出来的文案，与可见文字分开维护 */
     a11y: {
         skipToContent: string;
         languageSwitcher: string;
