@@ -18,6 +18,8 @@ pnpm cms
 
 > 保存文章即直接写入博客内容目录，博客 dev server（`pnpm dev`）会实时热更新。
 
+> `pnpm cms` 会**顺带检测并拉起博客 dev**（根目录的 `script/cms.mjs`）：`http://localhost:4321` 没在跑就自动 `pnpm dev`，CMS 不等它就绪（首次约 15s），就绪后终端只打一行提示并预热一次首页，所以编辑页右上角的「在博客中打开」不用再自己先开 dev server；退出 CMS（Ctrl+C / 关终端）只关掉**自己拉起的**那个，另一个终端里手动开的 `pnpm dev` 不动。**博客 dev 的输出默认不进终端**，全部写进 `.momo/blog-dev.log`（启动失败时会把末尾贴出来）；想在终端直接看就加 `--blog-logs`（或 `CMS_BLOG_LOGS=1`）。跳过自动拉起用 `pnpm cms --no-blog` 或 `CMS_NO_BLOG=1`。
+
 ## 功能
 
 - **概览页**（`#/`）：文章总数 / 已发布 / 草稿 / 置顶 / 分类数 / 正文总字数统计，分类分布条形图，语言版本覆盖（中英双语），最近文章列表
@@ -148,6 +150,9 @@ cms/
 - **整页滚动条**：`styles.css` 的 `html { scrollbar-gutter: stable }` 常驻预留纵向滚动条槽位。CMS 用原生滚动条，内容高度跨过一屏时滚动条会吃掉约 15px 宽度，居中的 `.cms-main` 与顶栏会整体左右跳一下；删掉这一行就会复现。
 - **顶栏三段布局**（`pages/header.ts` 的 `pageHeader()`）：`.cms-page-header` 用 grid `1fr auto 1fr`（Logo / 导航 / 操作区），导航永远落在容器正中；右侧操作区必须包在 `.cms-header-right` 里。⚠️ 不要改回「flex + 导航 `margin: 0 auto`」：那只会在 Logo 与操作区之间的空白里居中，配置页比其它页多一个「重新加载」按钮和「未保存」提示，导航会跟着往左跳。窄屏（≤860px）由媒体查询切回 flex 两行布局。编辑页的 `.editor-header` 是另一套（有自己的 tabs），不受影响。
 - **启动后自动打开浏览器**：`vite.config.ts` 的 `server.open: true`，Vite 在服务就绪后调用系统默认浏览器打开 http://localhost:5188。只在启动时打开一次，HMR / 改 `server/` 后的重启不会重复弹窗；临时不想打开用 `BROWSER=none pnpm cms`。
+- **不要打开 Vite 的清屏**：`vite.config.ts` 顶层写了 `clearScreen: false`。`pnpm cms` 会在 CMS 启动前打印几行「检查 / 启动博客 dev」的状态，而 Vite 默认在服务就绪时清屏（`allowClearScreen && process.stdout.isTTY && !CI`，走 `readline.clearScreenDown`），会把它们擦掉。⚠️ Vite 8 里这是**顶层**选项，不是 `server.clearScreen`（写进 `server` 会被静默忽略，照样清屏）；Astro 自己也是顶层 `clearScreen: false`（`astro/dist/core/create-vite.js`）。
+- **博客 dev 的输出默认不进终端**（`script/cms.mjs` 的 `startBlog()`）：`pnpm dev` 用 `stdio: ['ignore', 'pipe', 'pipe']` 起，stdout / stderr 全部 pipe 进 `.momo/blog-dev.log`（`createWriteStream`，每次启动覆盖）——**必须消费管道**，不读的话子进程缓冲区写满会卡住。启动失败 / 60s 未就绪时把文件末尾 12 行贴到终端，方便定位；想恢复成直接看日志用 `pnpm cms --blog-logs`（或 `CMS_BLOG_LOGS=1`）。
+- **「在博客中打开」会先探一下**（`EditorPage.ts` 的 `blogReachable()`）：顶栏按钮先 `fetch(`${origin}/@vite/client`, { mode: 'no-cors' })`（1.2s 超时）——跨源读不到响应，但请求能完成就说明博客 dev 在跑，连接被拒会抛错；没就绪只 toast 提示「稍等几秒再点」，不会开一个空白页。⚠️ 探的是 `/@vite/client` 而不是 `/favicon.ico`：后者会命中 `[...locale]/[...page].astro` 的 catch-all 路由，既刷 router 警告、又要渲染内容集合（实测首次 10s+）。博客地址仍可用 localStorage 键 `cms-blog-base` 覆盖。
 - **下拉选择一律用 `src/select.ts` 的 `createSelect()`**（界面里的原生 `<select>` 已全部替换）：返回值就是触发器本身，`.value` / `setOptions(options)` 照旧可用，值变化走 `onChange` 回调。选项面板挂在 `body` 上并用 `position: fixed` 定位（编辑器工具栏 / 弹窗 / 配置网格各有层叠上下文与 overflow，留在原地会被裁掉或压住），靠近视口底部自动向上翻转、超出可用高度时面板内部滚动；键盘支持 ↑↓ / Home / End / Enter / Esc / 首字母跳转，焦点通常留在触发器上；传 `search: true` 时面板顶部出现搜索框（按 label / value 过滤），打开后焦点进入搜索框，↑↓ / Enter / Esc 由输入框接管。样式在 `styles.css` 的 `.cms-select-*`（箭头用两条边框画，颜色跟 `currentColor`，深浅色共用一套变量）。⚠️ 不要用触发器的 `blur` 来收起面板：触屏上点选项会先让按钮失焦，选项就永远选不上。
 - **「选已有或自己输入」的字段用 `createComboSelect()`**（同文件，目前是新建弹窗的分类）：外层是 `.input.cms-combo`，里面是真正的 `<input>` + 箭头按钮，`.value` 读写输入框文本、`.input` 拿输入框、`.closePanel()` 在关弹窗时收起面板；面板与 `createSelect` 共用 `.cms-select-*` 类名和同一个定位函数（`placePanel`），输入时按内容过滤，没有完全匹配时在顶部给一行「使用「xxx」」供直接采用。它监听的是输入框 `blur` / 面板项 `mousedown` 的 `preventDefault`——所以点选项不会先失焦。
 - **配置页悬浮目录栏**在 `src/pages/config-toc.ts`：目录项必须是 `<button>`，**不能**用 `#anchor` 链接——CMS 是 hash 路由，改 hash 会直接把页面切走；分区列表由 `renderBody` 每次重建表单后调 `setSections()` 刷新；「主题与动效」的分组靠 `FieldDef.group`（同名连续字段为一组，组间一条 `--border-soft` 横线）。
@@ -173,7 +178,7 @@ cms/
 `smoke.mjs` 是基于 jsdom 的端到端冒烟测试（真实点击「新建文章」→ 填标题 / 路径 / 自定义分类创建 → 编辑 → 实时预览 → 保存 → 删除），并覆盖空路径自动生成日期路径、列表批量模式的开关、媒体库渲染 / 分组顺序切换 / 图床弹窗（含压缩质量控件）/ 外链 Markdown / 大图详情与操作、编辑器从媒体库多选批量插入与关闭多选后的单张插入（上传与删除不放进冒烟，避免改动真实图片）、**预览图片分组元数据（`/api/preview` 的 `imageGroups` 与 `data-cms-gid/idx`）、增量更新用的 `html` / `style` 字段与拖拽排序的源码改写纯函数（含连续两次拖拽的位置映射、非法输入拒绝）**。需先启动服务再运行：
 
 ```bash
-pnpm cms                  # 终端 1：启动服务
+pnpm cms                  # 终端 1：启动服务（冒烟测试用不到博客 dev，可加 --no-blog 跳过自动拉起）
 pnpm --filter cms smoke   # 终端 2：运行冒烟测试
 # 服务不在默认端口时：CMS_SMOKE_URL=http://localhost:5189/ pnpm --filter cms smoke
 ```

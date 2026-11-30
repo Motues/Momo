@@ -702,7 +702,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
           el('span', { class: 'autosave-hint', id: 'autosave-hint', hidden: true }, ['']),
           iconBtn('btn-info', 'info', '文章信息', () => openInfo(state)),
           el('span', { class: 'eh-sep' }),
-          iconBtn('btn-open-blog', 'external', '在博客中打开', () => openInBlog(state)),
+          iconBtn('btn-open-blog', 'external', '在博客中打开', () => void openInBlog(state)),
           iconBtn('btn-open-folder', 'folder', '打开文章文件夹', () => openFolder(state)),
           iconBtn('btn-preview', 'eye', '隐藏预览', () => togglePreview()),
           el('span', { class: 'eh-sep' }),
@@ -1428,9 +1428,29 @@ function blogOrigin(): string {
   }
 }
 
-function openInBlog(state: EditorState) {
-  const url = `${blogOrigin()}/blog/${encodePath(state.path)}`
-  window.open(url, '_blank', 'noopener')
+// 博客 dev 没起来时点「在博客中打开」只会得到空白页，所以先探一下：跨源读不到响应，
+// no-cors 下请求能完成就说明服务在跑。探 `/@vite/client`（Vite 自己的模块，不经过 Astro
+// 路由，不会触发 catch-all 路由的警告与内容集合渲染；换成别的服务器也只是 404，同样算通）。
+async function blogReachable(origin: string): Promise<boolean> {
+  try {
+    await fetch(`${origin}/@vite/client`, {
+      mode: 'no-cors',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1200),
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function openInBlog(state: EditorState) {
+  const origin = blogOrigin()
+  if (!(await blogReachable(origin))) {
+    toast('博客 dev 还没就绪：pnpm cms 会自动拉起，稍等几秒再点', 'error')
+    return
+  }
+  window.open(`${origin}/blog/${encodePath(state.path)}`, '_blank', 'noopener')
 }
 
 // 用系统默认的文件管理器打开当前文章所在文件夹（服务端调用 explorer / open / xdg-open）

@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url'
 const serverDir = fileURLToPath(new URL('./server', import.meta.url))
 
 export default defineConfig({
+  // 不要在启动时清屏：`pnpm cms`（根目录 script/cms.mjs）会先打印几行「检查 / 启动博客 dev」的状态，
+  // Vite 默认在服务就绪时 clearScreen，会把它们连同更早的输出一起擦掉。
+  // ⚠️ Vite 8 里这是顶层选项，不是 `server.clearScreen`（写进 server 会被静默忽略，照样清屏）；
+  // Astro 自己也是顶层 `clearScreen: false`。
+  clearScreen: false,
   server: {
     port: 5188,
     strictPort: true,

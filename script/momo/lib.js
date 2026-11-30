@@ -186,7 +186,8 @@ export async function confirm(question, { default: def = true } = {}) {
 // ---------------- 子进程 ----------------
 
 // Windows 下 pnpm 是 .cmd，需要通过 shell 调用；优先复用当前 pnpm 的 JS 入口
-function pnpmCommand(args) {
+// （`script/cms.mjs` 也用它来拉起 pnpm 子进程）
+export function pnpmCommand(args) {
   const execPath = process.env.npm_execpath
   if (execPath && /\.(c?js|mjs)$/i.test(execPath)) {
     return { cmd: process.execPath, args: [execPath, ...args] }

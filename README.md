@@ -64,7 +64,7 @@ Momo 取自小红书📕，每个新用户最初的昵称，象征着初始新�
 | `pnpm build` | 构建发布版本到 `./dist` 目录下（含自研搜索索引） |
 | `pnpm preview` | 预览构建后的发布版本 |
 | `pnpm astro ...` | 运行 `astro` 命令，例如 `astro add` |
-| `pnpm cms` | 启动本地 CMS 管理后台，运行在 `http://localhost:5188`（首次使用前先执行 `pnpm install`） |
+| `pnpm cms` | 启动本地 CMS 管理后台，运行在 `http://localhost:5188`（首次使用前先执行 `pnpm install`）；会顺带检测并拉起博客 dev（`pnpm dev`），退出时自动关闭 |
 | `pnpm momo ...` | 运行 `momo` 命令，例如 `pnpm momo update` |
 | `pnpm momo --help` | 查看全部 momo 命令与选项 |
 

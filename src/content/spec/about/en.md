@@ -56,7 +56,7 @@ All commands below can be executed in the root directory
 | `pnpm build` | Builds a release version to the `./dist` directory (including the custom search index) |
 | `pnpm preview` | Previews the built release version |
 | `pnpm astro ...` | Runs `astro` commands, such as `astro add` |
-| `pnpm cms` | Starts the local CMS admin panel, accessible at `http://localhost:5188` (run `pnpm install` before first use) |
+| `pnpm cms` | Starts the local CMS admin panel at `http://localhost:5188` (run `pnpm install` before first use); it also starts the blog dev server when it isn't running, and automatically shut it down when you exit |
 | `pnpm momo ...` | Runs `momo` commands, such as `pnpm momo update` |
 | `pnpm momo --help` | Displays all `momo` commands and options |
 
