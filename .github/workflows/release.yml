@@ -3,26 +3,20 @@ name: Release
 on:
   push:
     tags:
-      - 'v*' 
+      - 'v*'
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write 
-    
+      contents: write
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Create Zip Archive
-        run: |
-          zip -r release.zip . -x "*.git*" ".github/*"
-
+      # GitHub 会为每个 Release 自动附带 Source code (zip / tar.gz)，
+      # `pnpm momo update` 直接按 tag 下载这份源码包，不需要再打包上传 release.zip。
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: release.zip
           body: "Release of version ${{ github.ref_name }}"
           draft: false
           prerelease: false
