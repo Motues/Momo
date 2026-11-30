@@ -63,7 +63,8 @@ cms/
 │   ├── media.mjs         # /api/media：图片列表（sharp 读宽高）/ 上传压缩去重 / 压缩预估 / 删除 / 重命名 / 替换 / 移动 / 引用查询 / 未引用扫描
 │   ├── batch.mjs         # /api/batch：批量改 frontmatter + 零依赖 ZIP 导出 Markdown
 │   ├── blog-content.mjs  # GET /blog-content/*：文章文件夹静态资源（预览图片）
-│   └── prose.css         # 预览正文样式（与博客 markdown.css 一致的精简版）
+│   ├── fonts.mjs         # GET /blog-fonts/*：博客正文字体（Noto Serif SC / LXGW Bright / JetBrains Mono）
+│   └── prose.css         # 预览文档自身的排版（body / 列宽）+ CMS 拖拽样式；正文样式直接内联博客的 markdown.css
 └── src/                  # 前端（纯 TypeScript SPA，hash 路由，无框架）
     ├── main.ts / router.ts / api.ts / types.ts / styles.css
     ├── dom.ts / ui.ts（toast）/ select.ts（自研下拉组件：createSelect / 可输入的 createComboSelect）/ media-shared.ts（引用路径 + 弹窗工具）/ image-order.ts（拖拽排序的源码改写纯函数）
@@ -76,6 +77,7 @@ cms/
 
 - **API 端口**：5188（唯一端口，Vite dev server 内嵌 Hono）
 - **预览管线**：直接复用 `../src/plugins/*.ts`（remark-typst、remark-directive-rehype、remark-combined、admonition、github/music/quote 卡片、figure 插件）+ KaTeX，与博客 astro.config.mjs 的插件顺序一致，跳过仅构建期需要的 reading-time 与 LQIP 插件。`server/` 在 `cms/vite.config.ts` 里整体外部化，由 **Node 原生加载**，因此插件是 `.ts` 就要靠 Node 的类型擦除（**Node ≥ 22.18**）与 import 里的显式 `.ts` 扩展名。
+- **预览样式与博客同源**：`server/preview.mjs` 把博客的 `src/styles/variables.css`（设计 token）与 `src/styles/markdown.css`（正文样式，含脚注）**原样内联**进 iframe（按 mtime 缓存，改完博客 CSS 不用重启 CMS），并注入一段脚本按 `prefers-color-scheme` 写 `<html data-theme>`（博客的深色规则都是 `[data-theme="dark"]`）。`prose.css` 只保留预览文档自己的排版（body / 列宽 / 关闭 `content-visibility`）与 CMS 图片拖拽样式，**不要再把 markdown.css 的规则抄进去**；只有博客靠 Tailwind 工具类 / preflight 提供的部分（图注、`hidden`、`figure` 外边距）才在那里补。字体由 `server/fonts.mjs` 从根目录 `node_modules`（`@fontsource/noto-serif-sc`、`@chinese-fonts/lxgwwenkaibright`、`@fontsource-variable/jetbrains-mono`）读出来改写 `url()` 后提供，iframe 跨源加载需要 CORS 头。
 - **代码块**：使用官方 **Expressive Code**（`rehype-expressive-code`）渲染，配置与博客共用根目录 `ec.config.mjs`（折叠 / 行号插件、`defaultProps` 与中文文案），通过 `customCreateRenderer` 复用同一个渲染器（shiki 主题只加载一次）；主题与开关取自 `src/config.ts` 的 `siteConfig.expressiveCode`（用 `config-file.mjs` 的 `readConfig()` 解析，按文件 mtime 缓存，改完配置无需重启 CMS），`enable: false` 时预览退化为纯文本代码块（与博客关闭语法高亮一致）；`/api/preview` 的 `lang` 字段用于让代码块内的界面文案跟随文章语言。样式与复制 / 折叠脚本由 EC 随代码块内联注入，无需在 `prose.css` 中重复实现。
 
 ## API 一览
@@ -141,6 +143,7 @@ cms/
 - 文章信息读取（列表 / 分类 / 概览统计）由 `server/store.mjs` 统一处理：目录并发遍历、文件并发读取，并按文件 `mtime + size` 缓存解析结果。文件被 CMS 保存或外部修改后缓存会自动失效，无需重启。
 - Typst 首次编译需加载原生编译器，约 1-3 秒；失败时预览区显示错误信息。
 - 修改 `server/` 目录下的代码后需要重启 `pnpm cms`（服务端模块不参与 HMR）。
+- **`/blog-fonts/*` 的样式表地址不带 `.css`**（`/blog-fonts/<id>`）：Vite dev server 会把任何 `.css` 请求当成自己的样式模块截走（实测 `/api/foo.css` 也返回 index.html），请求根本到不了 Hono。字体文件走 `/blog-fonts/files/<id>--<文件名>`，只放行 CSS 里登记过的文件，并带 `Access-Control-Allow-Origin: *`（iframe 的 origin 是 null）。
 - **整页滚动条**：`styles.css` 的 `html { scrollbar-gutter: stable }` 常驻预留纵向滚动条槽位。CMS 用原生滚动条，内容高度跨过一屏时滚动条会吃掉约 15px 宽度，居中的 `.cms-main` 与顶栏会整体左右跳一下；删掉这一行就会复现。
 - **顶栏三段布局**（`pages/header.ts` 的 `pageHeader()`）：`.cms-page-header` 用 grid `1fr auto 1fr`（Logo / 导航 / 操作区），导航永远落在容器正中；右侧操作区必须包在 `.cms-header-right` 里。⚠️ 不要改回「flex + 导航 `margin: 0 auto`」：那只会在 Logo 与操作区之间的空白里居中，配置页比其它页多一个「重新加载」按钮和「未保存」提示，导航会跟着往左跳。窄屏（≤860px）由媒体查询切回 flex 两行布局。编辑页的 `.editor-header` 是另一套（有自己的 tabs），不受影响。
 - **启动后自动打开浏览器**：`vite.config.ts` 的 `server.open: true`，Vite 在服务就绪后调用系统默认浏览器打开 http://localhost:5188。只在启动时打开一次，HMR / 改 `server/` 后的重启不会重复弹窗；临时不想打开用 `BROWSER=none pnpm cms`。

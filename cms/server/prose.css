@@ -1,468 +1,70 @@
-/* 预览正文样式 —— 与博客 src/styles/markdown.css 保持一致；调色板取 src/styles/variables.css 的站点 token 值。 */
-:root {
-  --text: #000000;
-  --text-sub: #4c4c4c;
-  --border: #d6d6d6;
-  --link: #10558c;
-  --code-bg: rgba(0, 0, 0, 0.08);
-  --pre-bg: #282c34;
-  --pre-text: #abb2bf;
-  --bg: #fbfbfb;
-  /* 与 src/styles/variables.css 的圆角标尺对齐 */
-  --r-xs: 4px;
-  --r-sm: 6px;
-  --r-md: 8px;
-  --r-lg: 12px;
-  --r-pill: 999px;
-  /* 语义色：与 src/styles/variables.css 同值，预览与博客提示块保持一致 */
-  --success-color: #009400;
-  --success-bg-color: #e6f6e6;
-  --success-text-color: #003100;
-  --error-color: #e13238;
-  --error-bg-color: #ffebec;
-  --error-text-color: #4b1113;
-  --warning-color: #e6a700;
-  --warning-bg-color: #fff7ed;
-  --warning-text-color: #4d3800;
-  --info-color: #4cb3d4;
-  --info-bg-color: #eef9fd;
-  --info-text-color: #193c47;
-}
+/* 预览正文样式 —— 这里只放「预览文档」自己的排版与 CMS 专属样式。
+ *
+ * 博客正文样式不再复制一份：/api/preview 会把博客的 src/styles/variables.css（设计 token）
+ * 与 src/styles/markdown.css（正文样式）原样内联进 iframe，预览因此始终和博客一致。
+ * ⚠️ 不要再把 markdown.css 的规则抄到这里 —— 博客改了样式，预览会自动跟着变；
+ *    只有「博客靠 Tailwind 工具类 / preflight 提供」的部分才需要在这里补（见下）。
+ */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #ffffff;
-    --text-sub: #b5b5b5;
-    --border: #3d3d3d;
-    --link: #57ace7;
-    --code-bg: rgba(255, 255, 255, 0.14);
-    --pre-bg: #1e222a;
-    --pre-text: #abb2bf;
-    --bg: #0a0a0a;
-    --success-color: #009400;
-    --success-bg-color: #1a2e1a;
-    --success-text-color: #a8e6a8;
-    --error-color: #e13238;
-    --error-bg-color: #3b1d1e;
-    --error-text-color: #f2a0a3;
-    --warning-color: #ad8002;
-    --warning-bg-color: #332a00;
-    --warning-text-color: #f2d680;
-    --info-color: #4cb3d4;
-    --info-bg-color: #1a2d33;
-    --info-text-color: #a3d9e9;
-  }
-}
-
+/* 与 Tailwind preflight 的全局盒模型一致（博客里所有元素都是 border-box） */
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
   padding: 32px 24px 80px;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--bg-color);
+  color: var(--text-color);
+  /* 与 global.css 的 body 一致：正文用思源宋体 */
+  font-family: var(--momo-font-serif);
   font-size: 16px;
-  line-height: 1.8;
-  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  line-height: 1.75;
 }
 
+/* 选中文字的颜色在 global.css 里（预览没有内联它），补一份 */
+::selection {
+  background-color: var(--selection-bg-color);
+  color: var(--selection-text-color);
+}
+
+/* 正文列宽：博客是 --page-width（min(776px, 90vw)）。
+   这里不能直接用 --page-width —— 预览 iframe 很窄，90vw 再加 body 的左右 padding 会横向溢出 */
 .markdown-content {
-  max-width: 760px;
+  max-width: 776px;
   margin: 0 auto;
 }
 
-.markdown-content > *:first-child { margin-top: 0; }
-
-/* 标题 */
-.markdown-content h1, .markdown-content h2, .markdown-content h3,
-.markdown-content h4, .markdown-content h5, .markdown-content h6 {
-  line-height: 1.4;
-  margin: 1.8em 0 0.9em;
-  font-weight: 600;
-}
-.markdown-content h1 { font-size: 1.7em; border-bottom: 1px solid var(--border); padding-bottom: 0.35em; }
-.markdown-content h2 { font-size: 1.45em; }
-.markdown-content h3 { font-size: 1.2em; }
-.markdown-content h4, .markdown-content h5, .markdown-content h6 { font-size: 1.05em; }
-
-/* 段落 / 链接（链接样式与博客 src/styles/markdown.css 保持一致） */
-.markdown-content p { margin: 1em 0; }
-/* 链接颜色用 inherit 跟随所在容器：引用块、彩虹文字、admonition 标题等自带颜色的语法优先 */
-.markdown-content p a,
-.markdown-content li a,
-.markdown-content blockquote a,
-.markdown-content h1 a,
-.markdown-content h2 a,
-.markdown-content h3 a,
-.markdown-content h4 a,
-.markdown-content h5 a,
-.markdown-content h6 a,
-.markdown-content table a,
-.markdown-content figcaption a,
-.markdown-content .quote a,
-.markdown-content .admonition-title a {
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: currentColor;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-  transition: opacity 0.3s ease, color 0.3s ease;
-}
-.markdown-content p a:hover,
-.markdown-content li a:hover,
-.markdown-content blockquote a:hover,
-.markdown-content h1 a:hover,
-.markdown-content h2 a:hover,
-.markdown-content h3 a:hover,
-.markdown-content h4 a:hover,
-.markdown-content h5 a:hover,
-.markdown-content h6 a:hover,
-.markdown-content table a:hover,
-.markdown-content figcaption a:hover,
-.markdown-content .quote a:hover,
-.markdown-content .admonition-title a:hover { color: var(--link); opacity: 0.8; }
-/* 彩虹文字里的链接：文字保持透明以露出渐变，下划线单独给主题蓝（放在链接规则之后） */
-.markdown-content .rainbow-text a { text-decoration-color: var(--link); }
-
-/* 脚注引用与回跳链接不套用正文链接样式（博客里由 Markdown.astro 的 !important 规则覆盖） */
-.markdown-content sup a[data-footnote-ref],
-.markdown-content section[data-footnotes] a[data-footnote-backref] {
-  color: var(--link);
-  text-decoration: none;
+/* Tailwind preflight 把 figure 的外边距清零；预览没有 preflight，不补这条图注容器会多出 1em 40px */
+.markdown-content figure {
+  margin: 0;
 }
 
-/* 新标签页链接（[文字](url){target="_blank"}）后的右上箭头（与博客 markdown.css 一致）：
-   图标在 <a> 外面，悬停链接时用 a:hover + .newtab-icon 单独变色；width / height 即箭头实际大小 */
-.markdown-content .newtab-icon {
-  display: inline-block;
-  width: 0.56em;
-  height: 0.56em;
-  margin-left: 0.18em;
-  margin-right: 0.08em;
-  vertical-align: 0.03em;
-  overflow: visible;
-  user-select: none;
-  transition: color 0.3s ease, opacity 0.3s ease;
-}
-
-.markdown-content a:hover + .newtab-icon {
-  color: var(--link);
-  opacity: 0.8;
-}
-
-/* 行内代码 / 代码块 */
-.markdown-content code {
-  font-family: ui-monospace, "JetBrains Mono Variable", "Cascadia Code", Consolas, monospace;
-  font-size: 0.9em;
-  background: var(--code-bg);
-  padding: 0.15em 0.4em;
-  border-radius: var(--r-xs);
-}
-/* 代码块由 Expressive Code 渲染（样式随代码块内联注入），这里只兜底非 EC 的 <pre> */
-.markdown-content pre:not(.expressive-code pre) {
-  background: var(--pre-bg);
-  color: var(--pre-text);
-  border-radius: var(--r-md);
-  padding: 16px;
-  overflow-x: auto;
-  line-height: 1.6;
-  margin: 1.2em 0;
-}
-.markdown-content pre code {
-  background: transparent;
-  padding: 0;
-  font-size: 0.88em;
-}
-
-.markdown-content .expressive-code { margin: 1.2em 0; }
-/* ===== 博客自定义语法样式（与 src/styles/markdown.css 对应） ===== */
-
-/* Alert 组件 */
-.markdown-content .note, .markdown-content .tip, .markdown-content .warning,
-.markdown-content .important, .markdown-content .caution {
-  padding: 0.5rem 1rem;
-  border-radius: var(--r-sm);
-  margin: 1rem 0;
-}
-.markdown-content .note      { background: #eeeeee; }
-.markdown-content .tip       { background: var(--success-bg-color); }
-.markdown-content .important { background: var(--info-bg-color); }
-.markdown-content .warning   { background: var(--warning-bg-color); }
-.markdown-content .caution   { background: var(--error-bg-color); }
-@media (prefers-color-scheme: dark) {
-  .markdown-content .note      { background: #2d2d2d; }
-}
-.markdown-content .admonition-title {
-  font-weight: bold;
-  font-size: 1.05em;
-  margin-bottom: 0.5rem;
-  display: flex;
-  align-items: center;
-}
-.markdown-content .note .admonition-title      { color: #474747; }
-.markdown-content .tip .admonition-title       { color: var(--success-text-color); }
-.markdown-content .important .admonition-title { color: var(--info-text-color); }
-.markdown-content .warning .admonition-title   { color: var(--warning-text-color); }
-.markdown-content .caution .admonition-title   { color: var(--error-text-color); }
-@media (prefers-color-scheme: dark) {
-  .markdown-content .note .admonition-title      { color: #c7c7c7; }
-}
-.markdown-content .admonition-title::before {
-  display: inline-block;
-  width: 18px;
-  height: 18px;
-  margin-right: 8px;
-  vertical-align: middle;
-  background-size: contain;
-  background-repeat: no-repeat;
-  content: "";
-}
-.markdown-content .note .admonition-title::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23757575'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'%3E%3C/path%3E%3C/svg%3E");
-}
-.markdown-content .tip .admonition-title::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23009400'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'%3E%3C/path%3E%3C/svg%3E");
-}
-.markdown-content .important .admonition-title::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%234cb3d4'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'%3E%3C/path%3E%3C/svg%3E");
-}
-.markdown-content .warning .admonition-title::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23e6a700'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'%3E%3C/path%3E%3C/svg%3E");
-}
-.markdown-content .caution .admonition-title::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23e13238'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'%3E%3C/path%3E%3C/svg%3E");
-}
-
-/* 引用组件 ::quote */
-.markdown-content .quote {
-  position: relative;
-  padding: 0 3rem;
-  margin: 3.5rem 0;
-  line-height: 1.6;
+/* 图注在博客里靠 Tailwind 工具类（text-center text-sm text-[var(--text-color-70)]）排版，预览没有 Tailwind */
+.markdown-content figcaption {
   text-align: center;
-}
-.markdown-content .quote::before,
-.markdown-content .quote::after {
-  position: absolute;
-  display: block;
-  height: 3em;
-  width: 100%;
-  margin: 0 -3rem;
-  background-repeat: no-repeat;
-  background-size: 22px 22px;
-  content: "";
-}
-.markdown-content .quote::before {
-  top: -1.25em;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 24 24' version='1.1' width='16'%3E%3Cpath fill='%23666666' d='M6.5 10c-.223 0-.437.034-.65.065c.069-.232.14-.468.254-.68c.114-.308.292-.575.469-.844c.148-.291.409-.488.601-.737c.201-.242.475-.403.692-.604c.213-.21.492-.315.714-.463c.232-.133.434-.28.65-.35l.539-.222l.474-.197l-.485-1.938l-.597.144c-.191.048-.424.104-.689.171c-.271.05-.56.187-.882.312c-.318.142-.686.238-1.028.466c-.344.218-.741.4-1.091.692c-.339.301-.748.562-1.05.945c-.33.358-.656.734-.909 1.162c-.293.408-.492.856-.702 1.299c-.19.443-.343.896-.468 1.336c-.237.882-.343 1.72-.384 2.437c-.034.718-.014 1.315.028 1.747c.015.204.043.402.063.539l.025.168l.026-.006A4.5 4.5 0 1 0 6.5 10m11 0c-.223 0-.437.034-.65.065c.069-.232.14-.468.254-.68c.114-.308.292-.575.469-.844c.148-.291.409-.488.601-.737c.201-.242.475-.403.692-.604c.213-.21.492-.315.714-.463c.232-.133.434-.28.65-.35l.539-.222l.474-.197l-.485-1.938l-.597.144c-.191.048-.424.104-.689.171c-.271.05-.56.187-.882.312c-.317.143-.686.238-1.028.467c-.344.218-.741.4-1.091.692c-.339.301-.748.562-1.05.945c-.33.358-.656.734-.909 1.162c-.293.408-.492.856-.702 1.299c-.19.443-.343.896-.468 1.336c-.237.882-.343 1.72-.384 2.437c-.034.718-.014 1.315.028 1.747c.015.204.043.402.063.539l.025.168l.026-.006A4.5 4.5 0 1 0 17.5 10'%3E%3C/path%3E%3C/svg%3E");
-  background-position: 0 -4px;
-}
-.markdown-content .quote::after {
-  bottom: -1.25em;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' aria-hidden='true' height='16' viewBox='0 0 24 24' version='1.1' width='16'%3E%3Cpath fill='%23666666' d='m21.95 8.721l-.025-.168l-.026.006A4.5 4.5 0 1 0 17.5 14c.223 0 .437-.034.65-.065c.069-.232.14-.468.254-.68c.114-.308.292-.575.469-.844c.148-.291.409-.488.601-.737c.201-.242.475-.403.692-.604c.213-.21.492-.315.714-.463c.232-.133.434-.28.65-.35l.539-.222l.474-.197l.484 1.939l.597-.144c.191-.048.424-.104.689-.171c.271-.05.56-.187.882-.312c.317-.143.686-.238 1.028-.467c.344-.218.741-.4 1.091-.692c.339-.301.748-.562 1.05-.944c.33-.358.656-.734.909-1.162c.293-.408.492-.856.702-1.299c.19-.443.343-.896.468-1.336c.237-.882.343-1.72.384-2.437c.034-.718.014-1.315-.028-1.747a7 7 0 0 0-.063-.539m-11 0l-.025-.168l-.026.006A4.5 4.5 0 1 0 6.5 14c.223 0 .437-.034.65-.065c.069-.232.14-.468.254-.68c.114-.308.292-.575.469-.844c.148-.291.409-.488.601-.737c.201-.242.475-.403.692-.604c.213-.21.492-.315.714-.463c.232-.133.434-.28.65-.35l.539-.222c-.301.123-.473.195-.473.195l.484 1.939l.597-.144c.191-.048.424-.104.689-.171c.271-.05.56-.187.882-.312c.317-.143.686-.238 1.028-.467c.344-.218.741-.4 1.091-.692c.339-.301.748-.562 1.05-.944c.33-.358.656-.734.909-1.162c.293-.408.492-.856.702-1.299c.19-.443.343-.896.468-1.336c.237-.882.343-1.72.384-2.437c.034-.718.014-1.315-.028-1.747a8 8 0 0 0-.064-.537'%3E%3C/path%3E%3C/svg%3E");
-  background-position: 100% 30px;
-}
-.markdown-content .quote right { text-align: right; display: block; }
-.markdown-content .quote left { text-align: left; display: block; }
-
-/* 折叠 !!..!! */
-.markdown-content .spoiler {
-  filter: blur(5px);
-  background-color: rgba(128, 128, 128, 0.2);
-  border-radius: var(--r-xs);
-  transition: filter 0.4s ease, background-color 0.4s ease;
-  cursor: pointer;
-  padding: 0 2px;
-}
-.markdown-content .spoiler:not(.revealed):hover { filter: blur(0); background-color: transparent; }
-.markdown-content .spoiler.revealed { filter: blur(0) !important; background-color: transparent !important; }
-
-/* 注音 {文字}(假名) */
-.markdown-content ruby { ruby-align: center; margin: 0 2px; ruby-position: over; }
-.markdown-content rt { font-size: 0.65em; color: var(--text-sub); user-select: none; transform: translateY(-2px); }
-
-/* 彩虹字 ==..== */
-.markdown-content .rainbow-text {
-  background: linear-gradient(to right, #ef5350, #f48fb1, #7e57c2, #2196f3, #26c6da, #43a047, #eeff41, #f9a825, #ef5350);
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  background-size: 200% auto;
-  font-weight: bold;
-  animation: cms-rainbow 3s linear infinite;
-  display: inline-block;
-}
-@keyframes cms-rainbow {
-  0% { background-position: 0% center; }
-  100% { background-position: 200% center; }
+  font-size: var(--momo-font-size-md);
+  color: var(--text-color-70);
 }
 
-/* 下划线 ++..++ */
-.markdown-content .underline-text {
-  text-decoration: underline;
-  text-decoration-color: var(--link);
-  text-underline-offset: 4px;
-  text-decoration-thickness: 2px;
+/* 无效指令的提示块在博客里由 Tailwind 的 hidden 工具类隐藏 */
+.markdown-content .hidden {
+  display: none;
 }
 
-/* Typst 渲染块 */
-.markdown-content .typst-render {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  margin: 2rem 0;
-  width: 100%;
-}
-.markdown-content .typst-render .typst-title {
-  margin-top: 0.8rem;
-  font-size: 0.9rem;
-  color: var(--text-sub);
-  font-family: 'Times New Roman', Times, serif;
-}
-
-/* GitHub 卡片 */
-.markdown-content .card-github {
-  display: block;
-  max-width: 480px;
-  margin: 1.5rem auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 1rem 1.25rem;
-  text-decoration: none;
-  color: var(--text);
-  background: var(--bg);
-  transition: border-color 0.14s ease;
-}
-.markdown-content .card-github:hover { border-color: var(--link); }
-.markdown-content .card-github .gc-titlebar { display: flex; justify-content: space-between; align-items: center; }
-.markdown-content .card-github .gc-titlebar-left { display: flex; align-items: center; gap: 6px; }
-.markdown-content .card-github .gc-owner { display: flex; align-items: center; gap: 8px; }
-.markdown-content .card-github .gc-avatar {
-  width: 24px; height: 24px; border-radius: 50%;
-  background: var(--code-bg); background-size: cover;
-}
-.markdown-content .card-github .gc-divider { color: var(--text-sub); }
-.markdown-content .card-github .gc-description { color: var(--text-sub); font-size: 0.9em; margin: 0.6em 0; }
-.markdown-content .card-github .gc-infobar { display: flex; gap: 1.2em; font-size: 0.85em; color: var(--text-sub); }
-.markdown-content .card-github .github-logo {
-  width: 18px; height: 18px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23888'%3E%3Cpath d='M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z'%3E%3C/path%3E%3C/svg%3E") center/contain no-repeat;
-}
-
-/* 音乐卡片 */
-.markdown-content .card-music {
-  display: block;
-  max-width: 400px;
-  margin: 1.5rem auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  text-decoration: none;
-  color: var(--text);
-  background: var(--bg);
-  transition: border-color 0.14s ease;
-}
-.markdown-content .card-music:hover { border-color: var(--link); }
-.markdown-content .music-card { display: flex; gap: 1rem; padding: 1rem; }
-.markdown-content .music-cover-wrapper { flex-shrink: 0; }
-.markdown-content .music-cover {
-  width: 72px; height: 72px; border-radius: var(--r-md);
-  background: var(--code-bg); background-size: cover;
-}
-.markdown-content .music-info { display: flex; flex-direction: column; justify-content: center; }
-.markdown-content .music-title { font-weight: 600; }
-.markdown-content .music-artist { font-size: 0.85em; color: var(--text-sub); }
-.markdown-content .fetch-error {
-  opacity: 0.5;
-  border: 1px solid var(--error-color);
-  background: var(--error-bg-color);
-  border-radius: var(--r-sm);
-}
-
-/* 单张正文图片：宽度不超过正文栏、保持原始比例并居中（没有 max-width 时大图会横向溢出预览 iframe） */
-.markdown-content img {
-  max-width: 100%;
-  height: auto;
-  margin: 1rem auto;
-  display: block;
-  border-radius: var(--r-md);
-}
-
-/* 连续图片自动拼图（与博客 src/styles/markdown.css 对应）：--cols 为每行张数，--span 让最后一行补满整行 */
-.markdown-content .image-collage {
-  --collage-gap: 8px;
-  --collage-row-height: clamp(110px, 16vw, 200px);
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
-  gap: var(--collage-gap);
-  margin: 1.5rem 0;
-}
-
-.markdown-content .image-collage .collage-item {
-  grid-column: span var(--span, 1);
-}
-
-.markdown-content .image-collage figure {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  margin: 0;
-}
-
-/* 兜底：行内有图片量不出宽高比（远端图片等）时，用固定行高裁切铺满格子，保证行内整齐 */
-.markdown-content .image-collage .collage-media {
-  position: relative;
-  flex: none;
-  height: var(--collage-row-height);
-  overflow: hidden;
-  border-radius: var(--r-md);
-  background: var(--code-bg);
-}
-
-/* 行高由该行最宽的图片决定的格子：用 aspect-ratio 撑开（值 = 占列数 / 行高因子），同行等高 */
-.markdown-content .image-collage .collage-media.collage-ratio {
-  height: auto;
-  aspect-ratio: var(--ratio);
-}
-
-.markdown-content .image-collage .collage-media img {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  border-radius: 0;
-  object-fit: cover;
-}
-
-@media (max-width: 776px) {
-  .markdown-content .image-collage {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .markdown-content .image-collage .collage-item {
-    grid-column: auto;
-  }
-
-  .markdown-content .image-collage .collage-item:last-child:nth-child(odd) {
-    grid-column: span 2;
-  }
-
-  /* 桌面端算出的行高在 2 列布局下不适用，退回固定行高；改用插件为移动端算出的 .collage-ratio-sm */
-  .markdown-content .image-collage .collage-media.collage-ratio {
-    height: var(--collage-row-height);
-    aspect-ratio: auto;
-  }
-
-  .markdown-content .image-collage .collage-media.collage-ratio-sm {
-    height: auto;
-    aspect-ratio: var(--ratio-sm);
-  }
+/* 预览不需要 content-visibility 的懒渲染：它会让 iframe 的滚动高度先按 16rem 估算，
+   编辑器的滚动同步会一跳一跳 */
+.markdown-content > figure,
+.markdown-content > .image-collage,
+.markdown-content > pre,
+.markdown-content > table {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
 }
 
 /* ---------- 预览内的图片拖拽排序（服务端只给 ≥2 张的拼图组标 data-cms-gid） ---------- */
 .markdown-content .image-collage[data-cms-gid] .collage-item {
   position: relative;
   cursor: grab;
-  border-radius: var(--r-md);
+  border-radius: var(--momo-radius-md);
   transition: box-shadow 0.16s ease;
   -webkit-user-drag: none;
   user-select: none;
@@ -474,7 +76,13 @@ body {
 }
 
 .markdown-content .image-collage[data-cms-gid] .collage-item:hover {
-  box-shadow: 0 0 0 2px var(--link);
+  box-shadow: 0 0 0 2px var(--link-color);
+}
+
+/* 拖动中不播拼图的 hover 放大（博客的 .collage-item:hover img 会缩放 1.05，
+   拖拽时其它格子跟着缩放会让人以为图片在移动） */
+html.cms-dragging .markdown-content .image-collage .collage-media img {
+  transform: none;
 }
 
 /* 悬停提示：只在鼠标指着的那张图上出现，移开即消失 */
@@ -507,7 +115,7 @@ body {
 
 /* 插入位置：目标格子描边 + 插入侧的一条竖线（松手后图片就落在竖线处） */
 .markdown-content .image-collage[data-cms-gid] .collage-item.cms-drop-target {
-  box-shadow: 0 0 0 2px var(--link);
+  box-shadow: 0 0 0 2px var(--link-color);
 }
 
 .markdown-content .image-collage[data-cms-gid] .collage-item.cms-drop-target::before {
@@ -517,9 +125,9 @@ body {
   bottom: -3px;
   left: -6px;
   width: 3px;
-  border-radius: var(--r-pill);
-  background: var(--link);
-  box-shadow: 0 0 0 2px var(--bg);
+  border-radius: var(--momo-radius-pill);
+  background: var(--link-color);
+  box-shadow: 0 0 0 2px var(--bg-color);
   z-index: 3;
 }
 
@@ -552,7 +160,7 @@ body {
   z-index: 9999;
   margin: 0 !important;
   overflow: hidden;
-  border-radius: var(--r-md);
+  border-radius: var(--momo-radius-md);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
   opacity: 0.86;
   pointer-events: none;

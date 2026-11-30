@@ -115,8 +115,36 @@ katexFonts.get('/*', async (c) => {
   })
 })
 
-// ---------- 正文样式（与博客 markdown.css 一致的精简版） ----------
+// ---------- 正文样式（博客是唯一来源） ----------
+// 设计 token（variables.css）与正文样式（markdown.css）直接读博客的 CSS 内联进预览，
+// 博客改了样式预览立刻跟着变，不需要在 cms/server/prose.css 里再维护一份副本。
+// 按 mtime 缓存：改完博客 CSS 不用重启 CMS。
+const STYLES_DIR = fileURLToPath(new URL('../../src/styles/', import.meta.url))
+const styleCache = new Map()
+
+async function readBlogStyle(name) {
+  const file = join(STYLES_DIR, name)
+  const info = await stat(file).catch(() => null)
+  const key = info ? `${info.mtimeMs}:${info.size}` : 'missing'
+  const hit = styleCache.get(name)
+  if (hit?.key === key) return hit.css
+  const css = await readFile(file, 'utf-8').catch(() => '')
+  styleCache.set(name, { key, css })
+  return css
+}
+
+// 预览文档自己的排版与 CMS 拖拽样式（见 prose.css 顶部说明）
 const proseCss = await readFile(join(dirname(fileURLToPath(import.meta.url)), 'prose.css'), 'utf-8')
+
+// 主题：CMS 跟随系统深浅色，把结果写进 <html data-theme>，
+// 博客的 [data-theme="dark"] 规则（variables.css / markdown.css）才会生效。
+const PREVIEW_THEME_SCRIPT = `<script>(function(){var m=matchMedia('(prefers-color-scheme: dark)');function apply(){document.documentElement.dataset.theme=m.matches?'dark':'light'}apply();if(m.addEventListener)m.addEventListener('change',apply)})()</script>`
+
+// 博客正文字体（Noto Serif SC / LXGW Bright / JetBrains Mono），样式表由 server/fonts.mjs 提供。
+// 地址不带 .css：Vite dev server 会截走所有 .css 请求（见 fonts.mjs）。
+const PREVIEW_FONT_LINKS = ['noto-serif-sc-400', 'noto-serif-sc-700', 'lxgw-bright', 'jetbrains-mono']
+  .map((id) => `<link rel="stylesheet" href="/blog-fonts/${id}">`)
+  .join('')
 
 // 预览里的图片拖拽排序脚本（原样内联进预览文档）
 const previewDragScript = await readFile(
@@ -208,10 +236,18 @@ preview.post('/', async (c) => {
     return c.json({ error: e?.message || String(e) }, 400)
   }
 
+  const [tokensCss, markdownCss] = await Promise.all([
+    readBlogStyle('variables.css'),
+    readBlogStyle('markdown.css'),
+  ])
+
   const doc =
     '<!doctype html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
-    `<style>${katexCss}\n${proseCss}</style></head>` +
+    PREVIEW_THEME_SCRIPT +
+    PREVIEW_FONT_LINKS +
+    `<style>${katexCss}</style>` +
+    `<style>${tokensCss}\n${markdownCss}\n${proseCss}</style></head>` +
     `<body><article class="markdown-content">${html}</article>` +
     // 只有存在可拖拽的图片组时才带上拖拽脚本，纯文字文章的预览更小
     (imageGroups.length ? `<script>${previewDragScript}</script>` : '') +
