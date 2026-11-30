@@ -171,7 +171,7 @@ const dirtyBadge = document.getElementById('dirty-badge')
 console.log('PASS: 保存完成, dirty=' + (!dirtyBadge || dirtyBadge.hidden))
 
 // ---------- 7. 清理测试文章 ----------
-const delBtn = document.querySelector('.btn-danger')
+const delBtn = document.getElementById('btn-delete')
 const smokePath = 'smoke-test-post'
 delBtn.click()
 const smokeDeleted = await waitDeleted(smokePath)
@@ -206,7 +206,7 @@ if (todayExists) {
   const autoPathStr = decodeURIComponent(location.hash.replace(/^#\/edit\//, ''))
   await render(renderEditor, autoPathStr)
   await sleep(500)
-  document.querySelector('.btn-danger').click()
+  document.getElementById('btn-delete').click()
   const autoDeleted = await waitDeleted(autoPathStr)
   if (!autoDeleted) throw new Error('FAIL: 自动生成文章删除未完成: ' + autoPathStr)
   console.log('PASS: 自动生成文章已删除 (' + autoPathStr + ')')

@@ -2,7 +2,6 @@ import { api } from '../api'
 import type { ArticleDetail, FrontmatterData, PreviewImageGroup } from '../types'
 import { navigate } from '../router'
 import { el, encodePath, escapeHtml } from '../dom'
-import { createSelect } from '../select'
 import { toast } from '../ui'
 import { closeActiveOverlays, stripExt } from '../media-shared'
 import { reorderImageTokens } from '../image-order'
@@ -25,6 +24,10 @@ interface EditorState {
   // 预览里正在拖拽：暂停重建 iframe，拖完再补一次
   previewHold: boolean
   previewDirty: boolean
+  // 提示块当前类型（工具栏「提示块」按钮用它插入，拆分的箭头换类型）
+  noteType: string
+  // 链接是否带 target="_blank"（拆分的箭头切换）
+  linkBlank: boolean
 }
 
 interface AppRoot extends HTMLElement {
@@ -62,6 +65,8 @@ export async function renderEditor(root: HTMLElement, path: string) {
     imageGroups: [],
     previewHold: false,
     previewDirty: false,
+    noteType: 'note',
+    linkBlank: false,
   }
   state.snapshot = makeSnapshot(state)
 
@@ -95,73 +100,292 @@ function makeSnapshot(state: EditorState) {
   return JSON.stringify({ data: state.data, body: state.body })
 }
 
+// ---------------- 图标 ----------------
+// 顶栏 / 工具栏是纯 icon 按钮（hover 出文字），图标统一 24 视口的线性描边，
+// 只有 GitHub 是实心剪影。字形类图标（B / I / fx / ∑ / “）用文字，和参考图一致。
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+const ICONS: Record<string, string> = {
+  back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  info: '<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4"/><path d="M9 12.5h6M9 16.5h4"/>',
+  external:
+    '<path d="M14 4.5h5.5V10"/><path d="M19 5 12 12"/><path d="M18.5 14v4.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V8A1.5 1.5 0 0 1 6 6.5h4.5"/>',
+  folder:
+    '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8A1.5 1.5 0 0 1 20.5 10v8A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/>',
+  eye: '<path d="M3.5 12S6.8 6 12 6s8.5 6 8.5 6-3.2 6-8.5 6S3.5 12 3.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:
+    '<path d="M3.5 12S6.8 6 12 6s8.5 6 8.5 6-3.2 6-8.5 6S3.5 12 3.5 12Z"/><circle cx="12" cy="12" r="3"/><path d="m4.5 4.5 15 15"/>',
+  trash:
+    '<path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="m6.5 7 .9 12.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/><path d="M10.5 11v6M13.5 11v6"/>',
+  save: '<path d="M5.5 4.5h10l3 3v12a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 19.5v-13.5A1.5 1.5 0 0 1 6.5 4.5z"/><path d="M9 4.5v5h5.5v-5"/><path d="M9 20v-5.5h6V20"/>',
+  code: '<path d="m9 8.5-4 3.5 4 3.5"/><path d="m15 8.5 4 3.5-4 3.5"/><path d="m13.5 6.5-3 11"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  image:
+    '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.4"/><path d="m4 17 3.9-3.9a1.6 1.6 0 0 1 2.2 0l5.4 5.4"/><path d="m13.6 14.2 2-2a1.6 1.6 0 0 1 2.2 0l2.6 2.6"/>',
+  images:
+    '<rect x="3" y="7" width="12.5" height="12.5" rx="2"/><path d="M7.5 3.5h9A4 4 0 0 1 20.5 7.5v9"/><circle cx="6.8" cy="10.8" r="1.1"/><path d="m3 16 3-2.8 2.7 2.4"/>',
+  quote: '<path d="M6.5 5.5v13"/><path d="M11 7.5h9M11 12h9M11 16.5h5.5"/>',
+  codeblock: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m9.5 10.5-2.2 2 2.2 2"/><path d="m14.5 10.5 2.2 2-2.2 2"/>',
+  underline: '<path d="M7 4.5v6.5a5 5 0 0 0 10 0V4.5"/><path d="M5.5 20h13"/>',
+  callout: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5.3"/><path d="M12 7.9h.01"/>',
+  chevronDown: '<path d="m7 10 5 5 5-5"/>',
+  // 字形类图标也画成同一套线性路径：衬线字体的 em 框会带上下留白，和其他图标对不齐
+  bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
+  italic: '<path d="M19 4.5h-8.5"/><path d="M13.5 19.5H5"/><path d="M15 4.5 9 19.5"/>',
+  dollar: '<path d="M12 4.5v15"/><path d="M16 7H10.2a2.7 2.7 0 0 0 0 5.4h3.6a2.7 2.7 0 0 1 0 5.4H8"/>',
+  sigma: '<path d="M18.5 8.5v-3h-13l6.5 6.5-6.5 6.5h13v-3"/>',
+  quoteMark:
+    '<circle class="ic-solid" cx="7.9" cy="9.6" r="2.7"/><path class="ic-solid" d="M5.8 11.2 4.9 15.6 8.3 12.8z"/><circle class="ic-solid" cx="16.9" cy="9.6" r="2.7"/><path class="ic-solid" d="M14.8 11.2 13.9 15.6 17.3 12.8z"/>',
+  more: '<circle class="ic-solid" cx="6" cy="12" r="1.35"/><circle class="ic-solid" cx="12" cy="12" r="1.35"/><circle class="ic-solid" cx="18" cy="12" r="1.35"/>',
+  typst: '<path d="M5 5.5h14"/><path d="M12 5.5v13"/>',
+  ruby: '<rect x="5" y="10.5" width="14" height="7.5" rx="2"/><path d="M8.5 6.8h7"/>',
+  arrowRight: '<path d="M4.5 12h14"/><path d="m12.5 6 6 6-6 6"/>',
+  github:
+    '<path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/>',
+  music: '<path d="M9 17.5V6.5l10-2v11"/><circle cx="6.8" cy="17.8" r="2.3"/><circle cx="16.8" cy="15.8" r="2.3"/>',
+  rainbow: '<path d="M3.5 17.5a8.5 8.5 0 0 1 17 0"/><path d="M7.5 17.5a4.5 4.5 0 0 1 9 0"/><path d="M10.8 17.5a1.2 1.2 0 0 1 2.4 0"/>',
+}
+
+// 同一个 18px 盒子里，各图标自带的留白并不一致：链接画得偏大、行内代码偏小，
+// 按比例收放一下（只缩放绘制内容，盒子不变）才和其他图标看起来一样重
+const ICON_SCALE: Record<string, number> = {
+  link: 0.87,
+  code: 1.14,
+  // GitHub 剪影本身画满 24 视口，比同菜单里的线性图标大一圈
+  github: 0.86,
+}
+
+function icon(name: string, opts: { filled?: boolean } = {}) {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('class', 'cms-ic' + (opts.filled ? ' cms-ic--fill' : ''))
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const scale = ICON_SCALE[name]
+  if (scale) svg.style.transform = `scale(${scale})`
+  svg.innerHTML = ICONS[name] || ''
+  return svg
+}
+
+// 顶栏图标按钮：提示文案同时作为 aria-label（按钮本身没有可见文字）
+function iconBtn(
+  id: string,
+  iconName: string,
+  tip: string,
+  onClick: () => void,
+  extra = '',
+) {
+  const btn = el(
+    'button',
+    {
+      class: 'icon-btn' + (extra ? ' ' + extra : ''),
+      id,
+      type: 'button',
+      'data-tip': tip,
+      'aria-label': tip,
+      onclick: onClick,
+    },
+    [],
+  )
+  btn.append(icon(iconName))
+  return btn
+}
+
 // ---------------- 快速插入工具栏 ----------------
 
 interface InsertTool {
-  label: string
-  title: string
-  // 包裹选中文本：[前缀, 后缀]；无选中时光标落在中间
   wrap?: [string, string]
-  // 插入模板：{sel} 替换为选中文本，{cur} 为光标落点，{ph:占位词} 仅在无选中时保留
   template?: string
-  // 行前缀（Markdown 引用 >）：无选中时加在当前行行首，有选中时给每一行都加上
   linePrefix?: string
 }
 
-function buildToolbar(root: HTMLElement, state: EditorState, getMd: () => HTMLTextAreaElement | null): HTMLElement {
-  const noteSelect = createSelect({
-    class: 'tool-select',
-    title: '提示块类型',
-    options: [
-      { value: 'note', label: 'note' },
-      { value: 'tip', label: 'tip' },
-      { value: 'important', label: 'important' },
-      { value: 'caution', label: 'caution' },
-      { value: 'warning', label: 'warning' },
-    ],
-  })
-  const btn = (t: InsertTool) =>
-    el('button', { class: 'tool-btn', title: t.title, onclick: () => applyTool(getMd(), t) }, [t.label])
-  const sep = () => el('span', { class: 'tool-sep' })
+interface ToolDef extends InsertTool {
+  tip: string
+  hint?: string
+  icon: string
+  filled?: boolean
+  id?: string
+  kind?: 'media' | 'callout' | 'link'
+}
 
-  return el('div', { class: 'editor-toolbar' }, [
-    btn({ label: '加粗', title: '加粗 **文字**', wrap: ['**', '**'] }),
-    btn({ label: '斜体', title: '斜体 *文字*', wrap: ['*', '*'] }),
-    btn({ label: '代码', title: '行内代码 `code`', wrap: ['`', '`'] }),
-    btn({ label: '链接', title: '链接 [文字](https://…)', template: '[{sel}]({cur}https://)' }),
-    btn({ label: '图片', title: '图片 ![描述](./图片.png)', template: '![{sel}]({cur}./图片.png)' }),
-    el('button', {
+// 分组顺序即工具栏里被竖线切开的位置
+const TOOL_GROUPS: ToolDef[][] = [
+  [
+    { tip: '加粗', hint: '**文字**', icon: 'bold', wrap: ['**', '**'] },
+    { tip: '斜体', hint: '*文字*', icon: 'italic', wrap: ['*', '*'] },
+    { tip: '下划线', hint: '++文字++', icon: 'underline', wrap: ['++', '++'] },
+  ],
+  [
+    { tip: '链接', hint: linkHint(false), icon: 'link', kind: 'link' },
+    { tip: '图片', hint: '![描述](./图片.png)', icon: 'image', template: '![{sel}]({cur}./图片.png)' },
+    { tip: '媒体库', hint: '本文图片 / public 图片', icon: 'images', id: 'tool-media', kind: 'media' },
+  ],
+  [
+    { tip: '引用', hint: '> 文字（多行逐行加）', icon: 'quote', linePrefix: '> ' },
+    { tip: '自定义引用', hint: ':::quote … :::', icon: 'quoteMark', template: ':::quote\n{sel}{cur}{ph:内容}\n:::' },
+  ],
+  [
+    { tip: '行内代码', hint: '`code`', icon: 'code', wrap: ['`', '`'] },
+    { tip: '代码块', hint: '```lang', icon: 'codeblock', wrap: ['```\n', '\n```'] },
+  ],
+  [
+    { tip: '行内公式', hint: '$…$', icon: 'dollar', wrap: ['$', '$'] },
+    { tip: '块公式', hint: '$$…$$', icon: 'sigma', wrap: ['$$\n', '\n$$'] },
+  ],
+  [{ tip: '提示块', hint: ':::note{name="提示"}', icon: 'callout', kind: 'callout' }],
+]
+
+// 博客专属语法收进工具栏末尾的「更多」菜单，避免一行太长
+const MORE_TOOLS: ToolDef[] = [
+  { tip: 'Typst 代码块', icon: 'typst', wrap: ['```typst\n', '\n```'], hint: '```typst' },
+  { tip: 'GitHub 仓库卡片', icon: 'github', filled: true, template: '::github{repo="{cur}{sel}{ph:owner/repo}"}', hint: '::github' },
+  { tip: '网易云音乐卡片', icon: 'music', template: '::music{id="{cur}{sel}{ph:歌曲ID}"}', hint: '::music' },
+  { tip: '注音（Ruby）', icon: 'ruby', template: '{{sel}{ph:中文}}({cur}pinyin)', hint: '{中}(zhōng)' },
+  { tip: '折叠（hover 显示）', icon: 'eyeOff', wrap: ['!!', '!!'], hint: '!!内容!!' },
+  { tip: '彩虹文字', icon: 'rainbow', wrap: ['==', '=='], hint: '==内容==' },
+]
+
+// 链接两种写法：要不要 target="_blank"（站内文章一般不加，外链一般要加）
+function linkHint(blank: boolean) {
+  return blank ? '[文字](https://…){target="_blank"}' : '[文字](https://…)'
+}
+
+function linkTemplate(blank: boolean) {
+  return blank ? '[{sel}]({cur}https://){target="_blank"}' : '[{sel}]({cur}https://)'
+}
+
+const NOTE_TYPES = [
+  { value: 'note', label: 'note', color: '#4cb3d4' },
+  { value: 'tip', label: 'tip', color: '#009400' },
+  { value: 'important', label: 'important', color: '#8b5cf6' },
+  { value: 'caution', label: 'caution', color: '#e6a700' },
+  { value: 'warning', label: 'warning', color: '#e13238' },
+]
+
+function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTMLElement {
+  const bar = el('div', { class: 'editor-toolbar', id: 'editor-toolbar', role: 'toolbar', 'aria-label': '快速插入' })
+  const getMd = () => document.querySelector('#md-editor') as HTMLTextAreaElement | null
+
+  const toolButton = (def: ToolDef) => {
+    const btn = el(
+      'button',
+      {
+        class: 'tool-btn',
+        type: 'button',
+        id: def.id,
+        'data-tip': def.tip,
+        'data-tip-hint': def.hint,
+        'aria-label': def.tip,
+      },
+      [],
+    )
+    btn.append(icon(def.icon, { filled: def.filled }))
+    btn.addEventListener('click', () => {
+      if (def.kind === 'media') {
+        pickMedia(root, state)
+        return
+      }
+      if (def.kind === 'callout') {
+        insertCallout(getMd(), state.noteType)
+        return
+      }
+      if (def.kind === 'link') {
+        applyTool(getMd(), { template: linkTemplate(state.linkBlank) })
+        return
+      }
+      applyTool(getMd(), def)
+    })
+    return btn
+  }
+
+  // 拆分按钮：左边主按钮用「当前选项」插入，右边箭头换选项。
+  // 菜单锚在整颗拆分按钮上（不是箭头），下拉面板才会和按钮左边对齐
+  const splitButton = (
+    def: ToolDef,
+    caret: { tip: string; hint: string; aria: string },
+    onCaret: (anchor: HTMLElement, main: HTMLButtonElement) => void,
+  ) => {
+    const main = toolButton(def)
+    const caretBtn = el(
+      'button',
+      {
+        class: 'tool-caret',
+        type: 'button',
+        'data-tip': caret.tip,
+        'data-tip-hint': caret.hint,
+        'aria-label': caret.aria,
+      },
+      [icon('chevronDown')],
+    )
+    const wrap = el('div', { class: 'tool-split' }, [main, caretBtn])
+    caretBtn.addEventListener('click', () => onCaret(wrap, main))
+    return wrap
+  }
+
+  TOOL_GROUPS.forEach((group, i) => {
+    if (i > 0) bar.append(el('span', { class: 'tool-sep' }))
+    for (const def of group) {
+      if (def.kind === 'callout') {
+        const wrap = splitButton(
+          def,
+          { tip: '提示块类型', hint: 'note / tip / important / caution / warning', aria: '选择提示块类型' },
+          (anchor, main) => openNoteTypes(pop, anchor, main, state),
+        )
+        // 主按钮的提示跟着当前类型变
+        wrap.querySelector('.tool-btn')?.setAttribute('data-tip-hint', `:::${state.noteType}{name="提示"}`)
+        bar.append(wrap)
+        continue
+      }
+      if (def.kind === 'link') {
+        bar.append(
+          splitButton(
+            def,
+            { tip: '链接打开方式', hint: '当前页 / 新标签页（target="_blank"）', aria: '选择链接打开方式' },
+            (anchor, main) => openLinkMode(pop, anchor, main, state),
+          ),
+        )
+        continue
+      }
+      bar.append(toolButton(def))
+    }
+  })
+
+  const more = el(
+    'button',
+    {
       class: 'tool-btn',
-      id: 'tool-media',
-      title: '从媒体库插入图片（本文 / public）',
-      onclick: () => pickMedia(root, state),
-    }, ['媒体库']),
-    btn({ label: '引用', title: '引用 > 文字（多行会逐行加前缀）', linePrefix: '> ' }),
-    btn({ label: '自定义引用', title: '自定义居中引用 :::quote … :::', template: ':::quote\n{sel}{cur}{ph:内容}\n:::' }),
-    sep(),
-    btn({ label: '代码块', title: '代码块 ```lang', wrap: ['```\n', '\n```'] }),
-    btn({ label: 'Typst', title: 'Typst 代码块 ```typst', wrap: ['```typst\n', '\n```'] }),
-    sep(),
-    btn({ label: '公式', title: '行内公式 $…$', wrap: ['$', '$'] }),
-    btn({ label: '块公式', title: '块公式 $$…$$', wrap: ['$$\n', '\n$$'] }),
-    sep(),
-    noteSelect,
-    el('button', {
-      class: 'tool-btn',
-      title: '提示块 :::note{name="提示"} 内容 :::（上方下拉选择类型）',
-      onclick: () => applyTool(getMd(), { template: `:::${noteSelect.value}{name="提示"}\n{sel}{cur}{ph:内容}\n:::` }),
-    }, ['提示块']),
-    btn({ label: 'GitHub', title: 'GitHub 仓库卡片 ::github{repo="owner/repo"}', template: '::github{repo="{cur}{sel}{ph:owner/repo}"}' }),
-    btn({ label: '音乐', title: '网易云音乐卡片 ::music{id="歌曲ID"}', template: '::music{id="{cur}{sel}{ph:歌曲ID}"}' }),
-    btn({ label: '注音', title: '注音 {中文}(pinyin)', template: '{{sel}{ph:中文}}({cur}pinyin)' }),
-    btn({ label: '模糊', title: '模糊内容（hover 显示）!!文字!!', wrap: ['!!', '!!'] }),
-    btn({ label: '彩虹', title: '彩虹文字 ==文字==', wrap: ['==', '=='] }),
-    btn({ label: '下划线', title: '下划线 ++文字++', wrap: ['++', '++'] }),
-  ])
+      id: 'tool-more',
+      type: 'button',
+      'data-tip': '更多语法',
+      'data-tip-hint': 'Typst · GitHub · 音乐 · 注音 · 折叠 · 彩虹',
+      'aria-label': '更多语法',
+      'aria-haspopup': 'menu',
+    },
+    [icon('more')],
+  )
+  more.addEventListener('click', () => {
+    pop.open(
+      more,
+      (box) => {
+        box.append(el('div', { class: 'cms-pop-head' }, ['博客专属语法']))
+        for (const def of MORE_TOOLS) {
+          box.append(
+            popItem(pop, def.tip, def.hint || '', icon(def.icon, { filled: def.filled }), () => {
+              applyTool(getMd(), def)
+            }),
+          )
+        }
+      },
+    )
+  })
+
+  // 「更多」紧跟在最后一个动作后面（不贴右边缘），和左边一样只隔一条竖线
+  bar.append(el('span', { class: 'tool-sep' }), more)
+  return bar
 }
 
 // 在光标处插入 / 包裹选中文本，随后触发 input 事件更新状态与预览
-function applyTool(md: HTMLTextAreaElement | null, tool: Omit<InsertTool, 'label' | 'title'>) {
+function applyTool(md: HTMLTextAreaElement | null, tool: InsertTool) {
   if (!md) return
   if (!tool.wrap && !tool.template && !tool.linePrefix) return
   const start = md.selectionStart
@@ -214,93 +438,284 @@ function applyTool(md: HTMLTextAreaElement | null, tool: Omit<InsertTool, 'label
   md.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+function insertCallout(md: HTMLTextAreaElement | null, type: string) {
+  applyTool(md, { template: `:::${type}{name="提示"}\n{sel}{cur}{ph:内容}\n:::` })
+}
+
+// 提示块类型菜单：选中的类型会成为主按钮的插入类型
+// 菜单锚在整颗拆分按钮上，所以面板左边和按钮左边对齐（不是跟着箭头走）
+function openNoteTypes(pop: Popover, anchor: HTMLElement, main: HTMLButtonElement, state: EditorState) {
+  openChoices(pop, anchor, {
+    head: '提示块类型',
+    current: state.noteType,
+    items: NOTE_TYPES,
+    onPick: (value) => {
+      state.noteType = value
+      main.setAttribute('data-tip-hint', `:::${value}{name="提示"}`)
+      toast(`提示块类型：${value}`)
+    },
+  })
+}
+
+// 链接打开方式：站内文章一般当前页，外链一般要 target="_blank"
+function openLinkMode(pop: Popover, anchor: HTMLElement, main: HTMLButtonElement, state: EditorState) {
+  openChoices(pop, anchor, {
+    head: '链接打开方式',
+    current: state.linkBlank ? 'blank' : 'same',
+    items: [
+      { value: 'same', label: '当前页打开', icon: 'arrowRight' },
+      { value: 'blank', label: '新标签页打开', note: '_blank', icon: 'external' },
+    ],
+    onPick: (value) => {
+      state.linkBlank = value === 'blank'
+      main.setAttribute('data-tip-hint', linkHint(state.linkBlank))
+      toast(state.linkBlank ? '链接：新标签页打开（target="_blank"）' : '链接：当前页打开')
+    },
+  })
+}
+
+interface ChoiceItem {
+  value: string
+  label: string
+  // 右侧语法提示
+  note?: string
+  // 左边是色点（提示块类型）还是图标（链接打开方式）
+  color?: string
+  icon?: string
+}
+
+// 拆分按钮共用的选项菜单
+function openChoices(
+  pop: Popover,
+  anchor: HTMLElement,
+  opts: { head: string; current: string; items: ChoiceItem[]; onPick: (value: string) => void },
+) {
+  pop.open(anchor, (box) => {
+    box.append(el('div', { class: 'cms-pop-head' }, [opts.head]))
+    for (const item of opts.items) {
+      let lead: Node
+      if (item.color) {
+        const dot = el('span', { class: 'cms-pop-dot' })
+        dot.style.color = item.color
+        lead = dot
+      } else {
+        lead = icon(item.icon || 'chevronDown')
+      }
+      const row = popItem(pop, item.label, item.note || '', lead, () => opts.onPick(item.value))
+      if (item.value === opts.current) row.append(el('span', { class: 'cms-pop-current' }, ['当前']))
+      box.append(row)
+    }
+  })
+}
+
+// ---------------- 工具提示 ----------------
+// 原生 title 延迟长、样式不可控，这里统一画一个深色气泡（提示文案 + 语法示例）
+function setupTooltip(): () => void {
+  const tip = el('div', { class: 'cms-tip', role: 'tooltip' })
+  document.body.append(tip)
+  let owner: HTMLElement | null = null
+  let timer = 0
+
+  const place = (target: HTMLElement) => {
+    const r = target.getBoundingClientRect()
+    const t = tip.getBoundingClientRect()
+    let left = r.left + r.width / 2 - t.width / 2
+    left = Math.max(8, Math.min(left, window.innerWidth - t.width - 8))
+    let top = r.bottom + 8
+    if (top + t.height > window.innerHeight - 8) top = Math.max(8, r.top - t.height - 8)
+    tip.style.left = `${Math.round(left)}px`
+    tip.style.top = `${Math.round(top)}px`
+  }
+
+  const show = (target: HTMLElement) => {
+    const text = target.getAttribute('data-tip')
+    if (!text) return
+    tip.replaceChildren(el('span', { class: 'cms-tip-text' }, [text]))
+    const hint = target.getAttribute('data-tip-hint')
+    if (hint) tip.append(el('span', { class: 'cms-tip-hint' }, [hint]))
+    owner = target
+    tip.classList.add('show')
+    place(target)
+  }
+
+  const hide = () => {
+    clearTimeout(timer)
+    owner = null
+    tip.classList.remove('show')
+  }
+
+  const onOver = (e: MouseEvent) => {
+    const target = (e.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null
+    if (!target || target === owner) return
+    clearTimeout(timer)
+    timer = window.setTimeout(() => show(target), 240)
+  }
+  const onOut = (e: MouseEvent) => {
+    const target = (e.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null
+    if (!target) return
+    const next = e.relatedTarget as Node | null
+    if (next instanceof Node && target.contains(next)) return
+    hide()
+  }
+  const onFocusIn = (e: FocusEvent) => {
+    const target = (e.target as Element | null)?.closest?.('[data-tip]') as HTMLElement | null
+    if (target) show(target)
+  }
+
+  document.addEventListener('mouseover', onOver)
+  document.addEventListener('mouseout', onOut)
+  document.addEventListener('focusin', onFocusIn)
+  document.addEventListener('focusout', hide)
+  document.addEventListener('wheel', hide, { passive: true })
+  document.addEventListener('scroll', hide, true)
+
+  return () => {
+    clearTimeout(timer)
+    document.removeEventListener('mouseover', onOver)
+    document.removeEventListener('mouseout', onOut)
+    document.removeEventListener('focusin', onFocusIn)
+    document.removeEventListener('focusout', hide)
+    document.removeEventListener('wheel', hide)
+    document.removeEventListener('scroll', hide, true)
+    tip.remove()
+  }
+}
+
+// ---------------- 弹出菜单（更多语法 / 提示块类型） ----------------
+
+interface Popover {
+  open(anchor: HTMLElement, build: (box: HTMLElement) => void, align?: 'left' | 'right'): void
+  close(): void
+  readonly isOpen: boolean
+}
+
+function createPopover(): Popover {
+  let pop: HTMLElement | null = null
+  let anchor: HTMLElement | null = null
+
+  const onDown = (e: MouseEvent) => {
+    if (!pop) return
+    const target = e.target as Node
+    if (pop.contains(target) || (anchor && anchor.contains(target))) return
+    close()
+  }
+
+  function close() {
+    if (!pop) return
+    document.removeEventListener('mousedown', onDown, true)
+    pop.remove()
+    pop = null
+    anchor = null
+  }
+
+  function open(btn: HTMLElement, build: (box: HTMLElement) => void, align: 'left' | 'right' = 'left') {
+    if (pop && anchor === btn) {
+      close()
+      return
+    }
+    close()
+    const box = el('div', { class: 'cms-popover', role: 'menu' })
+    build(box)
+    document.body.append(box)
+
+    const r = btn.getBoundingClientRect()
+    const left = align === 'right' ? r.right - box.offsetWidth : r.left
+    box.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - box.offsetWidth - 8)))}px`
+    let top = r.bottom + 6
+    if (top + box.offsetHeight > window.innerHeight - 8) {
+      top = Math.max(8, r.top - box.offsetHeight - 6)
+    }
+    box.style.top = `${Math.round(top)}px`
+
+    pop = box
+    anchor = btn
+    document.addEventListener('mousedown', onDown, true)
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+      e.preventDefault()
+      const items = [...box.querySelectorAll<HTMLElement>('.cms-pop-item')]
+      if (!items.length) return
+      const idx = items.indexOf(document.activeElement as HTMLElement)
+      const next = e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length
+      items[next].focus()
+    })
+    box.querySelector<HTMLElement>('.cms-pop-item')?.focus()
+  }
+
+  return {
+    open,
+    close,
+    get isOpen() {
+      return !!pop
+    },
+  }
+}
+
+function popItem(pop: Popover, label: string, syntax: string, iconNode: Node, onClick: () => void) {
+  const btn = el('button', { class: 'cms-pop-item', type: 'button', role: 'menuitem' }, [
+    el('span', { class: 'cms-pop-icon' }, [iconNode]),
+    el('span', { class: 'cms-pop-label' }, [label]),
+  ])
+  if (syntax) btn.append(el('span', { class: 'cms-pop-syntax' }, [syntax]))
+  btn.addEventListener('click', () => {
+    // 先收起菜单再插入：菜单项本身会随菜单被移除，焦点需要还给编辑器
+    pop.close()
+    onClick()
+  })
+  return btn
+}
+
 // ---------------- 界面骨架 ----------------
 
 function buildShell(root: HTMLElement, state: EditorState) {
-  const shell: HTMLDivElement = el('div', { class: 'editor-shell' }, [
-    el('header', { class: 'cms-header' }, [
-      el('div', { class: 'cms-header-inner editor-header' }, [
-        el('button', { class: 'btn', onclick: () => navigate('#/list') }, ['← 文章列表']),
-        el('div', { class: 'editor-tabs', id: 'lang-tabs' }),
-        el('div', { class: 'editor-actions' }, [
-          el('span', { class: 'dirty-badge', id: 'dirty-badge', hidden: true }, ['● 未保存']),
-          el('span', { class: 'autosave-hint', id: 'autosave-hint', hidden: true }, ['']),
-          el('button', { class: 'btn', id: 'btn-open-blog', title: '在博客中打开当前文章（新标签页）', onclick: () => openInBlog(state) }, ['打开博客']),
-          el('button', { class: 'btn', id: 'btn-open-folder', title: '用系统默认的文件管理器打开当前文章所在文件夹', onclick: () => openFolder(state) }, ['📁 打开文件夹']),
-          el('button', { class: 'btn', onclick: () => togglePreview() }, ['预览开/关']),
-          el('button', { class: 'btn btn-danger', onclick: () => doDelete(state) }, ['删除']),
-          el('button', { class: 'btn btn-primary', id: 'btn-save', onclick: () => doSave(state) }, [
-            '保存 (Ctrl+S)',
+  const pop = createPopover()
+  const stopTips = setupTooltip()
+
+  const shell = el('div', { class: 'editor-shell' }, [
+    el('header', { class: 'editor-header-bar' }, [
+      el('div', { class: 'editor-header' }, [
+        el('div', { class: 'eh-left' }, [
+          iconBtn('btn-back', 'back', '返回文章列表', () => navigate('#/list')),
+          el('div', { class: 'eh-doc' }, [
+            el('div', { class: 'eh-doc-line' }, [
+              el('span', { class: 'eh-title', id: 'doc-title' }, ['未命名']),
+              el('span', { class: 'eh-chip is-draft', id: 'chip-status' }, ['草稿']),
+              el('span', { class: 'eh-chip is-pin', id: 'chip-pin', hidden: true }, ['置顶']),
+            ]),
+            el('div', { class: 'eh-path', id: 'doc-path' }, [state.path]),
           ]),
+        ]),
+        el('div', { class: 'eh-center' }, [
+          el('div', { class: 'editor-tabs', id: 'lang-tabs' }),
+        ]),
+        el('div', { class: 'eh-right' }, [
+          el('span', { class: 'dirty-badge editor-dirty', id: 'dirty-badge', hidden: true }, ['未保存']),
+          el('span', { class: 'autosave-hint', id: 'autosave-hint', hidden: true }, ['']),
+          iconBtn('btn-info', 'info', '文章信息', () => openInfo(state)),
+          el('span', { class: 'eh-sep' }),
+          iconBtn('btn-open-blog', 'external', '在博客中打开', () => openInBlog(state)),
+          iconBtn('btn-open-folder', 'folder', '打开文章文件夹', () => openFolder(state)),
+          iconBtn('btn-preview', 'eye', '隐藏预览', () => togglePreview()),
+          el('span', { class: 'eh-sep' }),
+          iconBtn('btn-delete', 'trash', '删除文章', () => doDelete(state), 'danger'),
+          iconBtn('btn-save', 'save', '保存', () => doSave(state), 'primary'),
         ]),
       ]),
     ]),
     el('main', { class: 'editor-main', id: 'editor-main' }, [
       el('section', { class: 'editor-left' }, [
-        el('div', { class: 'form-panel collapsed', id: 'form-panel' }, [
-          el('button', {
-            class: 'form-toggle',
-            id: 'form-toggle',
-            title: '展开/收起文章配置',
-            onclick: toggleFormPanel,
-          }, [
-            el('span', { class: 'form-toggle-icon' }, ['⚙']),
-            el('span', { class: 'form-toggle-text' }, ['文章配置']),
-            el('span', { class: 'form-toggle-arrow' }, ['▾']),
-          ]),
-          el('div', { class: 'form-grid' }, [
-          el('label', { class: 'form-field wide' }, [
-            '标题',
-            el('input', { class: 'input', id: 'f-title' }),
-          ]),
-          el('label', { class: 'form-field' }, [
-            '日期',
-            el('input', { class: 'input', id: 'f-pubdate', type: 'date' }),
-          ]),
-          el('label', { class: 'form-field' }, [
-            '分类',
-            el('input', { class: 'input', id: 'f-category', list: 'cms-editor-cats' }),
-          ]),
-          el('label', { class: 'form-field' }, [
-            'slugId',
-            el('input', { class: 'input mono', id: 'f-slugid', placeholder: '文章标识，如 momo/xxx（不影响文件夹位置）' }),
-          ]),
-          el('label', { class: 'form-field wide' }, [
-            '封面图',
-            el('div', { class: 'form-inline' }, [
-              el('input', { class: 'input', id: 'f-image', placeholder: './cover.jpg' }),
-              el('button', { class: 'btn btn-sm', id: 'btn-upload', onclick: () => pickFile(state) }, [
-                '上传',
-              ]),
-              el('button', {
-                class: 'btn btn-sm',
-                id: 'btn-cover-media',
-                title: '从媒体库选择封面图',
-                onclick: () => pickCover(root, state),
-              }, ['媒体库']),
-            ]),
-          ]),
-          el('label', { class: 'form-field wide' }, [
-            '描述',
-            el('input', { class: 'input', id: 'f-description' }),
-          ]),
-          el('label', { class: 'form-check' }, [
-            el('input', { type: 'checkbox', id: 'f-draft' }),
-            ' 草稿',
-          ]),
-          el('label', { class: 'form-check' }, [
-            el('input', { type: 'checkbox', id: 'f-pintop' }),
-            ' 置顶',
-          ]),
-          ]),
-        ]),
-        buildToolbar(root, state, () => shell.querySelector('#md-editor') as HTMLTextAreaElement | null),
+        buildToolbar(root, state, pop),
         el('textarea', {
           class: 'md-editor',
           id: 'md-editor',
           spellcheck: false,
-          placeholder: '在这里编写 Markdown 正文…\n\n支持博客全部自定义语法：:::note{...}、$公式$、```typst、::github{}、{注音}(かたかな)、!!折叠!!、==彩虹==、++下划线++',
+          placeholder:
+            '在这里编写 Markdown 正文…\n\n支持博客全部自定义语法：:::note{...}、$公式$、```typst、::github{}、{注音}(かたかな)、!!折叠!!、==彩虹==、++下划线++',
         }),
+        el('div', { class: 'editor-status' }, [
+          el('span', { class: 'st-count', id: 'stat-count' }, ['0 字符']),
+          el('span', { class: 'st-lines', id: 'stat-lines' }, ['0 行 · Markdown']),
+        ]),
       ]),
       el('section', { class: 'editor-right', id: 'editor-right' }, [
         el('div', { class: 'preview-bar' }, [
@@ -317,6 +732,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
     ]),
   ])
   root.append(shell)
+  root.append(buildInfoModal(root, state))
 
   api.meta()
     .then((m) => {
@@ -326,12 +742,21 @@ function buildShell(root: HTMLElement, state: EditorState) {
     })
     .catch(() => {})
 
-  bindForm(shell, state)
+  bindForm(state)
 
   const offScrollSync = setupScrollSync()
   const offImageReorder = setupImageReorder(state)
+  const offTrap = setupInfoFocusTrap()
 
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      if (pop.isOpen) {
+        pop.close()
+        return
+      }
+      if (isInfoOpen()) closeInfo()
+      return
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       doSave(state)
@@ -355,18 +780,210 @@ function buildShell(root: HTMLElement, state: EditorState) {
     document.removeEventListener('keydown', onKey)
     window.removeEventListener('beforeunload', onBeforeUnload)
     clearInterval(autosaveTimer)
+    pop.close()
+    stopTips()
     offScrollSync()
     offImageReorder()
+    offTrap()
     closeActiveOverlays()
   }
 }
 
-function toggleFormPanel() {
-  const panel = document.querySelector('#form-panel')
-  const arrow = document.querySelector('#form-toggle-arrow')
-  if (!panel) return
-  panel.classList.toggle('collapsed')
-  if (arrow) arrow.textContent = panel.classList.contains('collapsed') ? '▾' : '▴'
+function togglePreview() {
+  const main = document.querySelector('#editor-main')
+  if (!main) return
+  const off = main.classList.toggle('no-preview')
+  const btn = document.querySelector('#btn-preview') as HTMLButtonElement | null
+  if (!btn) return
+  const tip = off ? '显示预览' : '隐藏预览'
+  btn.replaceChildren(icon(off ? 'eyeOff' : 'eye'))
+  btn.setAttribute('data-tip', tip)
+  btn.setAttribute('aria-label', tip)
+}
+
+// ---------------- 文章信息弹窗 ----------------
+
+function buildInfoModal(root: HTMLElement, state: EditorState) {
+  const overlay = el('div', { class: 'cms-modal-overlay info-modal-overlay', id: 'info-modal', hidden: true })
+  const panel = el(
+    'div',
+    { class: 'cms-modal info-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'info-title' },
+    [
+      el('div', { class: 'info-head' }, [
+        el('div', { class: 'info-head-text' }, [
+          el('h2', { class: 'info-title', id: 'info-title' }, ['文章信息']),
+          el('p', { class: 'info-sub', id: 'info-sub' }, [`${state.path} · ${state.lang}`]),
+        ]),
+        iconBtn('info-close', 'close', '关闭', () => closeInfo()),
+      ]),
+      el('div', { class: 'info-body' }, [
+        el('div', { class: 'info-grid' }, [
+          el('label', { class: 'info-field wide' }, [
+            el('span', {}, ['标题']),
+            el('input', { class: 'input', id: 'f-title' }),
+          ]),
+          el('label', { class: 'info-field' }, [
+            el('span', {}, ['发布日期']),
+            el('input', { class: 'input', id: 'f-pubdate', type: 'date' }),
+          ]),
+          el('label', { class: 'info-field' }, [
+            el('span', {}, ['分类']),
+            el('input', { class: 'input', id: 'f-category', list: 'cms-editor-cats' }),
+          ]),
+          el('label', { class: 'info-field wide' }, [
+            el('span', {}, ['slugId']),
+            el('input', {
+              class: 'input mono',
+              id: 'f-slugid',
+              placeholder: '文章标识，如 momo/xxx（不影响文件夹位置）',
+            }),
+          ]),
+          el('div', { class: 'info-field wide' }, [
+            el('span', {}, ['封面图']),
+            el('div', { class: 'cover-row' }, [
+              el(
+                'button',
+                {
+                  class: 'cover-thumb',
+                  id: 'cover-thumb',
+                  type: 'button',
+                  title: '点击从媒体库选择封面',
+                  'aria-label': '更换封面图',
+                  onclick: () => pickCover(root, state),
+                },
+                [
+                  el('img', { id: 'cover-img', alt: '', hidden: true }),
+                  el('span', { class: 'cover-empty', id: 'cover-empty' }, ['无封面']),
+                ],
+              ),
+              el('div', { class: 'cover-side' }, [
+                el('input', { class: 'input', id: 'f-image', placeholder: './cover.jpg' }),
+                el('div', { class: 'cover-actions' }, [
+                  el('button', { class: 'btn btn-sm', id: 'btn-upload', type: 'button', onclick: () => pickFile(state) }, ['上传']),
+                  el('button', { class: 'btn btn-sm', id: 'btn-cover-media', type: 'button', onclick: () => pickCover(root, state) }, ['媒体库']),
+                ]),
+              ]),
+            ]),
+          ]),
+          el('label', { class: 'info-field wide' }, [
+            el('span', {}, ['描述']),
+            el('input', { class: 'input', id: 'f-description' }),
+          ]),
+          el('div', { class: 'info-toggles' }, [
+            el('label', { class: 'info-toggle' }, [
+              el('input', { type: 'checkbox', id: 'f-draft' }),
+              ' 草稿',
+              el('span', { class: 'info-toggle-sub' }, ['不上线']),
+            ]),
+            el('label', { class: 'info-toggle' }, [
+              el('input', { type: 'checkbox', id: 'f-pintop' }),
+              ' 置顶',
+              el('span', { class: 'info-toggle-sub' }, ['列表顶部']),
+            ]),
+          ]),
+        ]),
+      ]),
+      el('div', { class: 'info-foot' }, [
+        el('span', { class: 'info-note' }, ['修改会立即写入编辑器，记得保存文章（Ctrl + S）。']),
+        el('button', { class: 'btn btn-primary', id: 'info-done', type: 'button', onclick: () => closeInfo() }, ['完成']),
+      ]),
+    ],
+  )
+  overlay.append(panel)
+  overlay.addEventListener('mousedown', (e) => {
+    if (e.target === overlay) closeInfo()
+  })
+  return overlay
+}
+
+let infoReturnFocus: HTMLElement | null = null
+
+function isInfoOpen() {
+  const overlay = document.querySelector('#info-modal') as HTMLElement | null
+  return !!overlay && !overlay.hidden
+}
+
+function openInfo(state: EditorState) {
+  const overlay = document.querySelector('#info-modal') as HTMLElement | null
+  if (!overlay) return
+  const sub = overlay.querySelector('#info-sub')
+  if (sub) sub.textContent = `${state.path} · ${state.lang} · 修改即时生效`
+  infoReturnFocus = document.activeElement as HTMLElement | null
+  overlay.hidden = false
+  const input = overlay.querySelector('#f-title') as HTMLInputElement | null
+  if (input) {
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  }
+}
+
+function closeInfo() {
+  const overlay = document.querySelector('#info-modal') as HTMLElement | null
+  if (!overlay || overlay.hidden) return
+  overlay.hidden = true
+  if (infoReturnFocus?.isConnected) infoReturnFocus.focus()
+  infoReturnFocus = null
+}
+
+// Tab 在弹窗内首尾循环：弹窗是模态的，焦点不该跑到背后的编辑器里
+function trapInfoFocus(e: KeyboardEvent) {
+  const overlay = document.querySelector('#info-modal') as HTMLElement | null
+  if (!overlay || overlay.hidden || e.key !== 'Tab') return
+  const focusables = [...overlay.querySelectorAll<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')]
+    .filter((n) => !n.hasAttribute('hidden') && n.offsetParent !== null)
+  if (!focusables.length) return
+  const first = focusables[0]
+  const last = focusables[focusables.length - 1]
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault()
+    first.focus()
+  }
+}
+
+function setupInfoFocusTrap() {
+  document.addEventListener('keydown', trapInfoFocus)
+  return () => document.removeEventListener('keydown', trapInfoFocus)
+}
+
+// 文章文件夹里的图片走 /blog-content/<文章路径>/<文件>；
+// 以 / 开头的是 public 资源，原样引用（CMS 不托管 public，加载失败时缩略图会提示）
+function coverUrl(state: EditorState) {
+  const raw = (state.data.image || '').trim()
+  if (!raw) return ''
+  if (/^(?:https?:)?\/\//i.test(raw) || raw.startsWith('data:')) return raw
+  if (raw.startsWith('/')) return raw
+  const rel = raw.replace(/^\.\//, '')
+  const base = state.path.split('/').map(encodeURIComponent).join('/')
+  return '/blog-content/' + base + '/' + rel.split('/').map(encodeURIComponent).join('/')
+}
+
+function syncCover(state: EditorState) {
+  const img = document.querySelector('#cover-img') as HTMLImageElement | null
+  const empty = document.querySelector('#cover-empty') as HTMLElement | null
+  if (!img || !empty) return
+  const src = coverUrl(state)
+  if (!src) {
+    img.hidden = true
+    img.removeAttribute('src')
+    empty.hidden = false
+    empty.textContent = '无封面'
+    return
+  }
+  img.hidden = false
+  empty.hidden = true
+  img.src = src
+  img.onload = () => {
+    img.hidden = false
+    empty.hidden = true
+  }
+  img.onerror = () => {
+    img.hidden = true
+    empty.hidden = false
+    empty.textContent = '无法预览'
+  }
 }
 
 // 编辑区（textarea）与预览（iframe）按滚动比例双向同步
@@ -529,16 +1146,16 @@ function writeBodyPatch(md: HTMLTextAreaElement, patch: { start: number; end: nu
 
 // ---------------- 事件绑定 ----------------
 
-function bindForm(shell: HTMLElement, state: EditorState) {
+function bindForm(state: EditorState) {
   const on = (id: string, evt: string, fn: (e: Event) => void) => {
-    shell.querySelector(`#${id}`)?.addEventListener(evt, fn)
+    document.querySelector(`#${id}`)?.addEventListener(evt, fn)
   }
   const textInputs: [string, (v: string) => void][] = [
-    ['f-title', (v) => { state.data.title = v; markDirty(state) }],
+    ['f-title', (v) => { state.data.title = v; markDirty(state); syncHeader(state) }],
     ['f-pubdate', (v) => { state.data.pubDate = v; markDirty(state) }],
     ['f-category', (v) => { state.data.category = v; markDirty(state) }],
     ['f-slugid', (v) => { state.data.slugId = v; markDirty(state) }],
-    ['f-image', (v) => { state.data.image = v; markDirty(state) }],
+    ['f-image', (v) => { state.data.image = v; markDirty(state); syncCover(state) }],
     ['f-description', (v) => { state.data.description = v; markDirty(state) }],
   ]
   for (const [id, fn] of textInputs) {
@@ -547,15 +1164,18 @@ function bindForm(shell: HTMLElement, state: EditorState) {
   on('f-draft', 'change', (e) => {
     state.data.draft = (e.target as HTMLInputElement).checked
     markDirty(state)
+    syncHeader(state)
   })
   on('f-pintop', 'change', (e) => {
     state.data.pinTop = (e.target as HTMLInputElement).checked ? 1 : 0
     markDirty(state)
+    syncHeader(state)
   })
-  const md = shell.querySelector('#md-editor') as HTMLTextAreaElement
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement
   md.addEventListener('input', () => {
     state.body = md.value
     markDirty(state)
+    updateStats(state)
   })
 }
 
@@ -576,6 +1196,32 @@ function syncForm(state: EditorState) {
   set('f-pintop', !!state.data.pinTop)
   const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
   if (md) md.value = state.body
+  syncHeader(state)
+  syncCover(state)
+  updateStats(state)
+}
+
+// 顶栏左侧：标题、草稿 / 置顶状态、文章路径（配置栏收进弹窗后，这些信息靠顶栏外显）
+function syncHeader(state: EditorState) {
+  const title = document.querySelector('#doc-title')
+  if (title) title.textContent = state.data.title || state.path.split('/').pop() || '未命名'
+  const chip = document.querySelector('#chip-status') as HTMLElement | null
+  if (chip) {
+    chip.textContent = state.data.draft ? '草稿' : '已发布'
+    chip.classList.toggle('is-draft', !!state.data.draft)
+    chip.classList.toggle('is-live', !state.data.draft)
+  }
+  const pin = document.querySelector('#chip-pin') as HTMLElement | null
+  if (pin) pin.hidden = !state.data.pinTop
+  const path = document.querySelector('#doc-path')
+  if (path) path.textContent = state.path
+}
+
+function updateStats(state: EditorState) {
+  const count = document.querySelector('#stat-count')
+  if (count) count.textContent = `${state.body.length} 字符`
+  const lines = document.querySelector('#stat-lines')
+  if (lines) lines.textContent = `${state.body ? state.body.split('\n').length : 0} 行 · Markdown`
 }
 
 // ---------------- 语言版本切换 ----------------
@@ -662,11 +1308,6 @@ async function renderPreview(state: EditorState) {
   }
 }
 
-function togglePreview() {
-  const main = document.querySelector('#editor-main')
-  main?.classList.toggle('no-preview')
-}
-
 // ---------------- 保存 / 自动保存 / 删除 / 上传 ----------------
 
 // 自动保存：只在「有改动」且「没有保存在进行」时写盘
@@ -703,6 +1344,8 @@ async function doSave(state: EditorState, opts: { auto?: boolean } = {}) {
     state.dirty = makeSnapshot(state) !== state.snapshot
     const badge = document.querySelector('#dirty-badge') as HTMLElement | null
     if (badge) badge.hidden = !state.dirty
+    // slugId 改名会把文件夹挪走：顶栏的路径跟着更新
+    if (res.path !== before) syncHeader(state)
     if (opts.auto) {
       // 自动保存不重建界面（navigate 会重建编辑器、丢掉光标与撤销栈），仅在真的移动过文件夹时静默对齐地址栏
       if (res.path !== before) history.replaceState(null, '', `#/edit/${encodePath(res.path)}`)
