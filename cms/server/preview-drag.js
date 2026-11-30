@@ -6,40 +6,45 @@
  *   所以这里只在目标位置画「插入标记」（目标格子描边 + 插入侧竖线），松手才真正换位；
  * - 松手后 postMessage 给父窗口（{ type: 'cms-image-reorder', gid, order }），由它改写
  *   Markdown 并立刻重绘预览，新顺序与新行高一次性出现；
- * - 预览每次重建都会重新执行，所以不需要清理监听。
+ * - 预览是增量更新的（preview-sync.js），本脚本不会随每次输入重跑，所以扫描做成可重复
+ *   调用的 scan()：绑定过节点跳过、新节点补绑，父窗口打完补丁会再调一次。
  */
 ;(function () {
   var MIN_MOVE = 4
   var LONG_PRESS = 260
   var EDGE = 56
 
-  var groups = []
-  var grids = document.querySelectorAll('.image-collage[data-cms-gid]')
-  for (var i = 0; i < grids.length; i++) {
-    var items = []
-    for (var j = 0; j < grids[i].children.length; j++) {
-      var child = grids[i].children[j]
-      if (child.classList && child.classList.contains('collage-item')) items.push(child)
-    }
-    if (items.length < 2) continue
-    groups.push({
-      grid: grids[i],
-      gid: Number(grids[i].getAttribute('data-cms-gid')),
-      items: items,
-    })
-  }
-  if (!groups.length) return
-
   var drag = null
+  // 预览是增量更新的（见 preview-sync.js）：图片节点可能被换掉而本脚本不会重跑，
+  // 所以扫描必须可重复调用 —— 绑过的节点记在这里跳过，新节点补绑
+  var boundGrids = new WeakSet()
+  var boundItems = new WeakSet()
 
-  for (var g = 0; g < groups.length; g++) {
-    bindGroup(groups[g])
+  /** 扫描当前 DOM 里的拼图组并绑定（父窗口打完补丁会再调一次） */
+  function scan() {
+    var grids = document.querySelectorAll('.image-collage[data-cms-gid]')
+    for (var i = 0; i < grids.length; i++) {
+      var grid = grids[i]
+      var group = { grid: grid, gid: Number(grid.getAttribute('data-cms-gid')) }
+      var count = 0
+      for (var j = 0; j < grid.children.length; j++) {
+        var item = grid.children[j]
+        if (!item.classList || !item.classList.contains('collage-item')) continue
+        count += 1
+        if (boundItems.has(item)) continue
+        boundItems.add(item)
+        bindItem(group, item)
+      }
+      if (count < 2 || boundGrids.has(grid)) continue
+      boundGrids.add(grid)
+      bindGrid(group)
+    }
   }
 
-  function bindGroup(group) {
-    for (var k = 0; k < group.items.length; k++) {
-      bindItem(group, group.items[k])
-    }
+  window.__cmsPreviewDragScan = scan
+  scan()
+
+  function bindGrid(group) {
     group.grid.addEventListener('pointermove', onMove)
     group.grid.addEventListener('pointerup', onUp)
     group.grid.addEventListener('pointercancel', onUp)

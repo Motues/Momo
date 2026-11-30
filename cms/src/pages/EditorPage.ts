@@ -1,5 +1,5 @@
 import { api } from '../api'
-import type { ArticleDetail, FrontmatterData, PreviewImageGroup } from '../types'
+import type { ArticleDetail, FrontmatterData, PreviewImageGroup, PreviewResult } from '../types'
 import { navigate } from '../router'
 import { el, encodePath, escapeHtml } from '../dom'
 import { toast } from '../ui'
@@ -21,6 +21,12 @@ interface EditorState {
   // 最近一次预览渲染时用的正文，以及它返回的图片分组元数据（拖拽排序回写用）
   previewBody: string
   imageGroups: PreviewImageGroup[]
+  // 预览文档外壳（样式 / 字体）的指纹：变了才重写 srcdoc，没变就把 html 打补丁进现有文档
+  previewStyle: string
+  // iframe 里的文档已就绪、可以接收增量更新
+  previewReady: boolean
+  // 刚写过 srcdoc、文档还在加载（这期间的新渲染只能再写一次 srcdoc）
+  previewPending: boolean
   // 预览里正在拖拽：暂停重建 iframe，拖完再补一次
   previewHold: boolean
   previewDirty: boolean
@@ -63,6 +69,9 @@ export async function renderEditor(root: HTMLElement, path: string) {
     previewSeq: 0,
     previewBody: '',
     imageGroups: [],
+    previewStyle: '',
+    previewReady: false,
+    previewPending: false,
     previewHold: false,
     previewDirty: false,
     noteType: 'note',
@@ -744,7 +753,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
 
   bindForm(state)
 
-  const offScrollSync = setupScrollSync()
+  const offScrollSync = setupScrollSync(state)
   const offImageReorder = setupImageReorder(state)
   const offTrap = setupInfoFocusTrap()
 
@@ -987,8 +996,8 @@ function syncCover(state: EditorState) {
 }
 
 // 编辑区（textarea）与预览（iframe）按滚动比例双向同步
-// 跨源 iframe 只能通过 postMessage 通信：iframe 内部脚本见 preview.mjs
-function setupScrollSync(): () => void {
+// 跨源 iframe 只能通过 postMessage 通信：iframe 内部脚本见 server/preview-sync.js
+function setupScrollSync(state: EditorState): () => void {
   const textarea = document.querySelector('#md-editor') as HTMLTextAreaElement | null
   const frame = document.querySelector('#preview-frame') as HTMLIFrameElement | null
   if (!textarea || !frame) return () => {}
@@ -997,7 +1006,7 @@ function setupScrollSync(): () => void {
   // 两侧各自「最近一次主动滚动」的时间戳：用来识别回声，避免一边滚动时把位置再写回去
   let editorScrolledAt = 0
   let previewScrolledAt = 0
-  // 预览最近一次的滚动比例：实时预览每次输入都会重建 iframe 文档，重建完成后按它恢复位置
+  // 预览最近一次的滚动比例：文档重建（不是增量更新）完成后按它恢复位置
   let previewRatio = 0
   let rafId = 0
   let pendingRatio = -1
@@ -1025,10 +1034,19 @@ function setupScrollSync(): () => void {
     sendToPreview(previewRatio)
   }
 
+  // iframe 的 load 是「这份 srcdoc 真的加载完了」的可靠信号（比 iframe 里发消息更稳）：
+  // 文档就绪后才能把 html 打补丁进去，也才谈得上恢复滚动位置
+  const onFrameLoad = () => {
+    if (!state.previewPending) return
+    state.previewPending = false
+    state.previewReady = true
+    if (previewRatio > 0) sendToPreview(previewRatio)
+  }
+
   const onMessage = (e: MessageEvent) => {
     const d = e.data
     if (!d) return
-    // 预览文档重建完成（每次输入后的实时预览都会重建）：恢复到重建前的滚动位置
+    // 预览文档解析完就发这条：先恢复一次滚动位置，图片 / 字体晚到还会再对齐一次（load）
     if (d.type === 'cms-preview-ready') {
       if (previewRatio > 0) sendToPreview(previewRatio)
       return
@@ -1046,11 +1064,13 @@ function setupScrollSync(): () => void {
     textarea.scrollTop = top
   }
 
+  frame.addEventListener('load', onFrameLoad)
   textarea.addEventListener('scroll', onTextareaScroll, { passive: true })
   window.addEventListener('message', onMessage)
 
   return () => {
     if (rafId) cancelAnimationFrame(rafId)
+    frame.removeEventListener('load', onFrameLoad)
     textarea.removeEventListener('scroll', onTextareaScroll)
     window.removeEventListener('message', onMessage)
   }
@@ -1296,16 +1316,37 @@ async function renderPreview(state: EditorState) {
     }
     state.imageGroups = res.imageGroups
     state.previewBody = body
-    frame.srcdoc = res.doc
+    paintPreview(state, frame, res)
     if (status) status.textContent = '✓ 已更新'
   } catch (e) {
     if (seq !== state.previewSeq) return
     if (status) status.textContent = '✗ 渲染失败'
+    // 错误页是临时文档：下一次渲染必须重建，不能在它上面打补丁
+    state.previewStyle = ''
+    state.previewReady = false
+    state.previewPending = true
     frame.srcdoc =
       `<html><body style="font-family:system-ui;padding:24px;color:#dc2626">` +
       escapeHtml((e as Error).message) +
       '</body></html>'
   }
+}
+
+/**
+ * 把渲染结果交给预览。
+ * - 文档外壳（样式 / 字体）没变、iframe 也准备好了 → 只把正文 HTML postMessage 进去，
+ *   由预览脚本打补丁（不重建文档：不闪、字体与图片不重新加载、滚动位置不动）；
+ * - 首次加载 / 博客 CSS 改过 / 上一次是错误页 → 重写 srcdoc 重建整篇文档。
+ */
+function paintPreview(state: EditorState, frame: HTMLIFrameElement, res: PreviewResult) {
+  if (state.previewReady && state.previewStyle === res.style) {
+    frame.contentWindow?.postMessage({ type: 'cms-render', html: res.html }, '*')
+    return
+  }
+  state.previewStyle = res.style
+  state.previewReady = false
+  state.previewPending = true
+  frame.srcdoc = res.doc
 }
 
 // ---------------- 保存 / 自动保存 / 删除 / 上传 ----------------

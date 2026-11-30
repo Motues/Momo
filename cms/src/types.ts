@@ -172,6 +172,11 @@ export interface PreviewImageGroup {
 }
 
 export interface PreviewResult {
+  // 完整文档：首次加载与「文档外壳变了」时写进 iframe 的 srcdoc
   doc: string
+  // 正文 HTML：外壳没变时打补丁进现有文档（不重建、不闪）
+  html: string
+  // 文档外壳（样式 / 字体 / 主题脚本）的指纹，变了才需要重建
+  style: string
   imageGroups: PreviewImageGroup[]
 }

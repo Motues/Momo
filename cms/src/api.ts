@@ -61,7 +61,8 @@ export const api = {
     return req<{ ok: boolean }>(`/api/articles/${encodePath(path)}`, { method: 'DELETE' })
   },
 
-  // 实时预览：返回完整 HTML 文档（写进 iframe srcdoc）与图片分组元数据（拖拽排序回写用）
+  // 实时预览：返回完整文档（首次加载 / 重建 srcdoc）、正文 HTML（增量更新用）、
+  // 外壳指纹（样式变了才重建）与图片分组元数据（拖拽排序回写用）
   async preview(body: { data: FrontmatterData; body: string; base: string; lang?: string }) {
     const res = await fetch('/api/preview', {
       method: 'POST',

@@ -14,6 +14,7 @@ import rehypeComponents from 'rehype-components'
 import { visit } from 'unist-util-visit'
 import rehypeExpressiveCode, { createRenderer } from 'rehype-expressive-code'
 import { readFile, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { dirname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -152,6 +153,12 @@ const previewDragScript = await readFile(
   'utf-8',
 )
 
+// 预览内的滚动同步 + 增量更新脚本（见文件头注释）
+const previewSyncScript = await readFile(
+  join(dirname(fileURLToPath(import.meta.url)), 'preview-sync.js'),
+  'utf-8',
+)
+
 // 博客的 public 目录：`/xxx.png` 这类绝对路径按它定位（与 astro.config.mjs 一致）
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 
@@ -241,6 +248,18 @@ preview.post('/', async (c) => {
     readBlogStyle('markdown.css'),
   ])
 
+  // 文档外壳的指纹：样式 / 字体 / 主题脚本变了，前端才需要重写 srcdoc 重建文档；
+  // 没变就把 html 打补丁进现有文档（不闪、不重新加载字体与图片、滚动位置不跳）
+  const style = createHash('sha1')
+    .update(PREVIEW_THEME_SCRIPT)
+    .update(PREVIEW_FONT_LINKS)
+    .update(katexCss)
+    .update(tokensCss)
+    .update(markdownCss)
+    .update(proseCss)
+    .digest('hex')
+    .slice(0, 12)
+
   const doc =
     '<!doctype html><html><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
@@ -249,53 +268,15 @@ preview.post('/', async (c) => {
     `<style>${katexCss}</style>` +
     `<style>${tokensCss}\n${markdownCss}\n${proseCss}</style></head>` +
     `<body><article class="markdown-content">${html}</article>` +
-    // 只有存在可拖拽的图片组时才带上拖拽脚本，纯文字文章的预览更小
-    (imageGroups.length ? `<script>${previewDragScript}</script>` : '') +
-    PREVIEW_SYNC_SCRIPT +
+    // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
+    `<script>${previewDragScript}</script>` +
+    `<script>${previewSyncScript}</script>` +
     '</body></html>'
 
   // 返回 JSON（不是 text/html），避免 dev server 向预览文档注入 HMR 脚本；
-  // doc 由前端写进 iframe 的 srcdoc，imageGroups 供拖拽排序后精确改写 Markdown
-  return c.json({ doc, imageGroups })
+  // doc 是首次加载 / 重建用的完整文档，html 是正文（增量更新用），
+  // imageGroups 供拖拽排序后精确改写 Markdown
+  return c.json({ doc, html, style, imageGroups })
 })
-
-// 预览内脚本：与父窗口（编辑器）按滚动比例双向同步
-// 父窗口驱动的滚动（cms-scroll-to）不回传；文档就绪后先发 cms-preview-ready，父窗口再按比例恢复位置
-const PREVIEW_SYNC_SCRIPT = `<script>
-(function () {
-  var root = document.documentElement
-  var lastRatio = -1
-  var suppressUntil = 0
-  var rafId = 0
-  function ratioNow() {
-    var max = root.scrollHeight - root.clientHeight
-    return max > 0 ? window.scrollY / max : 0
-  }
-  function send() {
-    rafId = 0
-    if (performance.now() < suppressUntil) return
-    var ratio = ratioNow()
-    if (Math.abs(ratio - lastRatio) < 0.0001) return
-    lastRatio = ratio
-    parent.postMessage({ type: 'cms-preview-scroll', ratio: ratio }, '*')
-  }
-  function schedule() {
-    if (!rafId) rafId = requestAnimationFrame(send)
-  }
-  window.addEventListener('scroll', schedule, { passive: true })
-  window.addEventListener('resize', schedule)
-  window.addEventListener('message', function (e) {
-    var d = e.data
-    if (!d || d.type !== 'cms-scroll-to' || typeof d.ratio !== 'number') return
-    var max = root.scrollHeight - root.clientHeight
-    var y = Math.round(d.ratio * max)
-    if (Math.abs(window.scrollY - y) <= 1) return
-    // 父窗口驱动的滚动：短时间内不回传，避免和编辑器互相回写
-    suppressUntil = performance.now() + 150
-    window.scrollTo(0, y)
-  })
-  parent.postMessage({ type: 'cms-preview-ready' }, '*')
-})()
-</script>`
 
 export { preview, katexFonts }

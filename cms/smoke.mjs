@@ -3,8 +3,11 @@
 //       列表批量模式的开关、媒体库图床弹窗 / 外链 Markdown / 大图详情（不执行上传与删除）
 import { JSDOM } from 'jsdom'
 
+// 默认打 5188；临时起了别的端口时用 CMS_SMOKE_URL 覆盖（如 CMS_SMOKE_URL=http://localhost:5189/）
+const BASE = process.env.CMS_SMOKE_URL || 'http://localhost:5188/'
+
 const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
-  url: 'http://localhost:5188/',
+  url: BASE,
   pretendToBeVisual: true,
 })
 
@@ -61,7 +64,7 @@ async function waitFor(fn, timeout = 8000, interval = 100) {
 // 轮询直到文章被删除（GET 返回 404）
 async function waitDeleted(path, timeout = 10000) {
   return waitFor(async () => {
-    const res = await realFetch('http://localhost:5188/api/articles/' + encodeURI(path))
+    const res = await realFetch(new URL('/api/articles/' + encodeURI(path), BASE).href)
     return res.status === 404
   }, timeout, 200)
 }
@@ -156,10 +159,21 @@ const previewOk = await waitFor(() => frame.srcdoc && frame.srcdoc.length > 200,
 if (!previewOk) throw new Error('FAIL: 预览未渲染')
 console.log('PASS: 实时预览已渲染, srcdoc len=' + frame.srcdoc.length)
 
+// 预览的增量更新走 postMessage（父窗口 → iframe）：jsdom 里把发进去的消息记下来，
+// 这样「文档没重建、只打了补丁」这条路径也能被断言到
+const frameMessages = []
+frame.contentWindow?.addEventListener('message', (e) => frameMessages.push(e.data))
+const previewHtml = () =>
+  frame.srcdoc +
+  frameMessages
+    .filter((m) => m && m.type === 'cms-render' && typeof m.html === 'string')
+    .map((m) => m.html)
+    .join('')
+
 // ---------- 5. 修改正文 → 防抖预览 ----------
 mdEditor.value = '# 冒烟测试\n\n::note[hello]\n\n$E=mc^2$'
 mdEditor.dispatchEvent(new window.Event('input', { bubbles: true }))
-const preview2 = await waitFor(() => frame.srcdoc.includes('admonition-title'), 15000)
+const preview2 = await waitFor(() => previewHtml().includes('admonition-title'), 15000)
 if (!preview2) throw new Error('FAIL: 编辑后预览未更新（含 note 组件）')
 console.log('PASS: 编辑正文后实时预览更新（Alert 组件渲染成功）')
 
@@ -360,6 +374,13 @@ if (!preview.doc.includes('data-cms-gid="1"') || !preview.doc.includes('data-cms
   throw new Error('FAIL: 预览文档缺少拖拽排序用的 data-cms-gid / data-cms-idx 标注')
 }
 if (!preview.doc.includes('image-collage')) throw new Error('FAIL: 预览未生成拼图容器')
+// 增量更新要用的字段：正文 HTML + 文档外壳指纹
+if (typeof preview.html !== 'string' || !preview.html.includes('image-collage')) {
+  throw new Error('FAIL: /api/preview 未返回可增量更新的正文 html')
+}
+if (typeof preview.style !== 'string' || !preview.style) {
+  throw new Error('FAIL: /api/preview 未返回文档外壳指纹 style')
+}
 console.log('PASS: 预览返回图片组元数据（区间 / gid / idx 均可用于排序）')
 
 const patch = reorderImageTokens(sampleBody, group, [2, 0, 1])
