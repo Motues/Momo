@@ -32,6 +32,5 @@ pnpm-debug.log*
 # vscode setting folder
 .vscode/
 
-# AI tools
-/AGENTS.md
+# other AI tool conventions (AGENTS.md is tracked: it holds the repo conventions)
 /AGENT.md
