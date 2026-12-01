@@ -96,8 +96,12 @@ export const api = {
     return req<ConfigDoc>('/api/config')
   },
 
-  saveConfig(values: ConfigValues) {
-    return req<ConfigDoc>('/api/config', { method: 'PUT', body: JSON.stringify({ values }) })
+  // removedFriendLinks：本次删掉的友链在原文数组里的下标，服务端据此把这些项整段注释保留在文件里
+  saveConfig(values: ConfigValues, removedFriendLinks: number[] = []) {
+    return req<ConfigDoc>('/api/config', {
+      method: 'PUT',
+      body: JSON.stringify({ values, removedFriendLinks }),
+    })
   },
 
   // 用系统默认的文件管理器打开文章文件夹

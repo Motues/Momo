@@ -5,24 +5,32 @@
 // 3. 退出 CMS（Ctrl+C / 关终端 / 子进程结束）时，只关掉「自己拉起的」那个博客 dev，
 //    本来就在另一个终端里跑的 pnpm dev 不动。
 //
+// 终端只留有用的那几行：两个 dev server 的**正常日志都不进终端**（各写一份 .momo/*.log），
+// 报错日志照常打出来（带 [CMS] / [博客] 前缀）——Vite 与 Astro 的 logger 都把正常日志交
+// stdout、把 warn / error 交 stderr（console.log vs console.warn / console.error），
+// 所以按流分流就够了。启动完成各打一行「已就绪」（Vite 的横幅，含地址，也一并收进日志了）。
+//
 // 博客地址可用 CMS_BLOG_URL 覆盖；加 --no-blog（或 CMS_NO_BLOG=1）可完全跳过第 1 步；
-// 博客 dev 的输出默认**不进终端**（写进 .momo/blog-dev.log），加 --blog-logs（或 CMS_BLOG_LOGS=1）
-// 才会像以前一样直接打到终端。
+// 想在终端看博客 dev 的完整输出，加 --blog-logs（或 CMS_BLOG_LOGS=1）。
 // 只用 Node 内置模块，与 script/momo 共用 lib.js 的 log / ROOT / pnpmCommand。
 import { spawn, spawnSync } from 'node:child_process'
-import { createWriteStream, mkdirSync, readFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { request } from 'node:http'
 import { connect } from 'node:net'
 import { dirname, join } from 'node:path'
-import { ROOT, log, pnpmCommand } from './momo/lib.js'
+import { ROOT, c, log, pnpmCommand } from './momo/lib.js'
 
 const CMS_DIR = join(ROOT, 'cms')
 const BLOG_URL = process.env.CMS_BLOG_URL || 'http://localhost:4321'
-// 博客 dev 的输出落在这里（终端只留 CMS 自己的输出）；失败时会把这个文件的末尾贴出来
+// 两个 dev server 的完整输出各写一份；终端只看报错，启动失败 / 超时会把文件末尾贴出来
 const BLOG_LOG = join(ROOT, '.momo', 'blog-dev.log')
 const BLOG_LOG_LABEL = '.momo/blog-dev.log'
+const CMS_LOG = join(ROOT, '.momo', 'cms-dev.log')
+const CMS_LOG_LABEL = '.momo/cms-dev.log'
 // 首次启动 astro dev 要重优化依赖 + 同步内容，实测约 15s，留足余量
 const BLOG_READY_TIMEOUT = 60_000
+// Vite 本身 1s 内就绪，这里的余量留给「同时还在编译」的机器
+const CMS_READY_TIMEOUT = 30_000
 const POLL_INTERVAL = 400
 
 const argv = process.argv.slice(2)
@@ -30,15 +38,28 @@ const skipBlog = process.env.CMS_NO_BLOG === '1' || argv.includes('--no-blog')
 const showBlogLogs = process.env.CMS_BLOG_LOGS === '1' || argv.includes('--blog-logs')
 // 其余参数原样透传给 cms 的 dev，与以前的 `cd cms && pnpm dev <args>` 一致
 const cmsArgs = argv.filter((arg) => arg !== '--no-blog' && arg !== '--blog-logs')
+// CMS 的地址（Vite 默认 5188）：只用于打「已就绪」那一行，--port 会透传给 Vite，这里跟着改
+const CMS_PORT = cmsPort()
 
 let blogChild = null
 let blogOwned = false
 let blogReady = false
-let blogLogStream = null
 let cmsChild = null
+let cmsReady = false
 let closing = false
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function cmsPort() {
+  for (let i = 0; i < cmsArgs.length; i++) {
+    const arg = cmsArgs[i]
+    const value = arg === '--port' ? cmsArgs[i + 1] : arg.startsWith('--port=') ? arg.slice(7) : null
+    if (value === null) continue
+    const port = Number(value)
+    if (Number.isInteger(port) && port > 0) return port
+  }
+  return 5188
+}
 
 // ---------------- 博客 dev 探测 ----------------
 // Astro dev 只监听 localhost，实测只绑定 ::1：只探 127.0.0.1 会误判「没开」而重复拉起一个，
@@ -137,17 +158,85 @@ function killTree(child) {
   setTimeout(() => signal('SIGKILL'), 3000).unref()
 }
 
-// 博客 dev 启动失败时把日志末尾贴出来（平时终端里看不到它的输出）
-function printBlogLogTail(lines = 12) {
+// ---------------- 子进程输出：正常日志进文件，报错进终端 ----------------
+// 两个 dev server 都遵守「info -> stdout、warn / error -> stderr」：Vite 的 logger 就是
+// console.log / console.warn / console.error，Astro 的 logger 也是 info 走 console.info、
+// 其余走 console.error。所以 stdout 整段收进日志文件，stderr 额外按行打到终端。
+// onStdoutLine 只给 CMS 用：从 Vite 的「ready in xxx ms」横幅判断它自己起来了
+//（用端口判断不行——端口被另一个实例占着时，会误报「已就绪」）。
+function pipeChildLogs(child, { tag, file: logPath, onStdoutLine }) {
+  // 日志文件打不开（被另一个实例占着 / 磁盘满）就照常跑，只是不留日志
+  let fd = -1
+  try {
+    mkdirSync(dirname(logPath), { recursive: true })
+    fd = openSync(logPath, 'w')
+  } catch {
+    fd = -1
+  }
+  child.on('close', () => {
+    if (fd < 0) return
+    try {
+      closeSync(fd)
+    } catch {
+      /* 已经关了 */
+    }
+  })
+
+  const write = (chunk) => {
+    if (fd < 0) return
+    try {
+      // 同步写：进程被 kill / 立刻 exit 时日志也不会丢，失败时贴出来的末尾几行才是完整的
+      writeSync(fd, chunk)
+    } catch {
+      /* 磁盘满之类，日志不值得让启动器崩掉 */
+    }
+  }
+  let errorLines = 0
+  const forward = (line) => {
+    if (!line.trim()) return
+    // pnpm 把「$ vite」这类脚本横幅写在 stderr 上（不是报错），顺手滤掉
+    if (/^\$ \S/.test(line)) return
+    errorLines++
+    process.stderr.write(`${c.gray(`[${tag}]`)} ${line}\n`)
+  }
+
+  for (const [source, isError] of [
+    [child.stdout, false],
+    [child.stderr, true],
+  ]) {
+    if (!source) continue
+    source.setEncoding('utf8')
+    let pending = ''
+    const emit = (line) => (isError ? forward(line) : onStdoutLine?.(line))
+    source.on('data', (chunk) => {
+      write(chunk)
+      if (!isError && !onStdoutLine) return
+      pending += chunk
+      const lines = pending.split(/\r?\n/)
+      pending = lines.pop() ?? ''
+      for (const line of lines) emit(line)
+    })
+    source.on('close', () => {
+      if (pending) emit(pending)
+      pending = ''
+    })
+  }
+
+  // 已经打到终端的报错行数：退出时据此决定还要不要贴日志末尾（免得同一段堆栈出现两遍）
+  return { errorLines: () => errorLines }
+}
+
+// dev server 起不来 / 没就绪时把日志末尾贴出来（平时终端里看不到）
+function printLogTail(logPath, label, lines = 12) {
   let text = ''
   try {
-    text = readFileSync(BLOG_LOG, 'utf8').trimEnd()
+    text = readFileSync(logPath, 'utf8').trimEnd()
   } catch {
     return
   }
   const tail = text.split(/\r?\n/).filter(Boolean).slice(-lines)
   if (!tail.length) return
-  log.dim(`  最近的博客 dev 日志（${BLOG_LOG_LABEL}）：`)
+  log.dim(`  最近的 ${label} 末尾：`)
   for (const line of tail) log.dim(`  ${line}`)
 }
 
@@ -157,16 +246,14 @@ function startBlog() {
     // POSIX 下自成一个进程组，退出时才能连同 pnpm 拉起的 node 一起收掉
     detached: process.platform !== 'win32',
   }
+  let logs = null
   if (showBlogLogs) {
     blogChild = spawnPnpm(['run', 'dev'], { ...options, stdio: 'inherit' })
   } else {
-    // 默认不把博客 dev 的输出打到终端（会和 CMS 的日志混在一起），全部写进日志文件；
+    // 默认不进终端：正常日志写进日志文件，报错由 pipeChildLogs 打到终端；
     // 必须 pipe 出来消费掉，否则子进程的 stdout 缓冲区写满会卡住
-    mkdirSync(dirname(BLOG_LOG), { recursive: true })
-    blogLogStream = createWriteStream(BLOG_LOG, { flags: 'w' })
     blogChild = spawnPnpm(['run', 'dev'], { ...options, stdio: ['ignore', 'pipe', 'pipe'] })
-    blogChild.stdout?.pipe(blogLogStream)
-    blogChild.stderr?.pipe(blogLogStream)
+    logs = pipeChildLogs(blogChild, { tag: '博客', file: BLOG_LOG })
   }
   blogOwned = true
   blogChild.on('error', (error) => {
@@ -175,22 +262,48 @@ function startBlog() {
   })
   // 用 close 而不是 exit：等 stdout / stderr 收完再读日志，末尾几行才不会缺
   blogChild.on('close', (code, signal) => {
-    blogLogStream?.end()
-    blogLogStream = null
     if (closing) return
     blogOwned = false
     log.warn(`博客 dev 已退出（${signal ?? `退出码 ${code}`}），CMS 继续运行`)
-    if (!showBlogLogs && !blogReady) printBlogLogTail()
+    // 报错已经打到终端就不再重复；静默退出（没报错）时贴末尾帮忙定位
+    if (!showBlogLogs && !blogReady && !logs?.errorLines()) printLogTail(BLOG_LOG, BLOG_LOG_LABEL)
   })
 }
 
 function startCms() {
-  cmsChild = spawnPnpm(['dev', ...cmsArgs], { cwd: CMS_DIR, stdio: 'inherit' })
+  log.step(`启动 CMS（正常日志写进 ${CMS_LOG_LABEL}，报错会直接显示）`)
+  // stdin 继承：Vite dev 的快捷键（r 重启 / q 退出 / h 帮助）还能用
+  cmsChild = spawnPnpm(['dev', ...cmsArgs], { cwd: CMS_DIR, stdio: ['inherit', 'pipe', 'pipe'] })
+  const logs = pipeChildLogs(cmsChild, {
+    tag: 'CMS',
+    file: CMS_LOG,
+    // 就绪只认 Vite 自己打出的横幅（`ready in xxx ms`）：直接探端口不行——端口被另一个实例
+    // 占着时这里已经「通」了，会误报成已就绪
+    onStdoutLine: (line) => {
+      if (cmsReady || !/\bready in\b/.test(line)) return
+      cmsReady = true
+      // 横幅（含地址）已经收进日志了，终端这一行得自己打
+      log.ok(`CMS 已就绪：http://localhost:${CMS_PORT}/`)
+    },
+  })
+  // 迟迟没见到就绪横幅就提示一下（不阻塞：也可能只是启动得慢）
+  setTimeout(() => {
+    if (closing || cmsReady) return
+    log.warn(`CMS 在 ${CMS_READY_TIMEOUT / 1000}s 内没有打出就绪日志，可能仍在启动`)
+    printLogTail(CMS_LOG, CMS_LOG_LABEL)
+  }, CMS_READY_TIMEOUT).unref()
   cmsChild.on('error', (error) => {
     log.fail(`启动 CMS 失败：${error.message}`)
     void shutdown(1)
   })
-  cmsChild.on('exit', (code, signal) => {
+  // 用 close：等两路输出都收完再贴日志末尾
+  cmsChild.on('close', (code, signal) => {
+    if (!closing) {
+      const clean = (code ?? 0) === 0 && !signal
+      if (!clean) log.warn(`CMS dev 已退出（${signal ?? `退出码 ${code}`}）`)
+      // 报错已经打到终端就不再重复；静默退出 / 没就绪时贴末尾帮忙定位
+      if ((!clean || !cmsReady) && !logs.errorLines()) printLogTail(CMS_LOG, CMS_LOG_LABEL)
+    }
     void shutdown(code ?? (signal ? 1 : 0))
   })
 }
@@ -245,7 +358,7 @@ async function watchBlog(owned) {
   }
   if (closing) return
   log.warn(`等待博客 dev 就绪超时（${BLOG_READY_TIMEOUT / 1000}s），它可能仍在启动；CMS 继续运行`)
-  if (!showBlogLogs) printBlogLogTail()
+  if (!showBlogLogs) printLogTail(BLOG_LOG, BLOG_LOG_LABEL)
 }
 
 async function main() {

@@ -1931,14 +1931,18 @@ body {
   font-weight: 600;
 }
 
-/* 收起状态：只剩顶部一颗「目录 ▸」按钮 */
-.cfg-toc[data-open='0'] {
-  /* 收起时窄得多，兜底留白相应收小 */
-  --toc-guard: 86px;
-  width: auto;
-}
+/* 收起状态：只把列表收起来 —— 面板宽度与位置都不变，折叠时整块不会突然变窄、往左浮走 */
 .cfg-toc[data-open='0'] .cfg-toc-list { display: none; }
 .cfg-toc[data-open='0'] .cfg-toc-head { border-bottom: none; padding-right: 8px; }
+
+/* 窗口不够宽（目录放不进表单右侧那段空白，与 config-toc.ts 的 WIDE_ENOUGH 同一个数）时，
+   收起态才缩成贴着右边缘的小胶囊：否则 176px 的整块会压在表单字段上 */
+@media (max-width: 1279px) {
+  .cfg-toc[data-open='0'] {
+    --toc-guard: 86px;
+    width: auto;
+  }
+}
 
 /* ---------- 媒体库（src/pages/MediaPage.ts） ---------- */
 .media-main { max-width: 1280px; }

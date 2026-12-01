@@ -7,14 +7,17 @@ const config = new Hono()
 // GET /api/config -> { path, source, values }
 config.get('/', async (c) => c.json(await readConfig()))
 
-// PUT /api/config { values } -> { path, source, values, changed }
+// PUT /api/config { values, removedFriendLinks? } -> { path, source, values, changed }
+// removedFriendLinks 是本次删掉的友链在原文数组里的下标：这些项会整段注释保留在 config.ts 里
 config.put('/', async (c) => {
   const body = await c.req.json().catch(() => null)
   if (!body || typeof body.values !== 'object' || body.values === null) {
     return c.json({ error: '无效请求体，应为 { values }' }, 400)
   }
+  // 不在这里兜底成 []：写回层会严格校验（非法下标直接报错），免得悄悄退回「真删除」
+  const { removedFriendLinks } = body
   try {
-    return c.json(await writeConfig(body.values))
+    return c.json(await writeConfig(body.values, { removedFriendLinks }))
   } catch (e) {
     return c.json({ error: e?.message || '保存失败' }, 400)
   }

@@ -39,6 +39,8 @@ interface ConfigState {
   snapshot: string
   dirty: boolean
   saving: boolean
+  // 本次删掉、但还留在文件里的友链（它们在原文数组里的下标）：保存时交给服务端改写成注释
+  removedLinks: number[]
   toc: ConfigToc
 }
 
@@ -256,7 +258,7 @@ function buildSections(values: ConfigValues): SectionDef[] {
     {
       id: 'friends',
       title: '友情链接',
-      desc: 'friendLinkConfig：每项包含名称、头像、地址与描述',
+      desc: 'friendLinkConfig：每项包含名称、头像、地址与描述；删除时会把整项注释保留在 src/config.ts 里（取消注释即可恢复）',
       kind: 'friendLinks',
     },
   ]
@@ -296,9 +298,11 @@ export async function renderConfig(root: HTMLElement) {
     snapshot: '',
     dirty: false,
     saving: false,
+    removedLinks: [],
     toc: createConfigToc(),
   }
-  state.snapshot = JSON.stringify(state.values)
+  tagLinkOrigins(state)
+  state.snapshot = snapshotOf(state)
 
   const badge = el('span', { class: 'dirty-badge', hidden: true }, ['● 未保存'])
   const main = el('main', { class: 'cms-main cms-config' })
@@ -480,6 +484,30 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
 
 // ---------------- 友情链接 ----------------
 
+// 友链的「原文下标」用不可枚举属性挂在对象上：JSON.stringify（脏标记快照 / 保存载荷）看不到它，
+// 所以不会写进 config.ts；对象在数组里上下移动时它跟着走，删除时才知道该注释文件里的哪一项。
+const LINK_ORIGIN = '__origin'
+
+function tagLinkOrigins(state: ConfigState) {
+  const list = state.values?.friendLinkConfig
+  if (!Array.isArray(list)) return
+  list.forEach((item, index) => {
+    if (!item || typeof item !== 'object') return
+    if (Object.prototype.hasOwnProperty.call(item, LINK_ORIGIN)) return
+    Object.defineProperty(item, LINK_ORIGIN, {
+      value: index,
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    })
+  })
+}
+
+// 脏标记要把「已删除待注释的友链」也算进去：只删不增时 values 可能看起来没变
+function snapshotOf(state: ConfigState): string {
+  return JSON.stringify({ values: state.values, removedLinks: state.removedLinks })
+}
+
 function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLElement): HTMLElement {
   if (!Array.isArray(state.values.friendLinkConfig)) state.values.friendLinkConfig = []
   const list: FriendLinkItem[] = state.values.friendLinkConfig
@@ -507,7 +535,7 @@ function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLEle
         }, ['↓']),
         el('button', {
           class: 'row-act row-act-danger',
-          title: '删除',
+          title: '删除（在 config.ts 里注释保留）',
           onclick: () => removeLink(state, index, main, badge),
         }, ['✕']),
       ]),
@@ -565,7 +593,16 @@ function moveLink(state: ConfigState, index: number, delta: number, main: HTMLEl
 
 function removeLink(state: ConfigState, index: number, main: HTMLElement, badge: HTMLElement) {
   const list = state.values.friendLinkConfig as FriendLinkItem[]
-  if (!window.confirm(`确定删除友链「${list[index]?.name || index + 1}」？`)) return
+  const item = list[index]
+  const name = item?.name || `第 ${index + 1} 项`
+  const ok = window.confirm(
+    `确定删除友链「${name}」？\n\n` +
+      '它会整段注释保留在 src/config.ts 里（内容不删除），以后取消注释即可恢复。',
+  )
+  if (!ok) return
+  // 文件里已有的项记下原文下标，保存时交给服务端注释掉；本次新加、还没保存过的项直接丢弃
+  const origin = (item as any)?.[LINK_ORIGIN]
+  if (typeof origin === 'number' && !state.removedLinks.includes(origin)) state.removedLinks.push(origin)
   list.splice(index, 1)
   markDirty(state, badge)
   renderBody(main, state, badge)
@@ -589,22 +626,31 @@ function renderSource(state: ConfigState): HTMLElement {
 // ---------------- 状态与保存 ----------------
 
 function markDirty(state: ConfigState, badge: HTMLElement) {
-  state.dirty = JSON.stringify(state.values) !== state.snapshot
+  state.dirty = snapshotOf(state) !== state.snapshot
   badge.hidden = !state.dirty
 }
 
 async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement) {
   if (state.saving) return
   state.saving = true
+  const removed = state.removedLinks.length
   try {
-    const res = await api.saveConfig(state.values)
+    const res = await api.saveConfig(state.values, [...state.removedLinks])
     state.values = res.values || state.values
     state.source = res.source || state.source
-    state.snapshot = JSON.stringify(state.values)
+    state.removedLinks = []
+    tagLinkOrigins(state)
+    state.snapshot = snapshotOf(state)
     state.dirty = false
     badge.hidden = true
     renderBody(main, state, badge)
-    toast(res.changed === false ? '没有需要保存的改动' : '配置已保存到 src/config.ts')
+    toast(
+      res.changed === false
+        ? '没有需要保存的改动'
+        : removed
+          ? `配置已保存到 src/config.ts（${removed} 项友链已注释保留）`
+          : '配置已保存到 src/config.ts',
+    )
   } catch (e) {
     toast((e as Error).message, 'error')
   } finally {
@@ -618,7 +664,9 @@ async function doReload(state: ConfigState, main: HTMLElement, badge: HTMLElemen
     const doc = await api.getConfig()
     state.values = doc.values || {}
     state.source = doc.source || ''
-    state.snapshot = JSON.stringify(state.values)
+    state.removedLinks = []
+    tagLinkOrigins(state)
+    state.snapshot = snapshotOf(state)
     state.dirty = false
     badge.hidden = true
     renderBody(main, state, badge)
