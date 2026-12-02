@@ -1,8 +1,9 @@
 /**
  * RSS 订阅源的共用生成逻辑：每个语言一个 feed（`/rss.xml`、`/<lang>/rss.xml`）。
  * 条目用 `content:encoded` 输出全文，站内链接与图片改写成绝对地址。
+ * 浏览器里用 XML + CSS 展示（public/rss.css）。
  */
-import rss from '@astrojs/rss';
+import { getRssString } from '@astrojs/rss';
 import { render } from 'astro:content';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import type { APIContext } from 'astro';
@@ -24,6 +25,15 @@ const ENCRYPTED_NOTE: Record<string, string> = {
     'zh-cn': '🔒 此处内容已加密，请到文章页解锁查看。',
     en: '🔒 This section is encrypted. Open the post to unlock it.',
 };
+
+/** 订阅源在浏览器里打开时的样式表：public/rss.css（跟站点一起部署） */
+const STYLESHEET = `${import.meta.env.BASE_URL.replace(/\/+$/, '')}/rss.css`;
+
+/** 在 XML 声明后插入样式表处理指令（@astrojs/rss 的 stylesheet 选项只给 .xsl 补 type，这里自己写 text/css） */
+function withStylesheet(xml: string): string {
+    const pi = `<?xml-stylesheet type="text/css" href="${STYLESHEET}"?>`;
+    return /^<\?xml[^>]*\?>/.test(xml) ? xml.replace(/^<\?xml[^>]*\?>/, (decl) => decl + pi) : pi + xml;
+}
 
 /** 把正文 HTML 里的站内相对地址改成绝对地址，并清掉内联 <script> 与 data-search-* 属性 */
 function absolutizeHtml(html: string, base: string): string {
@@ -93,7 +103,7 @@ export async function buildFeed(context: APIContext, lang: string) {
     // 站点最近一次更新的时间：没有文章时退回构建时间
     const lastBuild = posts[0]?.data.pubDate ?? new Date();
 
-    return rss({
+    const xml = await getRssString({
         title: getSiteTitle(),
         description: siteDescription(lang) || profileConfig.description,
         site,
@@ -105,5 +115,9 @@ export async function buildFeed(context: APIContext, lang: string) {
             `<atom:link href="${selfUrl}" rel="self" type="application/rss+xml"/>`,
         ].join(''),
         trailingSlash: true,
+    });
+
+    return new Response(withStylesheet(xml), {
+        headers: { 'Content-Type': 'application/xml' },
     });
 }

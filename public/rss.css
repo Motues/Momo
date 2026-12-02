@@ -1,0 +1,209 @@
+/* ============================================================================
+ * 订阅源在浏览器里打开时的样式表（XML + CSS，不用 XSLT）。
+ * src/utils/rss.ts 在 /rss.xml、/<lang>/rss.xml 的 XML 声明后插入：
+ *   <?xml-stylesheet type="text/css" href="/rss.css"?>
+ * RSS 阅读器不读 CSS，仍然拿原始 XML；这份文件只负责浏览器的展示。
+ *
+ * 颜色 / 字体与 src/styles/variables.css 对齐（XML 视图读不到站点变量，这里本地定义一份）。
+ * ========================================================================== */
+
+rss {
+  --bg: #fbfbfb;
+  --surface: #ffffff;
+  --text: #000000;
+  --muted: #4c4c4c;
+  --faint: #6e6e6e;
+  --border: #d6d6d6;
+  --link: #10558c;
+  /* 标题的西文用 Times New Roman：XML 视图加载不到站内自托管的 EB Garamond，
+     机器上装了思源宋体时拉丁字会落到它的西文字形（等宽、笔画均匀），标题里中英混排就发飘；
+     把西文字体写在最前面，中文再按顺序回落到宋体。正文沿用站点正文的字体顺序，和博客一致。 */
+  --title-font: "Times New Roman", Times, "Noto Serif SC", "Source Han Serif SC",
+    "Songti SC", "SimSun", serif;
+
+  display: block;
+  min-height: 100vh;
+  background-color: var(--bg);
+  color: var(--text);
+  color-scheme: light dark;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "Times New Roman", serif;
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+@media (prefers-color-scheme: dark) {
+  rss {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --text: #ffffff;
+    --muted: #b5b5b5;
+    --faint: #8a8a8a;
+    --border: #3d3d3d;
+    --link: #57ace7;
+  }
+}
+
+/* ---------------- 频道头 ---------------- */
+
+channel {
+  display: block;
+  width: min(776px, 90vw);
+  margin: 0 auto;
+  padding: 4rem 0 5rem;
+}
+
+channel > title {
+  display: block;
+  margin: 0 0 0.75rem;
+  font-family: var(--title-font);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+channel > description {
+  display: block;
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+/* 语言与最近更新时间：两个行内元素自然排成一行 */
+channel > language,
+channel > lastBuildDate {
+  display: inline-block;
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+channel > language::after {
+  content: "·";
+  margin: 0 0.5rem;
+}
+
+/* 站点首页链接：和上面的描述重复，不显示（RSS 里 channel/link 是站点地址） */
+channel > link {
+  display: none;
+}
+
+/* 订阅地址（atom:link）：只有属性没有文字，用 attr(href) 画出来，同时当作频道头的分界线 */
+channel > link[rel] {
+  display: block;
+  margin: 0;
+  padding: 0.25rem 0 1.25rem;
+  border-bottom: 1px solid var(--text);
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--link);
+  word-break: break-all;
+}
+
+channel > link[rel]::before {
+  content: "RSS";
+  margin-right: 0.5rem;
+  color: var(--faint);
+}
+
+channel > link[rel]::after {
+  content: attr(href);
+}
+
+/* ---------------- 文章列表 ---------------- */
+
+/* 每条文章的固定版式：日期 + 分类一行，标题、链接、摘要各占整行。
+   RSS 里一个 item 只会有一个 <category>（content schema 的 category 是单值），
+   所以可以放心用命名网格区域。 */
+item {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-areas:
+    "date category"
+    "title title"
+    "link link"
+    "description description";
+  column-gap: 0.5rem;
+  row-gap: 0.35rem;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+item > title {
+  grid-area: title;
+  font-family: var(--title-font);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* 链接：XML 视图里不能点，只作为可复制的地址文本展示 */
+item > link {
+  grid-area: link;
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--link);
+  word-break: break-all;
+}
+
+item > description {
+  grid-area: description;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* 唯一标识与全文（content:encoded 是转义后的 HTML，不能直接显示） */
+item > guid,
+item > encoded {
+  display: none;
+}
+
+/* RSS 的 pubDate 是 RFC 822（"Mon, 12 Jan 2026 00:00:00 GMT" = 5 + 11 + 13 个字符）。
+   CSS 没法格式化文本：用等宽字体 + 负 text-indent 把开头 "Mon, " 移出可视区，
+   再用 11ch 的宽度裁掉后面的 " 00:00:00 GMT"，结果就是 "12 Jan 2026"。
+   改日期来源 / 格式时必须同步这里，否则会露出半截。 */
+item > pubDate,
+channel > lastBuildDate {
+  width: 11ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: -5ch;
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+item > pubDate {
+  grid-area: date;
+  align-self: center;
+}
+
+item > category {
+  grid-area: category;
+  justify-self: start;
+  align-self: center;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--faint);
+}
+
+channel > lastBuildDate {
+  vertical-align: bottom;
+}
+
+@media (max-width: 640px) {
+  channel {
+    padding: 2.5rem 0 3rem;
+  }
+
+  channel > title {
+    font-size: 1.75rem;
+  }
+
+  item > title {
+    font-size: 1.125rem;
+  }
+}
