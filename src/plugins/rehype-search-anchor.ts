@@ -7,7 +7,7 @@ import type { Element, ElementContent, Root } from 'hast';
 
 const HEADING = /^h[1-6]$/;
 
-// 这些子树里的文字不进索引，也就不需要锚点
+// 这些子树里的文字不进索引，也就不需要锚点（private-block：正文内加密块的锁条）
 const SKIP_TAGS = new Set(['pre', 'script', 'style', 'svg', 'button', 'template', 'noscript']);
 const SKIP_CLASSES = new Set([
     'expressive-code',
@@ -15,6 +15,7 @@ const SKIP_CLASSES = new Set([
     'katex-display',
     'sr-only',
     'newtab-icon',
+    'private-block',
 ]);
 
 function classList(node: Element): string[] {

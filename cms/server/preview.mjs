@@ -32,6 +32,7 @@ import { GithubCardComponent } from '../../src/plugins/rehype-component-github-c
 import { MusicCardComponent } from '../../src/plugins/rehype-component-music-card.ts'
 import { QuoteComponent } from '../../src/plugins/rehype-component-quote.ts'
 import { rehypeSearchAnchor } from '../../src/plugins/rehype-search-anchor.ts'
+import { rehypePrivateEncrypt } from '../../src/plugins/rehype-private-encrypt.ts'
 import ecConfig, { ecThemeOptions } from '../../ec.config.mjs'
 import { normalizeData, BLOG_DIR } from './store.mjs'
 import { CONFIG_PATH, readConfig } from './config-file.mjs'
@@ -192,6 +193,8 @@ function createProcessor(base, locale, ec, collage, imageMeta) {
     })
     // 把 gid 复制到拼图容器上：预览脚本靠它找到可以拖拽排序的组
     .use(tagPreviewCollage)
+    // 正文内加密块：预览直接展开明文（与 pnpm dev 一致），必须在 rehypeComponents 之前
+    .use(rehypePrivateEncrypt, { encrypt: false, defaultLocale: 'zh-cn', messages: {} })
     .use(rehypeComponents, {
       components: {
         github: GithubCardComponent,

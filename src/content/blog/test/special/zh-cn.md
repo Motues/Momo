@@ -200,6 +200,28 @@ console.log('Hello World');
 这是一个带有自定义标题的提示框。标题会显示为“自定义标题”而不是默认的“IMPORTANT”。
 :::
 
+## 加密块测试
+
+正文里可以嵌一小块加密内容，算法和私密文章一致（PBKDF2 + AES-GCM），只是提示条换成了紧凑版，只占一行。`pnpm dev` 和 CMS 预览里显示明文，`pnpm build` 时才真正加密。
+
+演示密码：`momo123`
+
+:::encrypt{password="momo123"}
+### 解锁后才会出现的标题
+
+加密块里可以放任意 Markdown：段落、列表、代码、图片……
+
+- 解锁前只有一条紧凑的提示条
+- 解锁后内容原地展开，不会跳转页面
+- 同一标签页里刷新页面，解锁状态会保留
+
+```js
+console.log('这段代码在加密块里')
+```
+:::
+
+> 要在加密块里再嵌套 `:::note` 之类的容器，外层围栏得写四个冒号（`::::encrypt` … `::::`），否则围栏会提前闭合。
+
 ## Expressive Code 测试
 
 代码块由 [Expressive Code](https://expressive-code.com/) 渲染，在语言后面追加选项即可（完整写法见 [Markdown 基本功能](/blog/markdown)）：

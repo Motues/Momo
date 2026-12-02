@@ -41,6 +41,15 @@ const STATS_LEFTOVER = /\bdata-private-(?:words|minutes)="/;
 const TEMPLATE_OPEN = /<template\b[^>]*\bdata-private-body\b[^>]*>/i;
 const TEMPLATE_CLOSE = '</template>';
 
+/** 正文内加密块（见 src/plugins/rehype-private-encrypt.ts）：<momo-encrypt data-private-block-key="…">…</momo-encrypt> */
+const BLOCK_TAG = /<momo-encrypt\b([^>]*)>([\s\S]*?)<\/momo-encrypt>/gi;
+const BLOCK_KEY = /\s+data-private-block-key="([^"]*)"/i;
+/** 明文占位是自定义元素 + hidden（不能是 <template>，见插件注释） */
+const BLOCK_BODY = /<momo-encrypt-body\b[^>]*\bdata-private-block-body\b[^>]*>/i;
+const BLOCK_BODY_END = '</momo-encrypt-body>';
+/** 处理完还留在 HTML 里的块标记：出现就说明有遗漏，宁可构建失败 */
+const BLOCK_LEFTOVER = /data-private-block-(?:key|body)\b/;
+
 const assets = new Set();
 
 function fail(message) {
@@ -122,13 +131,102 @@ function readStats(tag) {
     return stats;
 }
 
+/** 处理完之后不允许再出现块的密码 / 明文占位标记 */
+function assertNoPlainBlocks(html, page) {
+    if (BLOCK_LEFTOVER.test(html)) {
+        fail(`正文块处理不完整（仍残留 data-private-block-key / data-private-block-body）：${page}`);
+    }
+}
+
+/**
+ * 把页面里的正文内加密块换成密文：读走 data-private-block-key（base64 密码）加密 momo-encrypt-body 里的正文，
+ * 再用 JSON payload 替换占位元素；密码与明文都不会留在产物里。
+ * ⚠️ 必须在私密文章的外层加密之前跑：私密文章里的块会先变成密文，随后整段再进外层密文。
+ */
+function encryptBlocks(html, page) {
+    const re = new RegExp(BLOCK_TAG.source, 'gi');
+    const output = [];
+    let cursor = 0;
+    let count = 0;
+    let match;
+
+    while ((match = re.exec(html))) {
+        const [full, attrs, inner] = match;
+        // ⚠️ 匹配 <momo-encrypt …> 而不是 <momo-encrypt-body>：后者是正文占位，不算嵌套
+        if (/<momo-encrypt[\s>]/.test(inner)) fail(`正文块不支持嵌套：${page}`);
+
+        const key = attrs.match(BLOCK_KEY);
+        if (!key) fail(`正文块缺少 data-private-block-key：${page}`);
+        const password = Buffer.from(key[1], 'base64').toString('utf8');
+        if (!password) fail(`正文块的访问密码为空：${page}`);
+
+        const bodyOpen = inner.match(BLOCK_BODY);
+        if (!bodyOpen) fail(`正文块找不到 data-private-block-body：${page}`);
+        const bodyStart = bodyOpen.index + bodyOpen[0].length;
+        const bodyEnd = inner.lastIndexOf(BLOCK_BODY_END);
+        if (bodyEnd < bodyStart) fail(`正文块的 momo-encrypt-body 未闭合：${page}`);
+
+        const body = inner.slice(bodyStart, bodyEnd);
+        // 只在开标签里删密码属性：后面的密码框 / 提示文案保持原样
+        const openTag = full.slice(0, full.indexOf('>') + 1).replace(BLOCK_KEY, '');
+        const payloadTag =
+            `<script type="application/json" data-private-block-payload>` +
+            `${escapeJsonForScript(JSON.stringify(encrypt(body, password)))}</script>`;
+
+        output.push(
+            html.slice(cursor, match.index),
+            openTag,
+            inner.slice(0, bodyOpen.index),
+            payloadTag,
+            inner.slice(bodyEnd + BLOCK_BODY_END.length),
+            '</momo-encrypt>',
+        );
+        cursor = match.index + full.length;
+        // 块里的图片同样要登记：正文变密文后 prune 脚本扫不到它们
+        collectAssets(body);
+        count += 1;
+    }
+
+    // 有开标签却没配对的闭合标签：不能放过，否则密码与明文会原样留在产物里
+    const opens = (html.match(/<momo-encrypt[\s>]/gi) || []).length;
+    if (opens !== count) fail(`正文块标签不配对（${opens} 个 <momo-encrypt> / ${count} 个闭合）：${page}`);
+    if (!count) return null;
+    output.push(html.slice(cursor));
+    return { html: output.join(''), count };
+}
+
 async function processPage(file) {
     let html = await readFile(file, 'utf8');
+    const page = relative(DIST, file);
+
+    // 明文块标记 = 构建时插件走了「开发模式」分支：构建配置被改成 development 了，
+    // 这种产物会把加密内容原样发布，必须当场失败（见 astro.config.mjs 的 encryptBlocks）
+    if (html.includes('data-private-block-plain')) {
+        fail(`产物里有未加密的 :::encrypt 块（检查 NODE_ENV，构建应为 production）：${page}`);
+    }
+
+    // ① 先处理正文内加密块（公开文章与私密文章里都可能出现）
+    let blocks = 0;
+    if (html.includes('<momo-encrypt')) {
+        const result = encryptBlocks(html, page);
+        if (result) {
+            html = result.html;
+            blocks = result.count;
+        }
+    }
+
     const rootTag = html.match(ROOT_TAG);
-    // 公开页面既没有根节点也没有 template，直接跳过（正文里恰好提到这些字符串也不会误伤）
-    if (!rootTag && !TEMPLATE_OPEN.test(html)) return false;
-    if (!rootTag) fail(`私密正文缺少根节点：${relative(DIST, file)}`);
-    if (!TEMPLATE_OPEN.test(html)) fail(`找不到 data-private-body template：${relative(DIST, file)}`);
+    // 公开页面既没有根节点也没有 template：只写回加密块的处理结果（正文里恰好提到这些字符串也不会误伤）
+    if (!rootTag && !TEMPLATE_OPEN.test(html)) {
+        if (blocks) {
+            assertNoPlainBlocks(html, page);
+            await writeFile(file, html, 'utf8');
+            console.log(`[private-posts] 已加密 ${blocks} 个正文块：${page}`);
+        }
+        return { page: false, blocks };
+    }
+    if (!rootTag) fail(`私密正文缺少根节点：${page}`);
+    if (!TEMPLATE_OPEN.test(html)) fail(`找不到 data-private-body template：${page}`);
 
     const sourceMatch = rootTag[0].match(SOURCE_ATTR);
     const source = resolveSource(sourceMatch?.[1]);
@@ -140,11 +238,11 @@ async function processPage(file) {
 
     // 根节点去掉属性后重新定位 template，后面的字符偏移都以新 HTML 为准
     const templateOpen = html.match(TEMPLATE_OPEN);
-    if (!templateOpen) fail(`找不到 data-private-body template：${relative(DIST, file)}`);
+    if (!templateOpen) fail(`找不到 data-private-body template：${page}`);
 
     const bodyStart = templateOpen.index + templateOpen[0].length;
     const bodyEnd = html.indexOf(TEMPLATE_CLOSE, bodyStart);
-    if (bodyEnd === -1) fail(`template 未闭合：${relative(DIST, file)}`);
+    if (bodyEnd === -1) fail(`template 未闭合：${page}`);
 
     const body = html.slice(bodyStart, bodyEnd);
 
@@ -164,16 +262,17 @@ async function processPage(file) {
 
     html = html.slice(0, templateOpen.index) + payloadTag + html.slice(bodyEnd + TEMPLATE_CLOSE.length);
     if (TEMPLATE_OPEN.test(html)) {
-        fail(`页面仍有未处理的 data-private-body：${relative(DIST, file)}`);
+        fail(`页面仍有未处理的 data-private-body：${page}`);
     }
     if (STATS_LEFTOVER.test(html)) {
-        fail(`页面仍残留 data-private-words / data-private-minutes：${relative(DIST, file)}`);
+        fail(`页面仍残留 data-private-words / data-private-minutes：${page}`);
     }
+    assertNoPlainBlocks(html, page);
 
     collectAssets(body);
     await writeFile(file, html, 'utf8');
-    console.log(`[private-posts] 已加密：${relative(DIST, file)}（${(body.length / 1024).toFixed(1)} KB）`);
-    return true;
+    console.log(`[private-posts] 已加密：${page}（${(body.length / 1024).toFixed(1)} KB）`);
+    return { page: true, blocks };
 }
 
 async function main() {
@@ -184,18 +283,21 @@ async function main() {
         fail(`找不到构建产物目录：${DIST}\n${error.message}`);
     }
 
-    let count = 0;
+    let pages = 0;
+    let blocks = 0;
     for (const file of files) {
-        if (await processPage(file)) count += 1;
+        const result = await processPage(file);
+        if (result.page) pages += 1;
+        blocks += result.blocks;
     }
 
     await mkdir(join(ROOT, '.momo'), { recursive: true });
     await writeFile(MANIFEST, JSON.stringify({ assets: [...assets].sort() }, null, 2), 'utf8');
 
-    if (count === 0) {
-        console.log('[private-posts] 没有私密文章，跳过加密');
+    if (pages === 0 && blocks === 0) {
+        console.log('[private-posts] 没有私密文章或正文加密块，跳过加密');
     } else {
-        console.log(`[private-posts] 共加密 ${count} 个页面，登记 ${assets.size} 个图片资源`);
+        console.log(`[private-posts] 共加密 ${pages} 个页面、${blocks} 个正文块，登记 ${assets.size} 个图片资源`);
     }
 }
 

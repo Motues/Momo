@@ -197,6 +197,29 @@ This is a tip box with a custom header. The header displays as "Custom Header" i
 :::
 
 
+## Encrypted Block Testing
+
+A post can embed one compact encrypted block: the algorithm matches password-protected posts (PBKDF2 + AES-GCM), only the unlock bar is smaller and stays on a single line. `pnpm dev` and the CMS preview show it as plaintext; `pnpm build` encrypts it.
+
+Demo password: `momo123`
+
+:::encrypt{password="momo123"}
+### A heading that only appears after unlocking
+
+An encrypted block can hold any Markdown: paragraphs, lists, code, images…
+
+- Before unlocking you only see one compact bar
+- After unlocking the content expands in place, without leaving the page
+- Reloading the tab keeps it unlocked
+
+```js
+console.log('this code is inside the encrypted block')
+```
+:::
+
+> To nest another container such as `:::note` inside the block, the outer fence needs four colons (`::::encrypt` … `::::`); otherwise the fence closes early.
+
+
 ## Expressive Code Testing
 
 Code blocks are rendered by [Expressive Code](https://expressive-code.com/); append the options after the language (see the [Markdown Basics](/en/blog/markdown) article for the full list):

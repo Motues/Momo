@@ -17,7 +17,7 @@ const DIST = distArg > -1 && process.argv[distArg + 1]
     : join(ROOT, 'dist');
 const OUT_DIR = join(DIST, 'search-index');
 
-/** 这些子树里的文字不进索引（代码、公式、图标、按钮、模板） */
+/** 这些子树里的文字不进索引（代码、公式、图标、按钮、模板、加密块的锁条） */
 const SKIP_TAGS = new Set(['script', 'style', 'pre', 'svg', 'button', 'template', 'noscript']);
 const SKIP_CLASSES = new Set([
     'expressive-code',
@@ -25,6 +25,7 @@ const SKIP_CLASSES = new Set([
     'katex-display',
     'sr-only',
     'newtab-icon',
+    'private-block',
 ]);
 
 /** 一个块最多保留多少字；超过就按句子 / 空格切成多段，共用同一个锚点 */

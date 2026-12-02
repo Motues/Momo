@@ -15,6 +15,16 @@ import { blogPostUrl } from './urlUtils';
 /** 单个 feed 最多收录多少篇（只影响 XML 体积，全文很长） */
 const MAX_ITEMS = 20;
 
+/**
+ * 正文内加密块（`:::encrypt`）：feed 里既不放锁条也不放密文 / 密码，换成一句提示。
+ * 链接指向文章页，解锁逻辑只在那里。
+ */
+const ENCRYPT_BLOCK = /<momo-encrypt\b[\s\S]*?<\/momo-encrypt>/gi;
+const ENCRYPTED_NOTE: Record<string, string> = {
+    'zh-cn': '🔒 此处内容已加密，请到文章页解锁查看。',
+    en: '🔒 This section is encrypted. Open the post to unlock it.',
+};
+
 /** 把正文 HTML 里的站内相对地址改成绝对地址，并清掉内联 <script> 与 data-search-* 属性 */
 function absolutizeHtml(html: string, base: string): string {
     return html
@@ -60,7 +70,9 @@ export async function buildFeed(context: APIContext, lang: string) {
         let content = '';
         try {
             const { Content } = await render(post);
-            content = absolutizeHtml(await container.renderToString(Content), pageUrl);
+            content = absolutizeHtml(await container.renderToString(Content), pageUrl)
+                // 加密块（密钥 + 明文占位）整段换掉，别让订阅源把正文 / 密码带出去
+                .replace(ENCRYPT_BLOCK, `<p>${ENCRYPTED_NOTE[lang] ?? ENCRYPTED_NOTE['zh-cn']}</p>`);
         } catch (error) {
             // 单篇渲染失败不影响整个 feed：退化成摘要（description）
             console.warn(`[rss] 正文渲染失败，仅输出摘要：${post.id}`, error);

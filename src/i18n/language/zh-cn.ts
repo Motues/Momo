@@ -81,6 +81,16 @@ const translation: Translation = {
         },
         badge: "私密文章"
     },
+    privateBlock: {
+        label: "加密内容",
+        placeholder: "访问密码",
+        unlock: "解锁",
+        unlocking: "解密中…",
+        wrong: "密码不正确，请重试。",
+        missing: "加密内容缺失，请重新构建站点。",
+        unsupported: "当前浏览器不支持解密，请使用较新版本浏览器并通过 HTTPS 访问。",
+        noJs: "需要启用 JavaScript 才能解锁。"
+    },
     comments: {
         name: "昵称",
         email: "邮箱",

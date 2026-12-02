@@ -1,0 +1,182 @@
+---
+/**
+ * 正文内加密块（`:::encrypt`）的解锁脚本：不渲染任何标记，只把脚本挂到页面上。
+ *
+ * 放在 swup 容器之外（见 MainPageLayout）：首屏只执行一次，换页由 registerPageInit 重新扫描；
+ * 私密文章整篇解锁后注入的新正文由 `momo:content-injected` 再触发一次初始化。
+ * 解密参数与私密文章共用 src/utils/privatePostClient.ts（PBKDF2 + AES-256-GCM）。
+ */
+---
+<script>
+    import { registerPageInit } from '@utils/pageInit';
+    import { notifyContentInjected, runInjectedScripts } from '@utils/injectedContent';
+    import {
+        base64ToBytes,
+        bytesToBase64,
+        clearSessionKey,
+        decryptWithKey,
+        deriveKeyBits,
+        importAesKey,
+        readSessionKey,
+        writeSessionKey,
+        type PrivatePayload,
+    } from '@utils/privatePostClient';
+
+    /** 同一次浏览里回到同一页不用再输密码；构建产物每次 salt 都会变，旧缓存自然失效 */
+    const SESSION_PREFIX = 'block:';
+
+    function setup(scope: ParentNode = document): void {
+        scope.querySelectorAll<HTMLElement>('[data-private-block]').forEach(initBlock);
+    }
+
+    /** 块内标题在构建期被降级成 div（避免进目录、避免明文出现在 TOC），解锁后还原成 hN */
+    function restoreHeadings(scope: ParentNode): void {
+        for (const node of Array.from(scope.querySelectorAll<HTMLElement>('[data-private-block-heading]'))) {
+            const level = Number(node.dataset.privateBlockHeading);
+            if (!Number.isInteger(level) || level < 1 || level > 6) continue;
+            const heading = document.createElement(`h${level}`);
+            if (node.className) heading.className = node.className;
+            heading.append(...Array.from(node.childNodes));
+            node.replaceWith(heading);
+        }
+    }
+
+    /** 解密成功：把整块换成正文，脚本照常执行，再通知其它组件初始化 */
+    function renderBlock(root: HTMLElement, html: string): void {
+        const holder = document.createElement('div');
+        holder.innerHTML = html;
+        restoreHeadings(holder);
+        root.replaceWith(holder);
+        runInjectedScripts(holder);
+        notifyContentInjected(holder);
+        // 拆掉临时容器：正文回到 .markdown-content 的直接子级，正文的顶层块规则才照常生效
+        holder.replaceWith(...Array.from(holder.childNodes));
+    }
+
+    function initBlock(root: HTMLElement): void {
+        if (root.dataset.privateBlockReady === '1') return;
+        root.dataset.privateBlockReady = '1';
+
+        const payloadNode = root.querySelector<HTMLScriptElement>('script[data-private-block-payload]');
+        const form = root.querySelector<HTMLFormElement>('[data-private-block-form]');
+        const input = form?.querySelector<HTMLInputElement>('input[type="password"]');
+        const button = form?.querySelector<HTMLButtonElement>('[data-private-block-submit]');
+        const label = button?.querySelector<HTMLElement>('[data-private-unlock-label]');
+        const errorNode = root.querySelector<HTMLElement>('[data-private-block-error]');
+
+        const messages = {
+            unlocking: root.dataset.msgUnlocking || '',
+            wrong: root.dataset.msgWrong || '',
+            unsupported: root.dataset.msgUnsupported || '',
+            missing: root.dataset.msgMissing || '',
+            unlock: root.dataset.msgUnlock || '',
+        };
+
+        const showError = (message: string): void => {
+            if (!errorNode) return;
+            if (!message) {
+                errorNode.textContent = '';
+                errorNode.removeAttribute('data-visible');
+                return;
+            }
+            // 先让空的 live region 显示出来，下一帧再写文字：隐藏状态下的变化屏幕阅读器不播报
+            errorNode.textContent = '';
+            errorNode.setAttribute('data-visible', '1');
+            requestAnimationFrame(() => {
+                if (errorNode.isConnected) errorNode.textContent = message;
+            });
+        };
+
+        let busy = false;
+        const setBusy = (value: boolean): void => {
+            busy = value;
+            if (button) button.disabled = value;
+            if (label) label.textContent = value ? messages.unlocking : messages.unlock;
+            form?.setAttribute('aria-busy', String(value));
+        };
+
+        // 只 build 了站点、没跑构建后加密脚本：没有密文可解，直接提示
+        if (!payloadNode) {
+            showError(messages.missing);
+            if (input) input.disabled = true;
+            if (button) button.disabled = true;
+            return;
+        }
+
+        if (!globalThis.crypto?.subtle) {
+            showError(messages.unsupported);
+            if (input) input.disabled = true;
+            if (button) button.disabled = true;
+            return;
+        }
+
+        let payload: PrivatePayload;
+        try {
+            payload = JSON.parse(payloadNode.textContent || '') as PrivatePayload;
+        } catch {
+            showError(messages.missing);
+            return;
+        }
+
+        const decryptAndRender = async (key: CryptoKey): Promise<void> => {
+            renderBlock(root, await decryptWithKey(payload, key));
+        };
+
+        const cacheId = SESSION_PREFIX + (payload.salt || '');
+        const submit = async (password: string): Promise<void> => {
+            setBusy(true);
+            showError('');
+            try {
+                const bits = await deriveKeyBits(password, payload);
+                await decryptAndRender(await importAesKey(bits));
+                writeSessionKey(cacheId, bytesToBase64(bits));
+            } catch (error) {
+                const wrong = error instanceof DOMException && error.name === 'OperationError';
+                showError(
+                    wrong
+                        ? messages.wrong
+                        : error instanceof SyntaxError
+                            ? messages.missing
+                            : messages.unsupported,
+                );
+                if (wrong) input?.select();
+            } finally {
+                setBusy(false);
+            }
+        };
+
+        // 同一会话里已经解过一次：免密展开
+        const stored = readSessionKey(cacheId);
+        if (stored) {
+            void (async () => {
+                try {
+                    await decryptAndRender(await importAesKey(base64ToBytes(stored)));
+                } catch {
+                    clearSessionKey(cacheId);
+                }
+            })();
+            return;
+        }
+
+        if (!form || !input || !button) return;
+
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            if (busy) return;
+            const password = input.value;
+            if (!password) {
+                input.focus();
+                return;
+            }
+            void submit(password);
+        });
+    }
+
+    registerPageInit(setup);
+
+    // 私密文章整篇解锁后注入的新正文：只扫描新容器
+    document.addEventListener('momo:content-injected', (event) => {
+        const container = (event as CustomEvent<{ container?: ParentNode }>).detail?.container;
+        if (container) setup(container);
+    });
+</script>

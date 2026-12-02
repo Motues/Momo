@@ -998,3 +998,118 @@ rt {
   animation: highlight-fade 2s ease-out;
   border-radius: var(--momo-radius-xs);
 }
+
+/* ---------- 正文内加密块（:::encrypt） ---------- */
+
+.private-block {
+  display: block;
+  margin: 1.5rem 0;
+}
+
+momo-encrypt-body {
+  display: none;
+}
+
+.markdown-content .private-block-plain {
+  display: contents;
+}
+
+.private-block-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--momo-space-2);
+  padding: var(--momo-space-2) var(--momo-space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-md);
+  background-color: var(--surface-color);
+}
+
+.private-block-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--text-color-30);
+}
+
+.private-block-label {
+  font-size: var(--momo-font-size-sm);
+  line-height: 1;
+  color: var(--text-color-70);
+  white-space: nowrap;
+}
+
+.private-block-form {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--momo-space-2);
+  min-width: 0;
+}
+
+.markdown-content .private-block-field {
+  width: 9rem;
+  max-width: 40vw;
+  height: 28px;
+  margin: 0;
+  padding: 0 var(--momo-space-2);
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-sm);
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: var(--momo-font-size-xs);
+  line-height: 1;
+  transition: border-color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.markdown-content .private-block-field::placeholder {
+  color: var(--text-color-30);
+}
+
+.markdown-content .private-block-field:hover {
+  border-color: var(--border-color-strong);
+}
+
+.markdown-content .private-block-field:focus {
+  outline: none;
+  border-color: var(--link-color);
+}
+
+.markdown-content .private-block .private-block-error {
+  display: none;
+  margin: var(--momo-space-1) 0 0;
+  font-size: var(--momo-font-size-xs);
+  line-height: var(--momo-leading-normal);
+  color: var(--error-color);
+  text-align: left;
+}
+
+.markdown-content .private-block .private-block-error:not(:empty),
+.markdown-content .private-block .private-block-error[data-visible='1'] {
+  display: block;
+}
+
+.markdown-content .private-block .private-block-noscript {
+  margin: var(--momo-space-1) 0 0;
+  font-size: var(--momo-font-size-xs);
+  color: var(--warning-text-color);
+}
+
+@media (max-width: 640px) {
+  .private-block-bar {
+    flex-wrap: wrap;
+  }
+
+  .private-block-form {
+    flex: 1 1 100%;
+    justify-content: stretch;
+  }
+
+  .markdown-content .private-block-field {
+    flex: 1;
+    width: auto;
+    max-width: none;
+  }
+}
+

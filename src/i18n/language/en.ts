@@ -81,6 +81,16 @@ const translation: Translation = {
         },
         badge: "Private post"
     },
+    privateBlock: {
+        label: "Encrypted content",
+        placeholder: "Password",
+        unlock: "Unlock",
+        unlocking: "Decrypting…",
+        wrong: "Incorrect password. Please try again.",
+        missing: "The encrypted content is missing. Please rebuild the site.",
+        unsupported: "This browser cannot decrypt the content. Use a recent browser over HTTPS.",
+        noJs: "JavaScript is required to unlock this content."
+    },
     comments: {
         name: "Name",
         email: "Email",

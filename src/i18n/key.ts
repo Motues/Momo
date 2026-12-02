@@ -91,6 +91,16 @@ export interface Translation {
         };
         badge: string;
     }
+    privateBlock: {
+        label: string;
+        placeholder: string;
+        unlock: string;
+        unlocking: string;
+        wrong: string;
+        missing: string;
+        unsupported: string;
+        noJs: string;
+    }
     comments: {
         name: string;
         email: string;

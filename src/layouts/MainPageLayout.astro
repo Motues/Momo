@@ -4,6 +4,7 @@ import Header from '@components/Header.astro';
 import Footer from '@components/Footer.astro';
 import Search from '@components/misc/Search.astro';
 import ExternalLinkNotice from '@components/misc/ExternalLinkNotice.astro';
+import PrivateBlockUnlock from '@components/misc/PrivateBlockUnlock.astro';
 import PhotoCover from '@components/PhotoCover.astro';
 
 
@@ -97,5 +98,7 @@ const {
     <!-- 容器外：页脚与搜索弹窗保持存活（搜索索引只建一次） -->
     <Footer />
     <Search />
+    <!-- 正文内加密块（:::encrypt）的解锁脚本：不渲染标记，只挂脚本；同样放在容器外 -->
+    <PrivateBlockUnlock />
   </div>
 </Layout>

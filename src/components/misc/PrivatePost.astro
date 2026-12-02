@@ -162,6 +162,7 @@ const describedBy = hint ? 'private-post-hint private-post-error' : 'private-pos
 
 <script>
     import { registerPageInit } from '@utils/pageInit';
+    import { notifyContentInjected, runInjectedScripts } from '@utils/injectedContent';
     import {
         base64ToBytes,
         bytesToBase64,
@@ -191,30 +192,6 @@ const describedBy = hint ? 'private-post-hint private-post-error' : 'private-pos
             root.dataset.privateReady = '1';
             void initLockedPost(root);
         });
-    }
-
-    /** innerHTML 插入的 <script> 不会执行：按原属性重建一遍，GitHub / 音乐卡片和 EC 才能工作 */
-    function runScripts(container: ParentNode) {
-        for (const old of Array.from(container.querySelectorAll('script'))) {
-            const type = old.getAttribute('type') || '';
-            if (type && !/javascript|module/i.test(type)) continue;
-            const replacement = document.createElement('script');
-            for (const attr of Array.from(old.attributes)) {
-                replacement.setAttribute(attr.name, attr.value);
-            }
-            replacement.textContent = old.textContent;
-            try {
-                old.replaceWith(replacement);
-            } catch {
-                /* 单个脚本执行失败不应该阻断正文渲染 */
-            }
-        }
-    }
-
-    function notifyInjected(container: HTMLElement) {
-        document.dispatchEvent(
-            new CustomEvent('momo:content-injected', { detail: { container } }),
-        );
     }
 
     function updateDocumentTitle(title: string) {
@@ -288,8 +265,8 @@ const describedBy = hint ? 'private-post-hint private-post-error' : 'private-pos
                     node.textContent = String(value);
                 }
             }
-            runScripts(container);
-            notifyInjected(container);
+            runInjectedScripts(container);
+            notifyContentInjected(container);
         };
 
         // 开发模式：没有构建后加密步骤，直接把 template 展开
@@ -301,8 +278,8 @@ const describedBy = hint ? 'private-post-hint private-post-error' : 'private-pos
                     return;
                 }
                 container.replaceChildren(template.content.cloneNode(true));
-                runScripts(container);
-                notifyInjected(container);
+                runInjectedScripts(container);
+                notifyContentInjected(container);
                 return;
             }
             showError(messages.missing);
