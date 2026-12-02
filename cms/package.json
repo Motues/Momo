@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -12,27 +15,27 @@
   "dependencies": {
     "@hono/vite-dev-server": "^0.26.1",
     "gray-matter": "^4.0.3",
-    "hastscript": "^9.0.1",
-    "hono": "^4.13.2",
-    "katex": "^0.16.22",
+    "hastscript": "^9.0.3",
+    "hono": "^4.13.23",
+    "katex": "^0.16.47",
     "rehype-components": "^0.3.0",
-    "rehype-expressive-code": "^0.44.2",
+    "rehype-expressive-code": "^0.44.4",
     "rehype-katex": "^7.0.1",
     "rehype-stringify": "^10.0.1",
     "remark-directive": "^4.0.0",
     "remark-frontmatter": "^5.0.0",
-    "remark-gfm": "^4.0.0",
+    "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
     "remark-parse": "^11.0.0",
-    "remark-rehype": "^11.1.1",
-    "sharp": "^0.34.3",
+    "remark-rehype": "^11.1.2",
+    "sharp": "^0.35.6",
     "unified": "^11.0.5",
-    "unist-util-visit": "^5.0.0"
+    "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {
-    "jsdom": "^30.0.1",
-    "tsx": "^4.23.12",
-    "typescript": "^5.9.3",
-    "vite": "8.2.1"
+    "jsdom": "^30.1.3",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.8"
   }
 }

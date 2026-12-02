@@ -15,8 +15,8 @@ import {
   readJson,
 } from '../lib.js'
 
-// Astro 7 要求 Node >= 22
-const MIN_NODE_MAJOR = 22
+// 最低 Node 版本跟 package.json 的 engines 保持一致
+const MIN_NODE_MAJOR = 24
 const LANGS = ['zh-cn', 'en']
 
 /** 统计博客文章（按文件夹分组，与 CMS 一致） */
@@ -58,7 +58,7 @@ export default {
 
     const nodeMajor = Number(process.versions.node.split('.')[0])
     if (nodeMajor >= MIN_NODE_MAJOR) add('ok', `Node.js ${process.version}`)
-    else add('fail', `Node.js ${process.version} 过低`, `需要 >= ${MIN_NODE_MAJOR}（Astro 7 要求）`)
+    else add('fail', `Node.js ${process.version} 过低`, `需要 >= ${MIN_NODE_MAJOR}（见 package.json engines）`)
 
     const pnpm = pnpmVersion()
     if (pnpm) add('ok', `pnpm ${pnpm}`)

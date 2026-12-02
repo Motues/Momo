@@ -8,7 +8,7 @@ A minimal Astro blog template (Simplified Chinese / English) — monochrome pale
 
 ## Environment
 
-- **Node >= 22** (CI uses 24 LTS); the CMS needs **>= 22.18**, because `cms/server/` is loaded by Node natively and relies on type stripping for `src/plugins/*.ts`
+- **Node >= 24** (declared in `engines`); `cms/server/` is loaded by Node natively and relies on type stripping for `src/plugins/*.ts`
 - pnpm workspace (only member: `cms`), lockfile `pnpm-lock.yaml`
 - Astro 7 (static output) + Svelte 5 + Tailwind CSS v4 (through `@tailwindcss/vite`, no `tailwind.config`) + Content Collections (`glob` loader)
 - Self-built search (per-language index built after `astro build`), Expressive Code, OverlayScrollbars, KaTeX / Typst, custom reveal animations, sharp + LQIP

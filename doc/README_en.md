@@ -24,7 +24,7 @@ Momo originates from Xiaohongshu📕, serving as the default nickname for every 
 
 ## 🚀 Quick Start
 
-> Requirements: Node.js **>= 22** (24 LTS recommended; the local CMS needs **>= 22.18**) and [pnpm](https://pnpm.io/)
+> Requirements: Node.js **>= 24** (declared in `engines`; the local CMS needs it too) and [pnpm](https://pnpm.io/)
 
 1. Clone this project
     ```bash
