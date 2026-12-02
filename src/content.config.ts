@@ -14,8 +14,8 @@ const blogCollection = defineCollection({
         category: z.string().optional(),
         pinTop: z.number().optional().default(0),
         password: z.preprocess(
-            (value) => (value === null || value === undefined ? '' : value),
-            z.coerce.string(),
+            (value) => (value === null || value === undefined ? undefined : String(value).trim()),
+            z.string().min(1, 'the password cannot be empty.'),
         ).optional(),
     }),
 })
