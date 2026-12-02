@@ -73,6 +73,24 @@ export interface Translation {
         minutes: string;
         uncategorized: string;
     }
+    privatePost: {
+        lockedTitle: string;
+        lockedDescription: string;
+        unlockTitle: string;
+        unlockHint: string;
+        placeholder: string;
+        unlock: string;
+        unlocking: string;
+        wrong: string;
+        unsupported: string;
+        missing: string;
+        noJs: string;
+        devNote: {
+            title: string;
+            description: string;
+        };
+        badge: string;
+    }
     comments: {
         name: string;
         email: string;

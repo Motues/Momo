@@ -13,6 +13,10 @@ const blogCollection = defineCollection({
         slugId: z.string(),
         category: z.string().optional(),
         pinTop: z.number().optional().default(0),
+        password: z.preprocess(
+            (value) => (value === null || value === undefined ? '' : value),
+            z.coerce.string(),
+        ).optional(),
     }),
 })
 

@@ -138,6 +138,9 @@ importers:
       '@types/unist':
         specifier: ^3.0.3
         version: 3.0.3
+      gray-matter:
+        specifier: ^4.0.3
+        version: 4.0.3
       parse5:
         specifier: ^8.0.1
         version: 8.0.1

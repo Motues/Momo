@@ -25,6 +25,9 @@ const {
 
 // 只保留 h2 / h3 / h4（过滤 h1 与更深层级）
 const tocHeadings = headings.filter(h => h.depth > 1 && h.depth < 5);
+// 私密文章的标题在密文里，构建期是空数组：入口与面板照样渲染，但先隐藏，
+// 解锁后由脚本按正文 DOM 回填（见 syncToc）。公开文章为空时同样不显示。
+const hasToc = tocHeadings.length > 0;
 ---
 
 <div 
@@ -51,11 +54,16 @@ const tocHeadings = headings.filter(h => h.depth > 1 && h.depth < 5);
       </button>
     )}
 
-    {tocHeadings.length > 0 && (
-      <button id="tocTrigger" title={t("button.toc") || "目录"} class="fab-item lg:hidden w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 active:scale-90 shadow-none backdrop-blur bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
-        <Icon name="fa6-solid:list-ul" class="text-lg text-[var(--text-color)]" />
-      </button>
-    )}
+    <button
+      id="tocTrigger"
+      title={t("button.toc") || "目录"}
+      class:list={[
+        "fab-item lg:hidden w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 active:scale-90 shadow-none backdrop-blur bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100",
+        { 'is-empty': !hasToc },
+      ]}
+    >
+      <Icon name="fa6-solid:list-ul" class="text-lg text-[var(--text-color)]" />
+    </button>
 
     {showBackBottom && (
       <button id="backBottom" title={t("button.backToBottom")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 active:scale-90 shadow-none backdrop-blur bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
@@ -75,39 +83,41 @@ const tocHeadings = headings.filter(h => h.depth > 1 && h.depth < 5);
     <Icon name="fa6-solid:xmark" class="absolute text-lg text-[var(--text-color)] transition duration-300 opacity-0 -rotate-90 [.is-active_&]:opacity-100 [.is-active_&]:rotate-0" />
   </button>
 
-  {tocHeadings.length > 0 && (
-    <div 
-      id="tocPanel" 
-      class="lg:hidden absolute bottom-25 right-0 lg:bottom-0 lg:left-14 w-60 lg:w-72 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-lg border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right lg:origin-bottom-left scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:-translate-x-4 [.is-visible.toc-active_&]:scale-100 [.is-visible.toc-active_&]:opacity-100 [.is-visible.toc-active_&]:pointer-events-auto [.is-visible.toc-active_&]:translate-y-0 [.is-visible.toc-active_&]:translate-x-0 z-[var(--momo-z-fab)]"
-    >
-      <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
-        <span>{t("button.toc")}</span>
-        <button id="closeToc" class="opacity-50 hover:opacity-100 transition-opacity p-1">
-          <Icon name="fa6-solid:xmark" class="text-sm text-[var(--text-color)]" />
-        </button>
-      </div>
-      <div class="overflow-y-auto p-2 overscroll-contain flex-1 scrollbar-thin scrollbar-thumb-[var(--text-color)]/20 scrollbar-track-transparent">
-        <ul class="flex flex-col text-sm space-y-1">
-          {tocHeadings.map(h => (
-            <li>
-              <a 
-                href={`#${h.slug}`} 
-                class="toc-link block py-1.5 px-3 rounded-lg hover:bg-[var(--text-color)]/10 text-[var(--text-color)]/80 hover:text-[var(--text-color)] transition-colors duration-200 line-clamp-2"
-                style={`margin-left: ${(h.depth - 2) * 0.8}rem`}
-              >
-                {h.text}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
+  <div 
+    id="tocPanel" 
+    class:list={[
+      "lg:hidden absolute bottom-25 right-0 lg:bottom-0 lg:left-14 w-60 lg:w-72 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-lg border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right lg:origin-bottom-left scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:-translate-x-4 [.is-visible.toc-active_&]:scale-100 [.is-visible.toc-active_&]:opacity-100 [.is-visible.toc-active_&]:pointer-events-auto [.is-visible.toc-active_&]:translate-y-0 [.is-visible.toc-active_&]:translate-x-0 z-[var(--momo-z-fab)]",
+      { 'is-empty': !hasToc },
+    ]}
+  >
+    <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
+      <span>{t("button.toc")}</span>
+      <button id="closeToc" class="opacity-50 hover:opacity-100 transition-opacity p-1">
+        <Icon name="fa6-solid:xmark" class="text-sm text-[var(--text-color)]" />
+      </button>
     </div>
-  )}
+    <div class="overflow-y-auto p-2 overscroll-contain flex-1 scrollbar-thin scrollbar-thumb-[var(--text-color)]/20 scrollbar-track-transparent">
+      <ul data-toc-list class="flex flex-col text-sm space-y-1">
+        {tocHeadings.map(h => (
+          <li>
+            <a 
+              href={`#${h.slug}`} 
+              class="toc-link block py-1.5 px-3 rounded-lg hover:bg-[var(--text-color)]/10 text-[var(--text-color)]/80 hover:text-[var(--text-color)] transition-colors duration-200 line-clamp-2"
+              style={`margin-left: ${(h.depth - 2) * 0.8}rem`}
+            >
+              {h.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
 </div>
 
 <script>
 import { registerPageInit } from '@utils/pageInit';
 import { subscribeScroll } from '@utils/scrollBus';
+import { collectHeadings } from '@utils/headings';
 
 // 本脚本带 src（模块表去重 ⇒ 换页不会重跑），而 FabMenu 在 swup 容器内、每次换页 DOM 全新：
 // 初始化挂在 registerPageInit 上，监听器统一存进全局注册表，每次先解绑再绑定。
@@ -121,8 +131,11 @@ function initFabMenu() {
   const backComment = document.getElementById('backComment');
   const progressCircle = document.getElementById('progress-circle');
   const tocTrigger = document.getElementById('tocTrigger');
+  const tocPanel = document.getElementById('tocPanel');
+  const tocList = document.querySelector('[data-toc-list]');
   const closeToc = document.getElementById('closeToc');
-  const tocLinks = document.querySelectorAll('.toc-link');
+  // 每次 syncToc 重新采集：私密文章解锁后目录项是新建的
+  let tocLinks = [];
   
   if (!container || !trigger) return;
 
@@ -212,44 +225,86 @@ function initFabMenu() {
     };
   }
 
-tocLinks.forEach(link => {
-    link.onclick = (e) => {
-      e.preventDefault(); // 阻止默认锚点跳转，改用平滑滚动
-      
-      tocLinks.forEach(l => l.classList.remove('is-active'));
-      link.classList.add('is-active');
+  // ---- 目录：构建期列表（公开文章）+ 解锁后回填（私密文章）共用一套绑定 ----
 
-      const targetId = link.getAttribute('href').substring(1);
-      const targetElement = document.getElementById(targetId);
-      
-      if (targetElement) {
-        // 预留顶部导航栏的偏移量
-        const offset = 60; 
-        const bodyRect = document.body.getBoundingClientRect().top;
-        const elementRect = targetElement.getBoundingClientRect().top;
-        const elementPosition = elementRect - bodyRect;
-        const offsetPosition = elementPosition - offset;
+  // 类名与上面模板里的目录项保持一致（私密文章解锁后由脚本生成）
+  const TOC_LINK_CLASS =
+    'toc-link block py-1.5 px-3 rounded-lg hover:bg-[var(--text-color)]/10 text-[var(--text-color)]/80 hover:text-[var(--text-color)] transition-colors duration-200 line-clamp-2';
 
-        window.scrollTo({
-          top: offsetPosition,
-          behavior: 'smooth'
-        });
-        
-        isTocOpen = false;
-        container.classList.remove('toc-active');
+  function createTocItem(heading) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = `#${heading.slug}`;
+    link.className = TOC_LINK_CLASS;
+    link.style.marginLeft = `${(heading.depth - 2) * 0.8}rem`;
+    link.textContent = heading.text;
+    item.append(link);
+    return item;
+  }
+
+  // 目录同步：换页、正文注入（私密文章解锁）都要重跑。
+  // 点击绑定与交叉观察器先解绑再绑，避免同一元素重复挂观察器。
+  function syncToc() {
+    if (!tocList) return;
+
+    // 构建期已渲染列表时直接用；私密文章是空的，按正文实际标题补出来
+    let links = Array.from(tocList.querySelectorAll('.toc-link'));
+    if (links.length === 0) {
+      const collected = collectHeadings(document.querySelector('.markdown-content'), 2, 4);
+      if (collected.length > 0) {
+        tocList.replaceChildren(...collected.map(createTocItem));
+        links = Array.from(tocList.querySelectorAll('.toc-link'));
       }
-    };
-  });
+    }
+    tocLinks = links;
 
-  const headingElements = Array.from(tocLinks)
-    .map(link => document.getElementById(link.getAttribute('href').substring(1)))
-    .filter(Boolean);
+    // 没有目录时收起入口与面板（私密文章解锁前）
+    const empty = links.length === 0;
+    tocTrigger?.classList.toggle('is-empty', empty);
+    tocPanel?.classList.toggle('is-empty', empty);
 
-  if (headingElements.length > 0) {
+    links.forEach(link => {
+      link.onclick = (e) => {
+        e.preventDefault(); // 阻止默认锚点跳转，改用平滑滚动
+
+        tocLinks.forEach(l => l.classList.remove('is-active'));
+        link.classList.add('is-active');
+
+        const targetId = link.getAttribute('href').substring(1);
+        const targetElement = document.getElementById(targetId);
+
+        if (targetElement) {
+          // 预留顶部导航栏的偏移量
+          const offset = 60;
+          const bodyRect = document.body.getBoundingClientRect().top;
+          const elementRect = targetElement.getBoundingClientRect().top;
+          const elementPosition = elementRect - bodyRect;
+          const offsetPosition = elementPosition - offset;
+
+          window.scrollTo({
+            top: offsetPosition,
+            behavior: 'smooth'
+          });
+
+          isTocOpen = false;
+          container.classList.remove('toc-active');
+        }
+      };
+    });
+
+    tocObserver?.disconnect();
+    tocObserver = null;
+
+    const headingElements = links
+      .map(link => document.getElementById(link.getAttribute('href').substring(1)))
+      .filter(Boolean);
+
+    if (headingElements.length === 0) return;
+
     // 观察器参数：标题进入视窗顶部向下 10%~20% 的区域时触发
     const observerOptions = {
       root: null,
-      rootMargin: '-10% 0px -80% 0px', 
+      rootMargin: '-10% 0px -80% 0px',
       threshold: 0
     };
 
@@ -258,7 +313,7 @@ tocLinks.forEach(link => {
         if (entry.isIntersecting) {
           tocLinks.forEach(l => l.classList.remove('is-active'));
           const activeId = entry.target.id;
-          const activeLink = document.querySelector(`.toc-link[href="#${activeId}"]`);
+          const activeLink = tocLinks.find(l => l.getAttribute('href') === `#${activeId}`);
           if (activeLink) {
             activeLink.classList.add('is-active');
           }
@@ -268,6 +323,13 @@ tocLinks.forEach(link => {
 
     headingElements.forEach(el => tocObserver.observe(el));
   }
+
+  // 私密文章解锁后正文才注入：目录按新 DOM 重建
+  const onContentInjected = (event) => {
+    if (!event.detail?.container) return;
+    syncToc();
+  };
+  document.addEventListener('momo:content-injected', onContentInjected);
 
   if (backTop) {
     backTop.onclick = () => {
@@ -307,12 +369,14 @@ tocLinks.forEach(link => {
 
   measure();
   updateScroll(window.scrollY);
+  syncToc();
 
   window.__momoFabMenu = {
     cleanup() {
       unsubscribeScroll();
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('click', onDocumentClick);
+      document.removeEventListener('momo:content-injected', onContentInjected);
       tocObserver?.disconnect();
       tocObserver = null;
     },
@@ -333,6 +397,12 @@ registerPageInit(initFabMenu);
     transition: visibility 300ms;
   }
   #fabMenu.is-visible { visibility: visible; }
+
+  /* 空目录（私密文章的解锁前）：入口与面板保留 DOM 但不占位，解锁回填后去掉 is-empty 即可显示 */
+  #tocTrigger.is-empty,
+  #tocPanel.is-empty {
+    display: none;
+  }
 
   /* 菜单项：淡入沿用 #menuItems 的 300ms ease-out，按压缩放保持 200ms + 默认缓动。
      ⚠️ 弹入 / 弹出由 #menuItems 的 transition 驱动（过渡 translate），这里只负责 opacity 与 scale。 */

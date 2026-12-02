@@ -7,6 +7,7 @@
   import i18nit from '@i18n/translation';
   import { formatMonthDay } from '@/utils/time'
   import { blogPostUrl } from '@utils/urlUtils';
+  import { PRIVATE_UNLOCKED_EVENT, readSessionMeta } from '@utils/privatePostClient';
 
   export let sortedPosts = [];
   export let currentLang = "zh-cn";
@@ -19,9 +20,21 @@
 
   // 折叠的年份：点年份标题切换，初始全部展开
   let collapsedYears = new Set();
+  // 已解锁的私密文章：构建期只能写占位标题，挂载后按会话记录换成真实标题
+  let unlockedTitles = {};
   // 折叠后正文高度变了，右侧分类栏（sticky）要重新量一次；slide 播放期间高度一直在变，等它结束再量
   let syncAsideHeight = () => {};
   let asideSyncTimer;
+
+  function syncUnlockedTitles() {
+    const next = {};
+    for (const post of sortedPosts) {
+      if (!post.private || !post.source) continue;
+      const meta = readSessionMeta(post.source);
+      if (meta?.title) next[post.id] = meta.title;
+    }
+    unlockedTitles = next;
+  }
 
   function collapseDuration() {
     return typeof window !== 'undefined' &&
@@ -125,6 +138,14 @@
     }
   });
 
+  // 私密文章解锁后替换占位标题；解锁发生在文章页，回到归档页时这里再读一次
+  onMount(() => {
+    syncUnlockedTitles();
+    const handleUnlock = () => syncUnlockedTitles();
+    document.addEventListener(PRIVATE_UNLOCKED_EVENT, handleUnlock);
+    return () => document.removeEventListener(PRIVATE_UNLOCKED_EVENT, handleUnlock);
+  });
+
   function toggleCategory(cat) {
     interacted = true;
     if (cat === null) {
@@ -197,7 +218,15 @@
                                     </span>
                                     
                                     <span class="text-lg group-hover:pl-2 group-hover:text-[var(--link-color)] group-hover:font-bold transition-[padding-left,color,font-weight] duration-200 flex-1 group-active:text-[var(--link-color)]">
-                                        {post.data.title}
+                                        {#if post.private && !unlockedTitles[post.id]}
+                                            <svg class="archive-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+                                                <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />
+                                            </svg>
+                                            {t("privatePost.lockedTitle")}
+                                        {:else}
+                                            {unlockedTitles[post.id] || post.data.title}
+                                        {/if}
                                         {#if post.isFallback}
                                             <span class="inline-block px-1 ml-2 text-xs font-mono uppercase bg-[var(--button-hover-color)] rounded border border-[var(--button-border-color)]">
                                                 {defaultLocale}
@@ -305,5 +334,13 @@
         .archive-year-chevron {
             transition-duration: 1ms;
         }
+    }
+
+    .archive-lock {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        margin-right: 0.35rem;
+        vertical-align: -0.12em;
     }
 </style>

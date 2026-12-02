@@ -64,8 +64,11 @@ export async function GET(_context: APIContext) {
     // 独立页面
     for (const page of ['/archives/', '/about/', '/friends/']) push(page);
 
-    // 文章（404 不在站点地图里）
-    for (const post of posts) push(`/blog/${post.id}/`, isoDate(post.data.pubDate));
+    // 文章（404 不在站点地图里）；私密文章不收录
+    for (const post of posts) {
+      if (post.data.password) continue;
+      push(`/blog/${post.id}/`, isoDate(post.data.pubDate));
+    }
   }
 
   const blocks: string[] = [];

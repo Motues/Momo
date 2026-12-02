@@ -54,13 +54,14 @@ async function main() {
         process.exit(1);
     }
 
-    // 文本产物拼成一个 haystack
+    // 文本产物拼成一个 haystack；私密文章的正文是密文，图片文件名由加密脚本登记到 .momo
     const textParts = [];
     for (const file of all) {
         if (!TEXT_EXTS.has(extname(file).toLowerCase())) continue;
         textParts.push(await readFile(file, 'utf8'));
     }
-    const haystack = textParts.join('\n');
+    const privateAssets = await readFile(join(ROOT, '.momo', 'private-assets.json'), 'utf8').catch(() => '');
+    const haystack = textParts.join('\n') + '\n' + privateAssets;
 
     // 逐个核对 _astro 下图片是否被引用
     const images = [];

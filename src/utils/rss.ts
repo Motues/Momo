@@ -46,7 +46,10 @@ function absolutizeHtml(html: string, base: string): string {
 }
 
 export async function buildFeed(context: APIContext, lang: string) {
-    const posts = (await getBlogEntrySort(lang)).slice(0, MAX_ITEMS);
+    // 私密文章不进 RSS：全文渲染会绕过构建期加密，标题/摘要也不该出现在订阅里
+    const posts = (await getBlogEntrySort(lang))
+        .filter((post) => !post.data.password)
+        .slice(0, MAX_ITEMS);
     const container = await AstroContainer.create();
 
     const items = [];

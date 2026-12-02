@@ -23,8 +23,12 @@ const allBlogPosts = await getBlogEntrySort(currentLang);
 const archiveItems = allBlogPosts.map((post) => ({
     id: post.id,
     isFallback: post.isFallback ?? false,
+    private: !!post.data.password,
+    // 解锁后客户端按源文件路径读回真实标题（见 ArchivePanel）
+    source: post.data.password ? post.filePath : undefined,
     data: {
-        title: post.data.title,
+        // 私密文章的真实标题不能进构建产物（它会随 Svelte props 序列化进 HTML）
+        title: post.data.password ? t("privatePost.lockedTitle") : post.data.title,
         pubDate: post.data.pubDate,
         category: post.data.category,
     },

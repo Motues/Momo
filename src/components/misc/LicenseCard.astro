@@ -14,10 +14,12 @@ interface Props {
     url?: string;
     class?: string;
     license?: LicenseConfig;
+    private?: boolean;
 }
 
 
 const { title, pubDate, author, url, license } = Astro.props;
+const isPrivate = Astro.props.private ?? false;
 const className = Astro.props.class ?? '';
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
@@ -29,7 +31,7 @@ const postAuthor = author ?? profileConfig.name;
 ---
 
 <div data-reveal="rise" class={`momo-card relative py-5 px-6 ${className}`}>
-    <div class="transition font-bold">
+    <div class="transition font-bold" data-private-title={isPrivate ? '' : undefined}>
         {title}
     </div>
     <a href={postUrl} class="transition-colors text-sm py-1 font-bold text-[var(--text-color-70)] hover:text-[var(--link-color)]">

@@ -63,6 +63,24 @@ const translation: Translation = {
         minutes: "min read",
         uncategorized: "Uncategorized"
     },
+    privatePost: {
+        lockedTitle: "Password required",
+        lockedDescription: "Password required",
+        unlockTitle: "Private post",
+        unlockHint: "This post is encrypted. Enter the access password to read it.",
+        placeholder: "Password",
+        unlock: "Unlock",
+        unlocking: "Decrypting…",
+        wrong: "Incorrect password. Please try again.",
+        unsupported: "This browser cannot decrypt the content. Use a recent browser over HTTPS.",
+        missing: "The encrypted content is missing. Please rebuild the site.",
+        noJs: "JavaScript is required to decrypt and read this post.",
+        devNote: {
+            title: "Private post (local preview):",
+            description: "Development does not encrypt the body, so the full text and its table of contents render without a password; a production build (pnpm build) encrypts it and shows the body and TOC only after unlocking."
+        },
+        badge: "Private post"
+    },
     comments: {
         name: "Name",
         email: "Email",

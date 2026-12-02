@@ -1,0 +1,389 @@
+---
+/**
+ * 私密文章：锁面板 + 加密正文占位。
+ *
+ * 正文在构建期被包进 <template data-private-body>，由 script/encrypt-private-posts.mjs
+ * 读出后加密，并把 template 换成 data-private-payload 的 JSON；访客输入密码后由本组件的
+ * 客户端脚本解密、注入到 .markdown-content 里（替换整个锁面板）。
+ *
+ * 开发模式（pnpm dev）没有构建后加密步骤，脚本会把 template 内容直接展开，方便本地预览。
+ */
+import { i18n } from 'astro:config/client';
+import i18nit from '@i18n/translation';
+
+interface Props {
+    /** 源 Markdown 相对项目根的路径，构建后脚本据此读取 frontmatter */
+    source?: string;
+    /** 真实字数 / 预计阅读时间：构建后脚本把它们读进密文，解锁前页面只显示 xx */
+    words?: number;
+    minutes?: number;
+}
+
+const currentLang = Astro.currentLocale || i18n!.defaultLocale;
+const t = i18nit(currentLang);
+const source = Astro.props.source ?? '';
+// 只接受有限的非负数字：脚本会把这些属性读走后从 HTML 里删掉
+const words = Number.isFinite(Number(Astro.props.words)) ? Number(Astro.props.words) : 0;
+const minutes = Number.isFinite(Number(Astro.props.minutes)) ? Number(Astro.props.minutes) : 0;
+// 提示文案可能被改成空串：没有文字就不渲染，避免锁面板底部留出一整行空白
+const hint = t('privatePost.unlockHint');
+const describedBy = hint ? 'private-post-hint private-post-error' : 'private-post-error';
+---
+
+<div
+    class="private-post"
+    data-private-post
+    data-private-source={source}
+    data-private-words={words}
+    data-private-minutes={minutes}
+    data-msg-unlocking={t('privatePost.unlocking')}
+    data-msg-wrong={t('privatePost.wrong')}
+    data-msg-unsupported={t('privatePost.unsupported')}
+    data-msg-missing={t('privatePost.missing')}
+    data-msg-unlock={t('privatePost.unlock')}
+>
+    <div class="private-lock momo-card" data-private-lock>
+        <div class="private-lock-copy">
+            <div class="private-lock-title">{t('privatePost.unlockTitle')}</div>
+            {hint && (
+                <p class="private-lock-hint" id="private-post-hint">{hint}</p>
+            )}
+        </div>
+
+        <form class="private-lock-form" data-private-form method="post" action="">
+            <label class="sr-only" for="private-post-password">{t('privatePost.placeholder')}</label>
+            <input
+                class="momo-field"
+                id="private-post-password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-describedby={describedBy}
+                placeholder={t('privatePost.placeholder')}
+                required
+            />
+            <button class="momo-btn momo-btn--primary" type="submit" data-private-submit>{t('privatePost.unlock')}</button>
+        </form>
+
+        <p class="private-lock-error" id="private-post-error" data-private-error role="status" aria-live="polite"></p>
+        <noscript>
+            <p class="private-lock-noscript">{t('privatePost.noJs')}</p>
+        </noscript>
+    </div>
+
+    <template data-private-body><slot /></template>
+</div>
+
+<style>
+    .private-post {
+        margin: var(--momo-space-8) auto;
+    }
+
+    .private-lock {
+        display: flex;
+        flex-direction: column;
+        gap: var(--momo-space-4);
+        width: 100%;
+        max-width: 32rem;
+        margin: 0 auto;
+        padding: var(--momo-space-7);
+    }
+
+    .private-lock-copy {
+        min-width: 0;
+    }
+
+    .private-lock-title {
+        font-size: var(--momo-font-size-lg);
+        font-weight: 700;
+        line-height: 1.4;
+        color: var(--text-color);
+    }
+
+    /* 锁面板在 .markdown-content 里：压掉正文 p 的上下外边距，避免卡片内部被撑开 */
+    .private-lock .private-lock-hint,
+    .private-lock .private-lock-error,
+    .private-lock .private-lock-noscript {
+        margin: 0;
+        font-size: var(--momo-font-size-sm);
+        line-height: 1.7;
+        color: var(--text-color-70);
+        text-align: left;
+    }
+
+    .private-lock .private-lock-hint {
+        margin-top: var(--momo-space-1);
+    }
+
+    .private-lock-form {
+        display: flex;
+        gap: var(--momo-space-2);
+        align-items: stretch;
+        flex-wrap: wrap;
+    }
+
+    .private-lock-form .momo-field {
+        flex: 1 1 12rem;
+        min-width: 0;
+    }
+
+    .private-lock-form .momo-btn {
+        flex: none;
+    }
+
+    /* 没有报错时不占位：:empty 隐藏后 flex gap 也不会再留出一段空白。
+       data-visible 由脚本在写入错误文字前加上：live region 必须先可见，屏幕阅读器才会播报 */
+    .private-lock-error {
+        display: none;
+        color: var(--error-color);
+    }
+
+    .private-lock-error:not(:empty),
+    .private-lock-error[data-visible='1'] {
+        display: block;
+    }
+
+    .private-lock-noscript {
+        color: var(--warning-text-color);
+    }
+
+    @media (max-width: 640px) {
+        .private-lock {
+            padding: var(--momo-space-5);
+        }
+
+        .private-lock-form .momo-btn {
+            width: 100%;
+        }
+    }
+</style>
+
+<script>
+    import { registerPageInit } from '@utils/pageInit';
+    import {
+        base64ToBytes,
+        bytesToBase64,
+        clearSessionKey,
+        clearSessionMeta,
+        decryptWithKey,
+        deriveKeyBits,
+        importAesKey,
+        PRIVATE_UNLOCKED_EVENT,
+        readSessionKey,
+        writeSessionKey,
+        writeSessionMeta,
+        type PrivatePayload,
+    } from '@utils/privatePostClient';
+
+    interface UnlockedData {
+        title?: string;
+        description?: string;
+        words?: number;
+        minutes?: number;
+        html?: string;
+    }
+
+    function setup() {
+        document.querySelectorAll<HTMLElement>('[data-private-post]').forEach((root) => {
+            if (root.dataset.privateReady === '1') return;
+            root.dataset.privateReady = '1';
+            void initLockedPost(root);
+        });
+    }
+
+    /** innerHTML 插入的 <script> 不会执行：按原属性重建一遍，GitHub / 音乐卡片和 EC 才能工作 */
+    function runScripts(container: ParentNode) {
+        for (const old of Array.from(container.querySelectorAll('script'))) {
+            const type = old.getAttribute('type') || '';
+            if (type && !/javascript|module/i.test(type)) continue;
+            const replacement = document.createElement('script');
+            for (const attr of Array.from(old.attributes)) {
+                replacement.setAttribute(attr.name, attr.value);
+            }
+            replacement.textContent = old.textContent;
+            try {
+                old.replaceWith(replacement);
+            } catch {
+                /* 单个脚本执行失败不应该阻断正文渲染 */
+            }
+        }
+    }
+
+    function notifyInjected(container: HTMLElement) {
+        document.dispatchEvent(
+            new CustomEvent('momo:content-injected', { detail: { container } }),
+        );
+    }
+
+    function updateDocumentTitle(title: string) {
+        const separator = ' - ';
+        const index = document.title.indexOf(separator);
+        document.title = index === -1 ? title : title + document.title.slice(index);
+    }
+
+    async function initLockedPost(root: HTMLElement) {
+        const container = (root.closest('.markdown-content') as HTMLElement | null) ?? root;
+        const source = root.dataset.privateSource || location.pathname;
+        const payloadNode = root.querySelector<HTMLScriptElement>('script[data-private-payload]');
+        const form = root.querySelector<HTMLFormElement>('[data-private-form]');
+        const input = form?.querySelector<HTMLInputElement>('input[type="password"]');
+        const button = form?.querySelector<HTMLButtonElement>('[data-private-submit]');
+        const errorNode = root.querySelector<HTMLElement>('[data-private-error]');
+        const titleNodes = Array.from(
+            document.querySelectorAll<HTMLElement>('[data-private-title]'),
+        );
+
+        const messages = {
+            unlocking: root.dataset.msgUnlocking || '',
+            wrong: root.dataset.msgWrong || '',
+            unsupported: root.dataset.msgUnsupported || '',
+            missing: root.dataset.msgMissing || '',
+            unlock: root.dataset.msgUnlock || '',
+        };
+
+        const showError = (message: string) => {
+            if (!errorNode) return;
+            if (!message) {
+                errorNode.textContent = '';
+                errorNode.removeAttribute('data-visible');
+                return;
+            }
+            // 先让空的 live region 显示出来，下一帧再写文字：隐藏状态下的文字变化不会被播报
+            errorNode.textContent = '';
+            errorNode.setAttribute('data-visible', '1');
+            requestAnimationFrame(() => {
+                if (errorNode.isConnected) errorNode.textContent = message;
+            });
+        };
+
+        const renderPayload = (data: UnlockedData) => {
+            if (typeof data.html !== 'string') throw new Error('missing html');
+            container.innerHTML = data.html;
+            if (data.title) {
+                // 页头 h1 与 License 卡片的标题都带 data-private-title
+                for (const node of titleNodes) {
+                    if (node.isConnected) node.textContent = data.title;
+                }
+                updateDocumentTitle(data.title);
+
+                // 记下真实标题 / 摘要：同一会话里首页卡片据此还原，而不是写死占位文案
+                const meta = {
+                    title: data.title,
+                    description: data.description,
+                    words: data.words,
+                    minutes: data.minutes,
+                };
+                writeSessionMeta(source, meta);
+                document.dispatchEvent(
+                    new CustomEvent(PRIVATE_UNLOCKED_EVENT, { detail: { source, ...meta } }),
+                );
+            }
+            // 字数 / 预计阅读时间同样随正文加密：解锁后把页头的 xx 换成真实数字
+            for (const key of ['words', 'minutes'] as const) {
+                const value = data[key];
+                if (typeof value !== 'number') continue;
+                for (const node of document.querySelectorAll<HTMLElement>(`[data-private-meta="${key}"]`)) {
+                    node.textContent = String(value);
+                }
+            }
+            runScripts(container);
+            notifyInjected(container);
+        };
+
+        // 开发模式：没有构建后加密步骤，直接把 template 展开
+        if (!payloadNode) {
+            if (import.meta.env.DEV) {
+                const template = root.querySelector<HTMLTemplateElement>('template[data-private-body]');
+                if (!template) {
+                    showError(messages.missing);
+                    return;
+                }
+                container.replaceChildren(template.content.cloneNode(true));
+                runScripts(container);
+                notifyInjected(container);
+                return;
+            }
+            showError(messages.missing);
+            return;
+        }
+
+        if (!globalThis.crypto?.subtle) {
+            showError(messages.unsupported);
+            return;
+        }
+
+        let payload: PrivatePayload;
+        try {
+            payload = JSON.parse(payloadNode.textContent || '') as PrivatePayload;
+        } catch {
+            showError(messages.missing);
+            return;
+        }
+
+        const decryptAndRender = async (key: CryptoKey) => {
+            const plain = await decryptWithKey(payload, key);
+            renderPayload(JSON.parse(plain) as UnlockedData);
+        };
+
+        // 同一浏览器会话内免密：密钥解不开（密码改过 / 页面重新构建）就清掉，回到输入框
+        const stored = readSessionKey(source);
+        if (stored) {
+            try {
+                await decryptAndRender(await importAesKey(base64ToBytes(stored)));
+                return;
+            } catch {
+                clearSessionKey(source);
+                clearSessionMeta(source);
+            }
+        }
+
+        if (!form || !input || !button) return;
+
+        let busy = false;
+        const setBusy = (value: boolean) => {
+            busy = value;
+            button.disabled = value;
+            button.textContent = value ? messages.unlocking : messages.unlock;
+            form.setAttribute('aria-busy', String(value));
+        };
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (busy) return;
+
+            const password = input.value;
+            if (!password) {
+                input.focus();
+                return;
+            }
+
+            setBusy(true);
+            showError('');
+            try {
+                const bits = await deriveKeyBits(password, payload);
+                const key = await importAesKey(bits);
+                await decryptAndRender(key);
+                writeSessionKey(source, bytesToBase64(bits));
+            } catch (error) {
+                const wrong =
+                    error instanceof DOMException && error.name === 'OperationError';
+                showError(
+                    wrong
+                        ? messages.wrong
+                        : error instanceof SyntaxError
+                            ? messages.missing
+                            : messages.unsupported,
+                );
+                if (wrong) {
+                    input.select();
+                }
+            } finally {
+                setBusy(false);
+            }
+        });
+    }
+
+    registerPageInit(setup);
+</script>

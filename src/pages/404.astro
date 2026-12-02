@@ -17,12 +17,18 @@ const pageTitle = "404 - " + siteConfig.title;
 const indexPage = getRelativeLocaleUrl(currentLang, "/");
 
 const posts = await getBlogEntrySort(currentLang);
-const recentPosts = posts.slice(0, 3).map((post) => ({
-    url: blogPostUrl(currentLang, post.id),
-    title: post.data.title,
-    date: post.data.pubDate,
-    category: post.data.category || t("pagecard.uncategorized"),
-}));
+const recentPosts = posts.slice(0, 3).map((post) => {
+    const isPrivate = !!post.data.password;
+    return {
+        url: blogPostUrl(currentLang, post.id),
+        title: isPrivate ? t("privatePost.lockedTitle") : post.data.title,
+        date: post.data.pubDate,
+        category: post.data.category || t("pagecard.uncategorized"),
+        private: isPrivate,
+        // 解锁过的会话里还原真实标题（与首页卡片同一套会话记录）
+        source: isPrivate ? post.filePath : undefined,
+    };
+});
 const randomPool = posts.slice(0, 30).map((post) => blogPostUrl(currentLang, post.id));
 // 初始 href 指向第一篇（禁用 JS 时可用），脚本会换成随机一篇
 const randomHref = randomPool[0] || indexPage;
@@ -97,17 +103,17 @@ const randomHref = randomPool[0] || indexPage;
                 <h3 class="mb-3 text-sm font-semibold uppercase tracking-wider text-[var(--text-color-70)]">
                     {t("page404.recentPosts")}
                 </h3>
-                <!-- 行自带的左右内边距为悬停底色留白，用负外边距抵掉，
-                     让日期与上面的「最近文章」标题对齐到同一条左边界 -->
                 <ul class="flex flex-col -mx-[var(--momo-space-2)]">
                     {recentPosts.map((post) => (
                         <li>
                             <a href={post.url}
+                            data-private-list-item={post.private ? '' : undefined}
+                            data-private-source={post.source}
                             class="momo-row group">
                                 <span class="min-w-[80px] text-[var(--text-color-70)] md:min-w-[120px]">
                                     {formatMonthDay(post.date, currentLang)}
                                 </span>
-                                <span class="flex-1 text-base transition-[padding-left,color] duration-200 group-hover:pl-2 group-hover:text-[var(--link-color)]">
+                                <span data-private-text="title" class="flex-1 text-base transition-[padding-left,color] duration-200 group-hover:pl-2 group-hover:text-[var(--link-color)]">
                                     {post.title}
                                 </span>
                                 <span class="hidden items-center font-mono text-sm text-[var(--text-color-70)] md:flex">
@@ -124,6 +130,8 @@ const randomHref = randomPool[0] || indexPage;
 </MainPageLayout>
 
 <script>
+    import { restorePrivateItems } from '@utils/privatePostRestore';
+
     // 404 页只有整页加载（GitHub Pages 直接返回 404.html），所以这里用普通模块脚本即可。
     const back = document.getElementById('not-found-back');
     if (back) {
@@ -148,4 +156,7 @@ const randomHref = randomPool[0] || indexPage;
             // 候选池解析失败就保留初始链接（第一篇）
         }
     }
+
+    // 最近文章里的私密文章：解锁过的会话还原真实标题，否则保持占位
+    restorePrivateItems('[data-private-list-item]');
 </script>

@@ -3,6 +3,7 @@ import '@styles/global.css'
 import { siteConfig, licenseConfig } from '@/config'
 import MainPageLayout from '@layouts/MainPageLayout.astro'
 import Markdown from '@components/misc/Markdown.astro'
+import PrivatePost from '@components/misc/PrivatePost.astro'
 import ImageModule from '@components/misc/ImageModule.astro'
 import ReadingProgress from '@components/control/ReadingProgress.astro'
 import FabMenu from '@components/control/FabMenu.astro'
@@ -62,7 +63,14 @@ const { entry, prev, next } = Astro.props;
 // 只 render 一次：正文 / 标题锚点 / reading-time 都在这一次里拿到
 const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 
-const pageTitle = entry.data.title + ' - ' + siteConfig.title;
+// 私密文章：真实标题与摘要不能出现在构建产物里（正文在构建后由脚本加密）。
+// 开发模式没有加密步骤，保留真实标题方便本地预览。
+const isPrivate = !!entry.data.password;
+const masked = isPrivate && import.meta.env.PROD;
+const displayTitle = masked ? t('privatePost.lockedTitle') : entry.data.title;
+const displayDescription = masked ? t('privatePost.lockedDescription') : entry.data.description;
+
+const pageTitle = displayTitle + ' - ' + siteConfig.title;
 const image = blogCoverUrl(entry.data.image, entry.id);
 
 // ---- SEO：分享图（构建期转成 jpg）与文章结构化数据 ----
@@ -70,18 +78,19 @@ const shareImage = await coverShareImage(entry.data.image, entry.id);
 const pageUrl = absoluteUrl(normalizePath(Astro.url.pathname));
 const postJsonLd = [
     articleJsonLd({
-        title: entry.data.title,
-        description: entry.data.description,
+        title: displayTitle,
+        description: displayDescription,
         url: pageUrl,
         image: shareImage,
         lang: currentLang,
         pubDate: entry.data.pubDate,
         category: entry.data.category,
-        words: remarkPluginFrontmatter.words,
-        minutes: remarkPluginFrontmatter.minutes,
+        // 私密文章连字数 / 阅读时间也不进结构化数据，避免解锁前泄露篇幅
+        words: masked ? undefined : remarkPluginFrontmatter.words,
+        minutes: masked ? undefined : remarkPluginFrontmatter.minutes,
     }),
     // 面包屑：首页 › 文章标题
-    articleBreadcrumbJsonLd({ title: entry.data.title, url: pageUrl, lang: currentLang }),
+    articleBreadcrumbJsonLd({ title: displayTitle, url: pageUrl, lang: currentLang }),
 ];
 
 // 首屏 LCP 预加载：封面存在时按与 <Picture> 完全相同的档位生成 imagesrcset
@@ -92,13 +101,13 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
 <MainPageLayout
     title={pageTitle}
     lang={currentLang}
-    description={entry.data.description}
+    description={displayDescription}
     image={shareImage}
     type="article"
     publishedTime={entry.data.pubDate}
     section={entry.data.category}
     keywords={entry.data.category ? [entry.data.category] : []}
-    noindex={entry.data.draft}
+    noindex={entry.data.draft || isPrivate}
     structuredData={postJsonLd}
     markdownFont={true}
     mathStyles={mathStyles}
@@ -106,7 +115,7 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
 >
     <div class="mx-auto w-full max-w-[var(--page-width)] py-8 md:mt-0 mt-18">
         <div class="mb-18 text-center">
-            <h1 class="font-bold text-3xl mb-2 pt-10 text-[var(--text-color)]">{ entry.data.title }</h1>
+            <h1 data-private-title={isPrivate ? '' : undefined} class="font-bold text-3xl mb-2 pt-10 text-[var(--text-color)]">{ displayTitle }</h1>
             <p class="flex flex-wrap items-center justify-center font-bold text-[var(--text-color-70)] mt-6">
                 <Icon name="fa6-solid:calendar-days" class="mr-2"></Icon>
                 <span> { formatFullDate(entry.data.pubDate, currentLang) }</span>
@@ -115,11 +124,12 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
                 <div class="flex flex-wrap items-center justify-center text-sm text-[var(--text-color-70)] mt-2 gap-2">
                     <p class="flex items-center whitespace-nowrap mr-2">
                         <Icon name="fa6-solid:pen-nib" class="mr-1"></Icon> 
-                        <span class="py-1 px-1">{remarkPluginFrontmatter.words || 0} {t("pagecard.words")}</span>
+                        {/* 私密文章解锁前只显示 xx：真实数字随正文一起加密，解锁后由脚本回填 */}
+                        <span class="py-1 px-1"><span data-private-meta="words">{masked ? 'xx' : (remarkPluginFrontmatter.words || 0)}</span> {t("pagecard.words")}</span>
                     </p>
                     <p class="flex items-center whitespace-nowrap mr-2">
                         <Icon name="fa6-solid:clock" class="mr-1"></Icon> 
-                        <span class="py-1 px-1">{remarkPluginFrontmatter.minutes || 0} {t("pagecard.minutes")}</span>
+                        <span class="py-1 px-1"><span data-private-meta="minutes">{masked ? 'xx' : (remarkPluginFrontmatter.minutes || 0)}</span> {t("pagecard.minutes")}</span>
                     </p>
                     <p class="flex items-center whitespace-nowrap mr-2">
                         <Icon name="fa6-solid:hashtag" class="mr-1"></Icon> 
@@ -130,8 +140,7 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
         </div>
         {image && (
             <div class="cover overflow-hidden">
-                {/* 封面通常就是本页的 LCP 元素：优先加载 */}
-                <ImageModule src={image} alt={entry.data.title} class="w-full h-full object-cover" priority width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
+                <ImageModule src={image} alt={displayTitle} class="w-full h-full object-cover" priority width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
             </div>
         )}
         {/* 页面级状态条：圆角 8px 比提示块的 6px 大一档，是规范里的有意例外 */}
@@ -165,11 +174,36 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
             </div>
         </div>
         )}
+        {isPrivate && import.meta.env.DEV && (
+        <div class="my-8 flex items-start gap-3 rounded-[var(--momo-radius-md)] border border-[var(--error-color)] bg-[var(--error-bg-color)] p-4 text-sm text-[var(--error-text-color)] transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mt-0.5 shrink-0 opacity-80">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+
+            <div>
+                <p class="leading-relaxed">
+                    <span class="font-semibold">{t("privatePost.devNote.title")}</span>
+                    {t("privatePost.devNote.description")}
+                </p>
+            </div>
+        </div>
+        )}
         <Markdown class="mb-6 mt-10 markdown-content">
-            <Content />
+            {isPrivate ? (
+                <PrivatePost
+                    source={entry.filePath}
+                    words={remarkPluginFrontmatter.words}
+                    minutes={remarkPluginFrontmatter.minutes}
+                >
+                    <Content />
+                </PrivatePost>
+            ) : (
+                <Content />
+            )}
         </Markdown>
         {licenseConfig.enable &&
-        <LicenseCard title={entry.data.title} pubDate={entry.data.pubDate}/>
+        <LicenseCard title={displayTitle} pubDate={entry.data.pubDate} private={isPrivate}/>
         }
         {
             siteConfig.blogNavi.enable &&
@@ -177,7 +211,7 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
         }
         {
             (siteConfig.comments.enable && siteConfig.comments.platform === "default") &&
-            <Comments postSlug={entry.data.slugId} language={currentLang} postTitle={entry.data.title} client:visible/>
+            <Comments postSlug={entry.data.slugId} language={currentLang} postTitle={displayTitle} client:visible/>
         }
         {
             (siteConfig.comments.enable && siteConfig.comments.platform === "twikoo") &&
@@ -187,12 +221,11 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
     <!-- fixed 浮层：留在 swup 容器内，但在淡入淡出元素之外（见 MainPageLayout）。
          普通 div 不建立包含块，所以不影响内部 fixed 定位。 -->
     <div slot="overlay">
-        {/* 进度条是 fixed 元素，必须在淡入淡出元素之外（opacity < 1 会改包含块） */}
         {siteConfig.theme.readingProgress && <ReadingProgress />}
         {
             siteConfig.toc.enable &&
-            <TOC headings={headings} language={currentLang} client:idle/>
+            <TOC headings={isPrivate ? [] : headings} language={currentLang} client:idle/>
         }
-        <FabMenu headings={headings} showComment={siteConfig.comments.enable} showBackBottom={!siteConfig.comments.enable}/>
+        <FabMenu headings={isPrivate ? [] : headings} showComment={siteConfig.comments.enable} showBackBottom={!siteConfig.comments.enable}/>
     </div>
 </MainPageLayout>

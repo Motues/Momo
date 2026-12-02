@@ -803,8 +803,16 @@ const t = i18nit(currentLang);
     }
     window.addEventListener('resize', onResize)
 
+    // 私密文章解密后注入正文：清掉缓存并给新图片补上点击事件
+    const onContentInjected = () => {
+      imagesCache = null
+      bindImages()
+    }
+    document.addEventListener('momo:content-injected', onContentInjected)
+
     const cleanup = () => {
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('momo:content-injected', onContentInjected)
       // resize 必须一起解绑：换页后是全新的 DOM，旧闭包会一直留在 window 上
       window.removeEventListener('resize', onResize)
       if (open) close()

@@ -18,6 +18,10 @@ const t = i18nit(currentLang);
 function getPostUrl(id: string) {
   return blogPostUrl(currentLang, id);
 }
+
+// 私密文章标题在构建期被替换为占位文案；解锁后由客户端脚本按会话记录还原
+const prevPrivate = !!prev?.data?.password;
+const nextPrivate = !!next?.data?.password;
 ---
 
 <nav data-reveal="rise" class="mt-8 border-t border-[var(--button-border-color)] pt-4 ">
@@ -26,14 +30,16 @@ function getPostUrl(id: string) {
             {prev && (
             <a 
                 href={getPostUrl(prev.id)} 
+                data-private-navi={prevPrivate ? '' : undefined}
+                data-private-source={prevPrivate ? prev.filePath : undefined}
                 class="group flex h-full flex-col gap-1 rounded-lg p-3 no-underline transition-colors hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] sm:p-4"
             >
                 <div class="flex items-center gap-1.5 text-[var(--text-color-70)]">
                     <Icon name="fa6-solid:arrow-left" class="h-4 w-4 transition-transform duration-300 group-hover:-translate-x-1" />
                     <span class="text-sm transition-colors group-hover:text-[var(--text-color)]">{t("blogNavi.prev")}</span>
                 </div>
-                <span class="transition-colors text-lg font-bold text-[var(--text-color)] group-hover:text-[var(--link-color)] group-active:text-[var(--link-color)]">
-                    {prev.data.title}
+                <span data-private-text="title" class="transition-colors text-lg font-bold text-[var(--text-color)] group-hover:text-[var(--link-color)] group-active:text-[var(--link-color)]">
+                    {prev.data.password ? t("privatePost.lockedTitle") : prev.data.title}
                 </span>
             </a>
             )}
@@ -42,17 +48,32 @@ function getPostUrl(id: string) {
             {next && (
             <a 
                 href={getPostUrl(next.id)} 
+                data-private-navi={nextPrivate ? '' : undefined}
+                data-private-source={nextPrivate ? next.filePath : undefined}
                 class="group flex h-full flex-col items-end gap-1 rounded-lg p-3 text-right no-underline transition-colors hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] sm:p-4"
             >
                 <div class="flex items-center gap-1.5 text-[var(--text-color-70)]">
                     <span class="text-sm transition-colors group-hover:text-[var(--text-color)]">{t("blogNavi.next")}</span>
                     <Icon name="fa6-solid:arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
                 </div>
-                <span class="transition-colors text-lg font-bold text-[var(--text-color)] group-hover:text-[var(--link-color)] group-active:text-[var(--link-color)]">
-                    {next.data.title}
+                <span data-private-text="title" class="transition-colors text-lg font-bold text-[var(--text-color)] group-hover:text-[var(--link-color)] group-active:text-[var(--link-color)]">
+                    {next.data.password ? t("privatePost.lockedTitle") : next.data.title}
                 </span>
             </a>
             )}
         </div>
     </div>
 </nav>
+
+<script>
+    import { registerPageInit } from '@utils/pageInit';
+    import { restorePrivateItems, subscribePrivateUnlock } from '@utils/privatePostRestore';
+
+    // 私密文章的上下篇标题同样在构建期被遮蔽，解锁过的会话里换成真实标题
+    function restoreNavi() {
+        restorePrivateItems('[data-private-navi]');
+    }
+
+    registerPageInit(restoreNavi);
+    subscribePrivateUnlock(restoreNavi);
+</script>

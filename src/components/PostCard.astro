@@ -36,6 +36,15 @@ const pageUrl = blogPostUrl(currentLang, url);
 
 const { remarkPluginFrontmatter } = await render(entry);
 
+// 私密文章：标题与摘要统一替换为占位文案，真实内容只存在于加密后的正文里。
+// 卡片带 data-private-source，解锁后由脚本按会话里记下的真实文案还原（见文件底部 script）。
+const isPrivate = !!entry.data.password;
+const displayTitle = isPrivate ? t("privatePost.lockedTitle") : title;
+const displayDescription = isPrivate ? t("privatePost.lockedDescription") : description;
+const privateSource = isPrivate ? (entry.filePath ?? entry.id) : undefined;
+// 字数 / 阅读时间也不能提前暴露篇幅：生产构建里解锁前显示 xx，解锁后由会话元数据回填
+const maskedStats = isPrivate && import.meta.env.PROD;
+
 // 首页文章卡片封面图模式："background" 将图片作为卡片背景，从右向左渐隐
 const isBgMode = siteConfig.theme.postCard.imageMode === "background";
 
@@ -45,17 +54,17 @@ const revealAttrs = siteConfig.theme.AOS
     : {};
 ---
 
-<div {...revealAttrs} class:list={["momo-card momo-card--plain block min-w-0 w-full max-w-[var(--page-width)] mx-auto my-6", isBgMode && "postcard-bg-mode", isBgMode && image && "has-image"]}>
+<div {...revealAttrs} data-private-card={isPrivate ? '' : undefined} data-private-source={privateSource} class:list={["momo-card momo-card--plain block min-w-0 w-full max-w-[var(--page-width)] mx-auto my-6", isBgMode && "postcard-bg-mode", isBgMode && image && "has-image"]}>
     {image && (
         <>
         {isBgMode ? (
             <div class="bg-image">
                 {/* ⚠️ width 必须与 widths 最大档一致，否则 Astro 会多生成一张全尺寸 src 兜底图；档位与文章页封面共用 */}
-                <ImageModule src={image} alt={title} class="w-full h-full" priority={priority} width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
+                <ImageModule src={image} alt={displayTitle} class="w-full h-full" priority={priority} width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
             </div>
         ) : (
             <a href={pageUrl} class="cover h-60 overflow-hidden hover-scale block">
-                <ImageModule src={image} alt={title} class="w-full h-full object-cover" priority={priority} width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
+                <ImageModule src={image} alt={displayTitle} class="w-full h-full object-cover" priority={priority} width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
             </a>
         )}
         </>
@@ -63,7 +72,12 @@ const revealAttrs = siteConfig.theme.AOS
     <div class="content p-6">
         <a href={pageUrl} class="title text-xl font-semibold text-[var(--text-color)] mb-3 hover:text-[var(--link-color)] active:text-[var(--link-color)] flex items-center group transition-colors duration-300 ease-in-out">
             <span class="flex items-center">
-                {entry.data.pinTop > 0 && <Icon name="fluent:pin-24-filled" class="mr-1" />} {title}
+                {isPrivate && (
+                    <span class="private-card-lock mr-1 inline-flex" data-private-badge>
+                        <Icon name="fa6-solid:lock" aria-label={t("privatePost.badge")} />
+                    </span>
+                )}
+                {entry.data.pinTop > 0 && <Icon name="fluent:pin-24-filled" class="mr-1" />} <span data-private-text="title">{displayTitle}</span>
             </span>
             <Icon 
                 name="fa6-solid:angle-right" 
@@ -76,7 +90,7 @@ const revealAttrs = siteConfig.theme.AOS
                 <span class="self-center px-1 mr-2 text-sm text-[var(--text-color-70)] font-mono uppercase bg-[var(--button-hover-color)] rounded border border-[var(--button-border-color)]">{i18n!.defaultLocale}</span>
                 )
             }
-            {description}
+            <span data-private-text="description">{displayDescription}</span>
         </p>
         <div class="flex items-center justify-start text-sm text-[var(--text-color-70)] mt-4 space-x-4">
             <p class="pubdate flex items-center whitespace-nowrap">
@@ -87,11 +101,11 @@ const revealAttrs = siteConfig.theme.AOS
         <div class="flex flex-wrap items-center justify-start text-sm text-[var(--text-color-70)] mt-2 gap-2">
             <p class="words flex items-center whitespace-nowrap mr-2">
                 <Icon name="fa6-solid:pen-nib" class="mr-1"></Icon> 
-                <span class="py-1 px-1">{remarkPluginFrontmatter.words || 0} {t("pagecard.words")}</span>
+                <span class="py-1 px-1"><span data-private-meta="words">{maskedStats ? 'xx' : (remarkPluginFrontmatter.words || 0)}</span> {t("pagecard.words")}</span>
             </p>
             <p class="reading-time flex items-center whitespace-nowrap mr-2">
                 <Icon name="fa6-solid:clock" class="mr-1"></Icon> 
-                <span class="py-1 px-1">{remarkPluginFrontmatter.minutes || 0} {t("pagecard.minutes")}</span>
+                <span class="py-1 px-1"><span data-private-meta="minutes">{maskedStats ? 'xx' : (remarkPluginFrontmatter.minutes || 0)}</span> {t("pagecard.minutes")}</span>
             </p>
             <p class="flex items-center whitespace-nowrap mr-2">
                 <Icon name="fa6-solid:hashtag" class="mr-1"></Icon> 
@@ -100,6 +114,26 @@ const revealAttrs = siteConfig.theme.AOS
         </div>
     </div>
 </div>
+
+<script>
+    import { registerPageInit } from '@utils/pageInit';
+    import { restorePrivateItems, subscribePrivateUnlock } from '@utils/privatePostRestore';
+
+    /**
+     * 卡片是构建期静态 HTML：锁图标与占位文案都在服务端写死，
+     * 只有当前标签页解锁过时，才用会话里记下的真实标题 / 摘要还原。
+     */
+    function restoreCards() {
+        restorePrivateItems('[data-private-card]', (card, meta) => {
+            // 封面 alt 也是占位标题，一并换掉
+            const image = card.querySelector<HTMLImageElement>('img[alt]');
+            if (image && meta.title) image.alt = meta.title;
+        });
+    }
+
+    registerPageInit(restoreCards);
+    subscribePrivateUnlock(restoreCards);
+</script>
 
 <style is:global>
 /* 悬停放大：1.035 倍 / 460ms，曲线不过冲 */

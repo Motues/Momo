@@ -21,8 +21,8 @@ const noReveal = Astro.props.noReveal ?? false
 <script>
   import { registerPageInit } from '@utils/pageInit';
 
-  function setupSpoilers() {
-    const spoilers = document.querySelectorAll('.spoiler');
+  function setupSpoilers(scope: ParentNode = document) {
+    const spoilers = scope.querySelectorAll('.spoiler');
     
     spoilers.forEach(el => {
       // 幂等守卫：同一个元素只绑定一次
@@ -74,9 +74,17 @@ const noReveal = Astro.props.noReveal ?? false
   // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/pageInit）
   registerPageInit(setupSpoilers);
 
+  // 私密文章解密后注入的新正文：只处理新容器，避免重复扫描整页
+  document.addEventListener('momo:content-injected', (event) => {
+    const container = (event as CustomEvent<{ container?: ParentNode }>).detail?.container;
+    if (!container) return;
+    setupSpoilers(container);
+    handleLqipImages(container);
+  });
+
   // LQIP 图片淡入：关闭 LQIP 时没有 .lqip-markdown-img，这里是空操作
-  function handleLqipImages() {
-    const lqipImages = document.querySelectorAll('.lqip-markdown-img');
+  function handleLqipImages(scope: ParentNode = document) {
+    const lqipImages = scope.querySelectorAll('.lqip-markdown-img');
     lqipImages.forEach(img => {
       if (img.complete) {
         img.classList.add('lqip-loaded');

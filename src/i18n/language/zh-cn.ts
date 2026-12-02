@@ -63,6 +63,24 @@ const translation: Translation = {
         minutes: "分钟",
         uncategorized: "未分类"
     },
+    privatePost: {
+        lockedTitle: "需要密码访问",
+        lockedDescription: "需要密码访问",
+        unlockTitle: "私密文章",
+        unlockHint: "该文章已加密，请输入访问密码后查看正文。",
+        placeholder: "访问密码",
+        unlock: "解锁",
+        unlocking: "解密中…",
+        wrong: "密码不正确，请重试。",
+        unsupported: "当前浏览器不支持解密，请使用较新版本浏览器并通过 HTTPS 访问。",
+        missing: "正文数据缺失，请重新构建站点。",
+        noJs: "需要启用 JavaScript 才能解密查看正文。",
+        devNote: {
+            title: "私密文章（本地预览）：",
+            description: "开发模式不加密正文，页面会直接展开全文与目录；生产构建（pnpm build）才会加密，解锁后才显示正文和目录。"
+        },
+        badge: "私密文章"
+    },
     comments: {
         name: "昵称",
         email: "邮箱",
