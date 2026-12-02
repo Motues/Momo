@@ -19,7 +19,7 @@ A minimal Astro blog template (Simplified Chinese / English) — monochrome pale
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Blog dev server → http://localhost:4321 |
-| `pnpm build` | `astro build` then `node build.mjs` (encrypt private posts → search index → prune unreferenced images) → `dist/` |
+| `pnpm build` | `astro build` then `node build.mjs` → `dist/` |
 | `pnpm preview` | Preview the build (search works only after a build) |
 | `pnpm cms` | CMS → http://localhost:5188, starts the blog dev server too; normal logs go to `.momo/*.log`, only errors reach the terminal |
 | `pnpm momo <cmd>` | Repo CLI: `backup` / `restore` / `update` / `new` / `clean` / `doctor` / `audit` |
@@ -54,6 +54,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | Syntax | Notes |
 | --- | --- |
 | `:::note{name="..."}`…`:::` | Alert block (note / tip / important / caution / warning) |
+| `:::encrypt{password="..."}`…`:::` | Inline encrypted block |
 | `::github{repo="owner/repo"}` / `::music{id="ID"}` | GitHub repo card / NetEase Cloud Music card |
 | `::quote[text]` / `:::quote`…`:::` | Centered quote (both forms are equivalent) |
 | `$...$` / `$$...$$` | KaTeX math |
@@ -91,7 +92,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | Local search | `script/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; index and query share `normalizeText`; there is no index under `pnpm dev` |
 | Scrollbars & TOC | OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers keep native styling and code blocks never use OS |
 | Images | Lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); collages from `rehype-image-collage.ts` group consecutive images with ratios from `image-size.ts`; photo cover `PhotoCover.astro` + `photo-cover.css` |
-| External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded` |
+| External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded`, plus `public/rss.css` for the in-browser view (XML + CSS) |
 
 ## SEO
 
