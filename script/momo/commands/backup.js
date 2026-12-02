@@ -80,12 +80,16 @@ export function printBackups(backups, outDir) {
     return
   }
   log.info(`${backups.length} 个备份，位于 ${c.cyan(relPath(outDir))}`)
-  for (const item of backups) {
-    const time = new Date(item.createdAt).toLocaleString('zh-CN', { hour12: false })
-    const mode = MODE_LABELS[item.mode] ?? '未知'
-    const size = `${item.files ?? '?'} 个文件 / ${formatBytes(item.bytes)}`
-    log.info(`  ${c.bold(item.name)}  ${c.gray(time)}  ${c.gray(mode)}  ${c.gray(size)}`)
-  }
+  log.table(
+    backups.map((item) => [
+      c.bold(item.name),
+      c.gray(new Date(item.createdAt).toLocaleString('zh-CN', { hour12: false })),
+      c.gray(MODE_LABELS[item.mode] ?? '未知'),
+      `${item.files ?? '?'} 个文件`,
+      c.gray(formatBytes(item.bytes)),
+    ]),
+    { aligns: ['left', 'left', 'left', 'right', 'right'] },
+  )
 }
 
 export default {
@@ -135,6 +139,7 @@ export default {
 
     let files = 0
     let bytes = 0
+    const rows = []
     for (const rel of entries) {
       const source = fromRoot(rel)
       await copyPath(source, join(dest, ...rel.split('/')))
@@ -143,8 +148,9 @@ export default {
       const count = info.isDirectory() ? (await listFiles(source)).length : 1
       files += count
       bytes += size
-      log.info(`${c.green('✓')} ${rel.padEnd(24)} ${c.gray(`${count} 个文件 / ${formatBytes(size)}`)}`)
+      rows.push([c.green('✓'), rel, `${count} 个文件`, formatBytes(size)])
     }
+    log.table(rows, { aligns: ['left', 'left', 'right', 'right'] })
 
     const git = gitInfo()
     const manifest = {
@@ -161,8 +167,8 @@ export default {
 
     log.raw()
     log.ok(`备份完成：${c.bold(relPath(dest))}`)
-    log.info(c.gray(`共 ${files} 个文件 / ${formatBytes(bytes)}`))
-    log.info(c.gray(`恢复：pnpm momo restore ${flags.name || ''}`.trim()))
+    log.hint(`共 ${files} 个文件 / ${formatBytes(bytes)}`)
+    log.hint(`恢复：pnpm momo restore ${flags.name || ''}`.trim())
 
     // 备份目录在仓库内且未被忽略时会污染 git status，进而影响 momo update
     if (isInsideRoot(outDir)) {

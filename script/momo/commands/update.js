@@ -214,7 +214,7 @@ async function writeManifest({ repo, kind = 'release', tag = null, ref = null, s
 
 export default {
   name: 'update',
-  summary: '从 GitHub Release（或指定 commit）更新模板代码（保留自己的文章与图片）',
+  summary: '从 GitHub Release 或指定 commit 更新模板代码',
   usage:
     'pnpm momo update [--check] [--dry-run] [--version <标签>] [--commit <分支/标签/SHA>] [--keep <路径>] [--keep-config] [--no-delete]',
   details: [

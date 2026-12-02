@@ -73,6 +73,6 @@ export default {
 
     log.raw()
     log.ok(`已创建文章：${c.bold(relPath(file))}`)
-    log.info(c.gray('用 pnpm dev 预览，或用 pnpm cms 在管理后台里编辑'))
+    log.hint('用 pnpm dev 预览，或用 pnpm cms 在管理后台里编辑')
   },
 }

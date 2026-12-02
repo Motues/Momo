@@ -9,6 +9,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
+import { c, log } from './momo/lib.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
@@ -16,6 +17,9 @@ const DIST = distArg > -1 && process.argv[distArg + 1]
     ? resolve(process.argv[distArg + 1])
     : join(ROOT, 'dist');
 const OUT_DIR = join(DIST, 'search-index');
+
+// 由 build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
+const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
 
 /** 这些子树里的文字不进索引（代码、公式、图标、按钮、模板、加密块的锁条） */
 const SKIP_TAGS = new Set(['script', 'style', 'pre', 'svg', 'button', 'template', 'noscript']);
@@ -220,12 +224,13 @@ async function collectHtmlFiles(dir) {
 }
 
 async function main() {
+    if (!process.env.MOMO_BUILD_STEP) log.title('生成搜索索引');
+
     let files;
     try {
         files = await collectHtmlFiles(DIST);
-    } catch (error) {
-        console.error(`[search-index] 找不到构建产物目录：${DIST}`);
-        throw error;
+    } catch {
+        throw new Error(`找不到构建产物目录：${DIST}（先执行 astro build）`);
     }
 
     const byLang = new Map();
@@ -237,7 +242,7 @@ async function main() {
         try {
             doc = parse(html);
         } catch (error) {
-            throw new Error(`[search-index] 解析失败：${relative(DIST, file)}：${error.message}`);
+            throw new Error(`解析失败：${relative(DIST, file)}：${error.message}`);
         }
 
         const root = findSearchRoot(doc);
@@ -262,7 +267,7 @@ async function main() {
     }
 
     if (byLang.size === 0) {
-        console.warn('[search-index] 没有找到任何带 data-search-content 的页面，索引为空');
+        log.warn('没有找到任何带 data-search-content 的页面，索引为空', { indent: STEP_INDENT });
     }
 
     // 先清掉上一次的索引：语言被删掉时不会留下孤立的旧文件
@@ -270,6 +275,7 @@ async function main() {
     await mkdir(OUT_DIR, { recursive: true });
 
     const locales = [];
+    const rows = [[c.gray('语言'), c.gray('页面'), c.gray('块'), c.gray('体积')]];
     for (const [lang, pages] of [...byLang.entries()].sort(([a], [b]) => a.localeCompare(b))) {
         pages.sort((a, b) => a.u.localeCompare(b.u));
 
@@ -296,10 +302,9 @@ async function main() {
         locales.push(lang);
 
         const kb = (Buffer.byteLength(json, 'utf8') / 1024).toFixed(1);
-        console.log(
-            `[search-index] ${lang}: ${outputPages.length} 页 / ${outputBlocks.length} 块，${kb} KB`,
-        );
+        rows.push([c.cyan(lang), `${outputPages.length} 页`, `${outputBlocks.length} 块`, `${kb} KB`]);
     }
+    if (rows.length > 1) log.table(rows, { indent: STEP_INDENT, aligns: ['left', 'right', 'right', 'right'] });
 
     const manifest = {
         v: 1,
@@ -307,7 +312,12 @@ async function main() {
         locales,
     };
     await writeFile(join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest), 'utf8');
-    console.log(`[search-index] 共收录 ${contentPages} 个正文页，输出到 ${relative(ROOT, OUT_DIR)}`);
+    log.ok(`共收录 ${contentPages} 个正文页，输出到 ${c.gray(relative(ROOT, OUT_DIR))}`, { indent: STEP_INDENT });
 }
 
-await main();
+try {
+    await main();
+} catch (error) {
+    log.fail(error?.message ?? String(error), { indent: STEP_INDENT });
+    process.exit(1);
+}

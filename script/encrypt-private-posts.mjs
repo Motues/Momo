@@ -18,6 +18,7 @@ import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import matter from 'gray-matter';
+import { c, log } from './momo/lib.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
@@ -27,6 +28,9 @@ const DIST = distArg > -1 && process.argv[distArg + 1]
 
 const BLOG_DIR = join(ROOT, 'src', 'content', 'blog');
 const MANIFEST = join(ROOT, '.momo', 'private-assets.json');
+
+// 由 build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
+const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
 
 /** 必须与 src/utils/privatePostClient.ts 保持一致 */
 const ITERATIONS = 310_000;
@@ -53,7 +57,7 @@ const BLOCK_LEFTOVER = /data-private-block-(?:key|body)\b/;
 const assets = new Set();
 
 function fail(message) {
-    console.error(`[private-posts] ${message}`);
+    log.fail(message, { indent: STEP_INDENT });
     process.exit(1);
 }
 
@@ -197,7 +201,7 @@ function encryptBlocks(html, page) {
 
 async function processPage(file) {
     let html = await readFile(file, 'utf8');
-    const page = relative(DIST, file);
+    const page = relative(DIST, file).replace(/\\/g, '/');
 
     // 明文块标记 = 构建时插件走了「开发模式」分支：构建配置被改成 development 了，
     // 这种产物会把加密内容原样发布，必须当场失败（见 astro.config.mjs 的 encryptBlocks）
@@ -221,7 +225,7 @@ async function processPage(file) {
         if (blocks) {
             assertNoPlainBlocks(html, page);
             await writeFile(file, html, 'utf8');
-            console.log(`[private-posts] 已加密 ${blocks} 个正文块：${page}`);
+            log.info(`已加密 ${blocks} 个正文块  ${c.gray(page)}`, { indent: STEP_INDENT });
         }
         return { page: false, blocks };
     }
@@ -271,11 +275,13 @@ async function processPage(file) {
 
     collectAssets(body);
     await writeFile(file, html, 'utf8');
-    console.log(`[private-posts] 已加密：${page}（${(body.length / 1024).toFixed(1)} KB）`);
+    log.info(`已加密 ${c.gray(page)}  ${c.dim(`${(body.length / 1024).toFixed(1)} KB`)}`, { indent: STEP_INDENT });
     return { page: true, blocks };
 }
 
 async function main() {
+    if (!process.env.MOMO_BUILD_STEP) log.title('加密私密文章');
+
     let files;
     try {
         files = await walkHtml(DIST);
@@ -295,9 +301,9 @@ async function main() {
     await writeFile(MANIFEST, JSON.stringify({ assets: [...assets].sort() }, null, 2), 'utf8');
 
     if (pages === 0 && blocks === 0) {
-        console.log('[private-posts] 没有私密文章或正文加密块，跳过加密');
+        log.info('没有私密文章或正文加密块，跳过加密', { indent: STEP_INDENT });
     } else {
-        console.log(`[private-posts] 共加密 ${pages} 个页面、${blocks} 个正文块，登记 ${assets.size} 个图片资源`);
+        log.ok(`共加密 ${pages} 个页面、${blocks} 个正文块，登记 ${assets.size} 个图片资源`, { indent: STEP_INDENT });
     }
 }
 

@@ -34,6 +34,12 @@ export const CONTENT_PATHS = ['src/content', 'src/assets', 'public']
 export const BACKUP_DIR = '.backup'
 
 // ---------------- 输出 ----------------
+//
+// 观感约定（cli 与构建脚本共用）：
+//   · 标题 = 空行 + 粗体 + 等宽细线；步骤 = 青色 ›，可带 [1/3] 序号
+//   · 缩进统一 2 列（info / hint），表格列宽按「显示宽度」对齐，中文不会歪
+//   · 颜色只是语义补充：非 TTY / NO_COLOR 下逐字符退化为纯文本，缩进与对齐不变
+//   · 不画方框、不用多套颜色：一行只承担一件事，方便 CI 日志里 grep
 
 const useColor = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR
 const paint = (code) => (text) => (useColor ? `\u001b[${code}m${text}\u001b[0m` : String(text))
@@ -49,17 +55,207 @@ export const c = {
   gray: paint('90'),
 }
 
+const ANSI_RE = /\u001b\[[0-9;]*m/g
+// 全角 / 中日韩字符在终端里占两列：表格对齐必须按显示宽度算，不能只看 .length
+const WIDE_RE =
+  /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/
+
+export function stripAnsi(text) {
+  return String(text).replace(ANSI_RE, '')
+}
+
+/** 终端显示宽度：全角字符算 2 列 */
+export function displayWidth(text) {
+  let width = 0
+  for (const char of stripAnsi(text)) width += WIDE_RE.test(char) ? 2 : 1
+  return width
+}
+
+function padDisplay(text, width, align = 'left') {
+  const gap = Math.max(0, width - displayWidth(text))
+  if (!gap) return text
+  return align === 'right' ? ' '.repeat(gap) + text : text + ' '.repeat(gap)
+}
+
+/** 终端列数；非 TTY（pipe / CI）时按 80 列排 */
+export function terminalWidth() {
+  return process.stdout.columns || 80
+}
+
+/** 可组成「词」的 ASCII 字符：折行时尽量不把一个单词 / URL 拆开 */
+const WORD_CHAR_RE = /[A-Za-z0-9_@#$%&*+\-./:?=~\\^{}[\]]/
+
+/** 纯文本按显示宽度折行（中文按字、英文按词；彩色文本不折，避免把 ANSI 序列截断） */
+function wrapPlain(text, width) {
+  // 先切成「词 / 单字」单元：CJK 每字一个单元，连续的 ASCII 算一个词
+  const units = []
+  let word = ''
+  for (const char of Array.from(text)) {
+    if (/\s/.test(char)) {
+      if (word) {
+        units.push(word)
+        word = ''
+      }
+      units.push(char)
+      continue
+    }
+    if (WORD_CHAR_RE.test(char)) {
+      word += char
+      continue
+    }
+    if (word) {
+      units.push(word)
+      word = ''
+    }
+    units.push(char)
+  }
+  if (word) units.push(word)
+
+  const lines = []
+  let line = ''
+  let used = 0
+  const flush = () => {
+    if (!line) return
+    lines.push(line.trimEnd())
+    line = ''
+    used = 0
+  }
+
+  for (const unit of units) {
+    const unitWidth = displayWidth(unit)
+    // 比整行还宽的词（长 URL / 长英文）只好按字符拆
+    if (unitWidth > width) {
+      for (const char of Array.from(unit)) {
+        const charWidth = displayWidth(char)
+        if (used + charWidth > width) flush()
+        line += char
+        used += charWidth
+      }
+      continue
+    }
+    if (used + unitWidth > width) {
+      flush()
+      if (/^\s/.test(unit)) continue
+    }
+    line += unit
+    used += unitWidth
+  }
+  flush()
+  return lines.length ? lines : ['']
+}
+
+/**
+ * 渲染对齐表格（返回字符串，便于 formatOptions 之类需要拼接的场景）
+ * @param {Array<Array<string>>} rows 每行若干单元格；单元格可含颜色
+ * @param {{indent?: number, gap?: number, aligns?: Array<'left'|'right'>}} options
+ */
+export function renderTable(rows, { indent = 2, gap = 2, aligns = [] } = {}) {
+  const list = rows.filter((row) => Array.isArray(row) && row.length > 0)
+  if (!list.length) return ''
+
+  const columns = Math.max(...list.map((row) => row.length))
+  const widths = []
+  for (let index = 0; index < columns; index++) {
+    widths[index] = Math.max(...list.map((row) => displayWidth(row[index] ?? '')))
+  }
+
+  const prefix = ' '.repeat(indent)
+  const gapText = ' '.repeat(gap)
+  const maxWidth = terminalWidth()
+  const lines = []
+
+  for (const row of list) {
+    const last = row.length - 1
+    const lastAlign = aligns[last]
+    const cells = row.map((cell, index) => {
+      if (index !== last) return padDisplay(cell ?? '', widths[index], aligns[index] ?? 'left')
+      // 末列默认不补齐（避免行尾空格）；只有数字列显式右对齐时才向左补
+      return lastAlign === 'right' ? padDisplay(cell ?? '', widths[index], 'right') : (cell ?? '')
+    })
+
+    const line = prefix + cells.join(gapText)
+    const plainLast = typeof row[last] === 'string' && !row[last].includes('\u001b[')
+    const headWidth = last === 0 ? 0 : widths.slice(0, last).reduce((sum, width) => sum + width + gap, 0)
+    const available = maxWidth - indent - headWidth
+
+    // 只有末列是自由文本时才折行；数字列（右对齐）从不折
+    if (lastAlign !== 'right' && plainLast && available > 12 && displayWidth(line) > maxWidth) {
+      const wrapped = wrapPlain(row[last], available)
+      lines.push((prefix + cells.slice(0, last).join(gapText) + gapText + wrapped[0]).trimEnd())
+      for (const extra of wrapped.slice(1)) lines.push((prefix + ' '.repeat(headWidth) + extra).trimEnd())
+      continue
+    }
+    lines.push(line.trimEnd())
+  }
+
+  return lines.join('\n')
+}
+
 // 单行进度：只在 TTY 下原地刷新
 let progressActive = false
 
+/** 毫秒 → 便于阅读的耗时 */
+export function formatDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '0ms'
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`
+}
+
+/**
+ * 长文本按终端宽度折行；每行自身的缩进保留，续行对齐到同样位置
+ * @param {string} text 可含换行
+ * @param {{indent?: number}} options 外层还会再加的缩进
+ */
+export function wrapBlock(text, { indent = 0 } = {}) {
+  const limit = Math.max(24, terminalWidth() - indent)
+  const lines = []
+  for (const raw of String(text).split('\n')) {
+    if (!raw.trim()) {
+      lines.push('')
+      continue
+    }
+    const leading = /^\s*/.exec(raw)[0].length
+    const width = Math.max(12, limit - leading)
+    for (const piece of wrapPlain(raw.slice(leading), width)) lines.push(' '.repeat(leading) + piece)
+  }
+  return lines
+}
+
 export const log = {
-  title: (text) => console.log(`\n${c.bold(text)}`),
-  step: (text) => console.log(`${c.cyan('›')} ${text}`),
-  info: (text = '') => console.log(`  ${text}`),
-  ok: (text) => console.log(`${c.green('✓')} ${text}`),
-  warn: (text) => console.log(`${c.yellow('⚠')} ${text}`),
-  fail: (text) => console.error(`${c.red('✗')} ${text}`),
+  /** 分组标题：空行 + 粗体 + 等宽细线 */
+  title: (text) => {
+    console.log(`\n${c.bold(text)}`)
+    console.log(c.gray('─'.repeat(displayWidth(text))))
+  },
+  /** 细线；用于收尾 / 摘要前的分隔 */
+  rule: ({ indent = 0 } = {}) => {
+    const width = Math.max(12, Math.min(terminalWidth() - 2, 72) - indent)
+    console.log(c.gray(' '.repeat(indent) + '─'.repeat(width)))
+  },
+  /** 步骤行：可选 [index/total] 序号（构建链用） */
+  step: (text, { index, total, indent = 0 } = {}) => {
+    const order = index ? `${c.gray(`[${index}/${total}]`)} ` : ''
+    console.log(`${' '.repeat(indent)}${c.cyan('›')} ${order}${text}`)
+  },
+  /** 正文行，默认缩进 2 列 */
+  info: (text = '', { indent = 2 } = {}) => console.log(`${' '.repeat(indent)}${text}`),
+  /** 次要说明：整行降为灰色 */
+  hint: (text = '', { indent = 2 } = {}) => console.log(`${' '.repeat(indent)}${c.gray(text)}`),
+  /** 成功行；带 ms 时追加耗时 */
+  ok: (text, { indent = 0, ms } = {}) => {
+    const cost = ms === undefined ? '' : c.dim(`  ${formatDuration(ms)}`)
+    console.log(`${' '.repeat(indent)}${c.green('✓')} ${text}${cost}`)
+  },
+  warn: (text, { indent = 0 } = {}) => console.log(`${' '.repeat(indent)}${c.yellow('⚠')} ${text}`),
+  fail: (text, { indent = 0 } = {}) => console.error(`${' '.repeat(indent)}${c.red('✗')} ${text}`),
+  /** 状态图标（表格单元格用） */
+  mark: (level) => (level === 'ok' ? c.green('✓') : level === 'warn' ? c.yellow('⚠') : c.red('✗')),
   dim: (text) => console.log(c.gray(text)),
+  /** 对齐表格：见 renderTable */
+  table: (rows, options) => {
+    const text = renderTable(rows, options)
+    if (text) console.log(text)
+  },
   raw: (text = '') => console.log(text),
   progress: (text) => {
     if (!process.stdout.isTTY) return
@@ -151,18 +347,17 @@ export function parseArgs(argv, spec = {}) {
   return { positional, flags }
 }
 
-// 生成选项说明（用于 --help）
+// 生成选项说明（用于 --help）：左列 -a, --name <value>，右列描述，按显示宽度对齐
 export function formatOptions(spec) {
   const rows = Object.entries(spec).map(([name, def]) => {
     const type = def.type ?? 'boolean'
-    const left = type === 'boolean'
-      ? `--${name}${def.alias ? `, -${def.alias}` : ''}`
-      : `--${name} <value>${def.alias ? `, -${def.alias}` : ''}`
-    return [left, def.desc ?? '']
+    const parts = []
+    if (def.alias) parts.push(`${c.cyan(`-${def.alias}`)}${c.dim(',')}`)
+    parts.push(c.cyan(`--${name}`))
+    if (type !== 'boolean') parts.push(c.dim('<value>'))
+    return [parts.join(' '), def.desc ?? '']
   })
-  if (!rows.length) return ''
-  const width = Math.max(...rows.map(([left]) => left.length))
-  return rows.map(([left, desc]) => `  ${left.padEnd(width + 2)}${desc}`).join('\n')
+  return rows.length ? renderTable(rows) : ''
 }
 
 // ---------------- 交互 ----------------

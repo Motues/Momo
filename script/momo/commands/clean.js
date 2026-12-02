@@ -53,10 +53,11 @@ export default {
       return
     }
     let total = 0
-    for (const item of found) {
-      total += item.bytes
-      log.info(`${c.yellow('•')} ${item.path.padEnd(24)} ${c.gray(`${formatBytes(item.bytes)}  ${item.desc}`)}`)
-    }
+    for (const item of found) total += item.bytes
+    log.table(
+      found.map((item) => [c.yellow('•'), item.path, formatBytes(item.bytes), c.gray(item.desc)]),
+      { aligns: ['left', 'left', 'right', 'left'] },
+    )
     log.raw()
     log.info(`合计可释放 ${c.bold(formatBytes(total))}`)
 

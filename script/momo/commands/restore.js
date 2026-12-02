@@ -59,20 +59,28 @@ export default {
     const entries = await entriesOf(target.dir, manifest)
 
     log.title('从备份恢复')
-    log.info(`备份：${c.bold(target.name)}  ${c.gray(new Date(target.createdAt).toLocaleString('zh-CN', { hour12: false }))}`)
-    if (manifest?.git?.commit) log.info(`来源版本：${c.gray(`${manifest.git.branch}@${manifest.git.commit}`)}`)
-    log.info(`将恢复 ${entries.length} 项：${c.gray(entries.join('、'))}`)
-    if (target.bytes) log.info(c.gray(`备份大小 ${formatBytes(target.bytes)}`))
+    log.table([
+      ['备份', c.bold(target.name)],
+      ['时间', c.gray(new Date(target.createdAt).toLocaleString('zh-CN', { hour12: false }))],
+      ...(manifest?.git?.commit
+        ? [['来源版本', c.gray(`${manifest.git.branch}@${manifest.git.commit}`)]]
+        : []),
+      ['恢复项', `${entries.length} 项`],
+      ...(target.bytes ? [['备份大小', formatBytes(target.bytes)]] : []),
+    ])
+    log.raw()
     log.warn('当前同名文件会被覆盖')
 
     if (flags['dry-run']) {
       log.raw()
+      const rows = []
       for (const rel of entries) {
         const exists = await pathExists(join(target.dir, ...rel.split('/')))
-        log.info(`${exists ? c.green('✓') : c.yellow('⚠')} ${rel}${exists ? '' : c.gray('（备份中不存在，跳过）')}`)
+        rows.push([exists ? c.green('✓') : c.yellow('⚠'), rel, exists ? '' : c.gray('备份中不存在，跳过')])
       }
+      log.table(rows)
       log.raw()
-      log.dim('（--dry-run：未写入任何文件）')
+      log.hint('（--dry-run：未写入任何文件）')
       return
     }
 
@@ -100,7 +108,7 @@ export default {
     log.ok(`恢复完成，共 ${restored} 项（备份位于 ${relPath(target.dir)}）`)
     const depFiles = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'cms/package.json']
     if (entries.some((rel) => depFiles.includes(rel))) {
-      log.info(c.gray('建议执行 pnpm install 让依赖与配置保持一致'))
+      log.hint('建议执行 pnpm install 让依赖与配置保持一致')
     }
   },
 }

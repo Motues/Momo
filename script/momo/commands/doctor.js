@@ -124,22 +124,22 @@ export default {
     }
 
     log.title('环境检查')
-    for (const item of checks) {
-      const icon = item.level === 'ok' ? c.green('✓') : item.level === 'warn' ? c.yellow('⚠') : c.red('✗')
-      const detail = item.detail ? c.gray(`  ${item.detail}`) : ''
-      log.info(`${icon} ${item.title}${detail}`)
-    }
+    log.table(
+      checks.map((item) => [log.mark(item.level), item.title, item.detail ? c.gray(item.detail) : '']),
+      { gap: 2 },
+    )
 
     const failed = checks.filter((item) => item.level === 'fail')
     const warned = checks.filter((item) => item.level === 'warn')
     log.raw()
+    log.rule()
     if (failed.length) {
       log.fail(`${failed.length} 项需要处理`)
       process.exitCode = 1
     } else if (warned.length) {
       log.warn(`${warned.length} 项提示，其余正常`)
     } else {
-      log.ok('一切正常')
+      log.ok(`一切正常（${checks.length} 项检查）`)
     }
   },
 }
