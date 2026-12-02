@@ -1,7 +1,7 @@
 {
   "name": "momo",
   "type": "module",
-  "version": "26.11.29",
+  "version": "26.12.3",
   "engines": {
     "node": ">=24"
   },
