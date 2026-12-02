@@ -180,12 +180,12 @@ const lockedMinutes = t('privatePost.lockedMinutes', { m: '{m}' });
         GUARD_LOCK_AT,
         importAesKey,
         passwordLockRemaining,
+        parsePayload,
         PRIVATE_UNLOCKED_EVENT,
         readSessionKey,
         registerPasswordFailure,
         writeSessionKey,
         writeSessionMeta,
-        type PrivatePayload,
     } from '@utils/privatePostClient';
 
     interface UnlockedData {
@@ -306,10 +306,8 @@ const lockedMinutes = t('privatePost.lockedMinutes', { m: '{m}' });
             return;
         }
 
-        let payload: PrivatePayload;
-        try {
-            payload = JSON.parse(payloadNode.textContent || '') as PrivatePayload;
-        } catch {
+        const payload = parsePayload(payloadNode.textContent);
+        if (!payload) {
             showError(messages.missing);
             return;
         }

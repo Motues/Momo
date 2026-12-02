@@ -5,10 +5,11 @@
 // 1. 加密私密文章（必须在搜索索引之前：索引扫描的就是加密后的页面）
 // 2. 生成站内搜索索引
 // 3. 清理没有任何产物引用的图片
+// 4. 校验产物里没有明文私密内容（最后一道闸：任何一处泄漏都让构建失败）
 //
 // 顺序不能改；任一步失败都以非 0 退出，避免把半成品 / 明文产物留在 dist。
 //
-// 终端输出：步骤行由这里统一打印（[1/3] 序号 + 脚本名），子脚本只打自己的明细，
+// 终端输出：步骤行由这里统一打印（[1/4] 序号 + 脚本名），子脚本只打自己的明细，
 // 通过 MOMO_BUILD_STEP=1 传下去；单独运行子脚本时它仍会自己打标题。
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -20,6 +21,7 @@ const STEPS = [
     ['加密私密文章', 'script/encrypt-private-posts.mjs'],
     ['生成搜索索引', 'script/build-search-index.mjs'],
     ['清理未引用图片', 'script/prune-unused-images.mjs'],
+    ['校验私密产物', 'script/verify-private-dist.mjs'],
 ]
 
 // 参数透传给每个脚本（如 --dist <dir>），与单独运行它们时一致

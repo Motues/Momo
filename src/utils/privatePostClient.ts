@@ -151,6 +151,13 @@ export const PRIVATE_UNLOCKED_EVENT = 'momo:private-unlocked';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+const SUPPORTED_VERSION = 1;
+const MIN_ITERATIONS = 100_000;
+const MAX_ITERATIONS = 2_000_000;
+const SALT_BYTES = 16;
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+
 export function base64ToBytes(value: string): Uint8Array {
     const binary = atob(value);
     const bytes = new Uint8Array(binary.length);
@@ -166,6 +173,44 @@ export function bytesToBase64(bytes: Uint8Array): string {
         binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
     }
     return btoa(binary);
+}
+
+/**
+ * 解析并校验页面里的密文载荷。版本 / 迭代次数 / salt / iv / 密文长度都在这里过一遍：
+ * 校验不过就返回 null（界面按「内容缺失」处理），而不是拿一个畸形参数去跑 Web Crypto。
+ */
+export function parsePayload(raw: string | null | undefined): PrivatePayload | null {
+    if (!raw) return null;
+
+    let value: unknown;
+    try {
+        value = JSON.parse(raw);
+    } catch {
+        return null;
+    }
+    if (!value || typeof value !== 'object') return null;
+
+    const { v, iter, salt, iv, ct } = value as Partial<PrivatePayload>;
+    if (v !== SUPPORTED_VERSION) return null;
+    if (typeof iter !== 'number' || !Number.isInteger(iter)) return null;
+    if (iter < MIN_ITERATIONS || iter > MAX_ITERATIONS) return null;
+    if (typeof salt !== 'string' || typeof iv !== 'string' || typeof ct !== 'string') return null;
+
+    let saltBytes: Uint8Array;
+    let ivBytes: Uint8Array;
+    let ctBytes: Uint8Array;
+    try {
+        saltBytes = base64ToBytes(salt);
+        ivBytes = base64ToBytes(iv);
+        ctBytes = base64ToBytes(ct);
+    } catch {
+        return null;
+    }
+    if (saltBytes.length !== SALT_BYTES || ivBytes.length !== IV_BYTES || ctBytes.length <= TAG_BYTES) {
+        return null;
+    }
+
+    return { v: SUPPORTED_VERSION, iter, salt, iv, ct };
 }
 
 /** PBKDF2-SHA256 → 256 位原始密钥字节 */

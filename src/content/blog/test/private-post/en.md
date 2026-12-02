@@ -4,7 +4,7 @@ pubDate: 2026-12-01
 description: A test post for verifying the private post feature
 slugId: test/private-post
 category: Test
-draft: false
+draft: true
 image: ""
 password: "momo123"
 ---

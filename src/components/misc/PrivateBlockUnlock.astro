@@ -20,10 +20,10 @@
         GUARD_LOCK_AT,
         importAesKey,
         passwordLockRemaining,
+        parsePayload,
         readSessionKey,
         registerPasswordFailure,
         writeSessionKey,
-        type PrivatePayload,
     } from '@utils/privatePostClient';
 
     /** 同一次浏览里回到同一页不用再输密码；构建产物每次 salt 都会变，旧缓存自然失效 */
@@ -120,11 +120,11 @@
             return;
         }
 
-        let payload: PrivatePayload;
-        try {
-            payload = JSON.parse(payloadNode.textContent || '') as PrivatePayload;
-        } catch {
+        const payload = parsePayload(payloadNode.textContent);
+        if (!payload) {
             showError(messages.missing);
+            if (input) input.disabled = true;
+            if (button) button.disabled = true;
             return;
         }
 

@@ -4,7 +4,7 @@ pubDate: '2026-12-01'
 description: 这是一篇用于验证私密文章功能的测试文章
 slugId: test/private-post
 category: 测试
-draft: false
+draft: true
 image: ''
 pinTop: 0
 password: momo123

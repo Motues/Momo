@@ -32,8 +32,11 @@ const MANIFEST = join(ROOT, '.momo', 'private-assets.json');
 // 由 build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
 const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
 
-/** 必须与 src/utils/privatePostClient.ts 保持一致 */
-const ITERATIONS = 310_000;
+/**
+ * PBKDF2-SHA256 迭代次数；客户端按 payload.iter 解密，所以改这里不需要兼容旧产物。
+ * 私密内容的安全边界就是密码本身（密文可整页下载、离线爆破，前端「锁定」只是劝阻）。
+ */
+const ITERATIONS = 600_000;
 
 /** 私密页 root 标签 / template / 源文件路径 */
 const ROOT_TAG = /<[a-z][^>]*\bdata-private-post\b[^>]*>/i;
@@ -59,6 +62,36 @@ const assets = new Set();
 function fail(message) {
     log.fail(message, { indent: STEP_INDENT });
     process.exit(1);
+}
+
+/** 与浏览器解析 HTML 文本节点时一致的转义，用来比对「真实的标题」 */
+function escapeHtml(value) {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+/**
+ * 真实标题只可能出现在这四个位置（<title> / og:title / JSON-LD headline / 页头 h1）。
+ * 不走「整页 contains」：正文里随便一个词（latest 里的 test）都会误报。
+ */
+const TITLE_SLOTS = [
+    /<title>([\s\S]*?)<\/title>/i,
+    /<meta[^>]*\bproperty=["']og:title["'][^>]*\bcontent=["']([^"']*)["']/i,
+    /"headline"\s*:\s*"([^"]*)"/i,
+    /<h1\b[^>]*>([\s\S]*?)<\/h1>/i,
+];
+
+/** 标题是否仍以明文留在产物里（太短的标题不做判定，避免误伤站点名） */
+function titleLeaked(html, title) {
+    if (title.trim().length < 4) return false;
+    const escaped = escapeHtml(title);
+    return TITLE_SLOTS.some((pattern) => {
+        const value = html.match(pattern)?.[1] ?? '';
+        return value.includes(title) || value.includes(escaped);
+    });
 }
 
 function escapeJsonForScript(json) {
@@ -252,8 +285,8 @@ async function processPage(file) {
 
     const raw = await readFile(source, 'utf8');
     const { data } = matter(raw);
-    const password = String(data.password ?? '');
-    if (!password) fail(`frontmatter 没有 password：${relative(ROOT, source)}`);
+    const password = String(data.password ?? '').trim();
+    if (!password) fail(`frontmatter 没有 password（空白也算空）：${relative(ROOT, source)}`);
 
     const title = String(data.title ?? '');
     const description = String(data.description ?? '');
@@ -272,6 +305,13 @@ async function processPage(file) {
         fail(`页面仍残留 data-private-words / data-private-minutes：${page}`);
     }
     assertNoPlainBlocks(html, page);
+
+    // 标题 / 摘要在构建期就被打码（见 pages/[...locale]/blog/[...id].astro 的 masked）。
+    // 万一构建模式不对（如 astro build --mode development），真实标题会留在 <title> / h1 / JSON-LD 里：
+    // 正文已经进密文，这几个位置就不该再有它——命中就当场失败，不能带着泄漏发布。
+    if (titleLeaked(html, title)) {
+        fail(`私密文章的真实标题仍留在产物里（检查构建模式）：${page}`);
+    }
 
     collectAssets(body);
     await writeFile(file, html, 'utf8');

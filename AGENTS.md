@@ -100,7 +100,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 ## Build & deploy
 
-`pnpm build` runs `astro build`, then `node build.mjs`, which invokes `script/encrypt-private-posts.mjs` → `script/build-search-index.mjs` → `script/prune-unused-images.mjs`, in that order (the order lives in `build.mjs`). `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on pushes to `main`; `release.yml` handles releases. When deploying under a sub-path, update both `siteConfig.rootSiteUrl` and `site` in `astro.config.mjs`.
+`pnpm build` runs `astro build`, then `node build.mjs`, which invokes `script/encrypt-private-posts.mjs` → `script/build-search-index.mjs` → `script/prune-unused-images.mjs` → `script/verify-private-dist.mjs`, in that order (the order lives in `build.mjs`). `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on pushes to `main`; `release.yml` handles releases. When deploying under a sub-path, update both `siteConfig.rootSiteUrl` and `site` in `astro.config.mjs`.
 
 ## Versioning & updates
 
