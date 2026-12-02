@@ -306,7 +306,8 @@ const photoCoverOn = photoCoverEnabled();
         const REVEAL_TARGET_SELECTOR =
             '.markdown-content > *, .markdown-content > ul > li, .markdown-content > ol > li';
 
-        const settleRevealForHash = (hash) => {
+        /** 把 #hash 解析成页面里的元素；非法百分号编码时按字面 id 找 */
+        const findHashTarget = (hash) => {
             if (!hash) return null;
             let id = hash.replace(/^#/, '');
             try {
@@ -314,7 +315,11 @@ const photoCoverOn = photoCoverEnabled();
             } catch {
                 // 保留原样：非法百分号编码时按字面 id 找
             }
-            const target = id ? document.getElementById(id) : null;
+            return id ? document.getElementById(id) : null;
+        };
+
+        const settleRevealForHash = (hash) => {
+            const target = findHashTarget(hash);
             if (!target) return null;
 
             // 顶层块自带入场位移；块内目标（脚注 li 等）由外层块带着位移，落位的是外层
@@ -334,11 +339,8 @@ const photoCoverOn = photoCoverEnabled();
             return target;
         };
 
-        /** 把目标滚到视口中心；目标高于视口 75% 时退化为「顶栏下方」，从块首开始读 */
-        const alignHashTarget = (hash, behavior = 'instant') => {
-            const target = settleRevealForHash(hash);
-            if (!target) return null;
-
+        /** 目标应该在的滚动位置：视口居中；目标高于视口 75% 时退化为「顶栏下方」，从块首开始读 */
+        const targetScrollY = (target) => {
             const rect = target.getBoundingClientRect();
             const viewport = window.innerHeight;
             const documentTop = window.scrollY + rect.top;
@@ -355,13 +357,7 @@ const photoCoverOn = photoCoverEnabled();
                 expected = documentTop + rect.height / 2 - viewport / 2;
             }
 
-            expected = Math.min(Math.max(0, expected), maxScroll);
-            if (Math.abs(window.scrollY - expected) > 2) {
-                // 校正 / 落位必须 instant：auto 会跟随 CSS 的 scroll-behavior: smooth，
-                // 跟随校正会变成追不上的动画；只有用户点击同页锚点时才传 smooth
-                window.scrollTo({ top: expected, behavior });
-            }
-            return target;
+            return Math.min(Math.max(0, expected), maxScroll);
         };
 
         // swup 用 pushState 改 hash 时浏览器不会重算 :target，闪烁高亮必须由脚本补 class
@@ -390,27 +386,40 @@ const photoCoverOn = photoCoverEnabled();
         const prefersReducedMotion = () =>
             window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-        // smooth 只给「用户点击同页锚点」（脚注、搜索结果、标题 #）：首屏带 hash 与换页落位必须 instant
+        const SETTLE_TOLERANCE = 8;
+        const SETTLE_HARD_SNAP = 96;
+        const SETTLE_MAX_CORRECTIONS = 3;
+
         const followHash = (hash, { smooth = false } = {}) => {
             stopHashFollow();
-            if (!hash) return;
+
+            // 跳转前先把落点块放到位：这一步会强制一次布局，量到的位置才是最终位置。
+            // 之后的校正只读位置，不再重跑它（否则每补一次都要强制布局 + 打断入场过渡）。
+            const target = settleRevealForHash(hash);
+            if (!target) return;
 
             const scrollingSmooth = smooth && !prefersReducedMotion();
+            const settleBehavior = prefersReducedMotion() ? 'instant' : 'smooth';
+            const restY = () => targetScrollY(target);
+            const startY = window.scrollY;
+            const startedAt = performance.now();
+
             let stopped = false;
+            let landed = false;
             let flashed = false;
-            let intervalId;
-            let timeoutId;
-            let settleRaf;
-            let settleTimer;
-            let correcting = false;
+            /** 这次跟随期间页面是否真的动过（用来识别「别的滚动操作派发的 scrollend」） */
+            let moved = false;
+            let corrections = 0;
+            let endTimer = 0;
+            let stillRaf = 0;
 
             const stop = () => {
                 if (stopped) return;
                 stopped = true;
-                clearInterval(intervalId);
-                clearTimeout(timeoutId);
-                clearTimeout(settleTimer);
-                cancelAnimationFrame(settleRaf);
+                window.clearTimeout(endTimer);
+                cancelAnimationFrame(stillRaf);
+                document.removeEventListener('scrollend', onScrollEnd);
+                window.removeEventListener('scroll', onScrollMove);
                 window.removeEventListener('wheel', stop);
                 window.removeEventListener('touchmove', stop);
                 window.removeEventListener('pointerdown', stop);
@@ -422,79 +431,109 @@ const photoCoverOn = photoCoverEnabled();
                     stop();
                 }
             };
-            const tick = (behavior = 'instant', flashNow = true) => {
-                if (stopped) return false;
-                const target = alignHashTarget(hash, behavior);
-                if (!target) {
+            const onScrollMove = () => {
+                if (Math.abs(window.scrollY - startY) > 2) moved = true;
+            };
+
+            const correct = () => {
+                if (stopped || corrections >= SETTLE_MAX_CORRECTIONS) return;
+                if (!target.isConnected) {
                     stop();
-                    return false;
+                    return;
                 }
-                // 平滑滚动时把高亮推迟到落位那一刻再闪（否则 2s 的淡出大半消耗在路上）
-                if (flashNow && !flashed) {
+                const drift = restY() - window.scrollY;
+                if (Math.abs(drift) <= SETTLE_TOLERANCE) return;
+                corrections += 1;
+                window.scrollTo({
+                    top: restY(),
+                    // 大幅漂移（图片 / 字体把内容顶开）才瞬移，其余用一次短平滑补过去
+                    behavior: Math.abs(drift) > SETTLE_HARD_SNAP ? 'instant' : settleBehavior,
+                });
+            };
+
+            /** 落位：闪高亮 + 按容差收敛。只做一次，之后晚到的资源只走 correct() */
+            const land = () => {
+                if (stopped || landed || !target.isConnected) return;
+                landed = true;
+                if (!flashed) {
                     flashHashTarget(target);
                     flashed = true;
                 }
-                return true;
+                // 通知目录：把落点章节钉住（居中落位时它还在判定线下方，常规规则会算成上一节）
+                if (target.id) {
+                    document.dispatchEvent(new CustomEvent('momo:hash-target', { detail: { id: target.id } }));
+                }
+                correct();
             };
 
-            // 平滑滚动停下来之后才开始校正：滚动中途做 instant 对齐会把动画掐成一跳
-            const startCorrections = () => {
-                if (correcting || stopped) return;
-                correcting = true;
-                clearTimeout(settleTimer);
-                cancelAnimationFrame(settleRaf);
+            /** scrollend：平滑滚动真正结束时才会派发 */
+            function onScrollEnd() {
+                // 没动过 / 刚发起就派发：说明是别的滚动操作（swup 的锚点处理会顺手滚一下）
+                if (stopped || !moved || performance.now() - startedAt < 100) return;
+                document.removeEventListener('scrollend', onScrollEnd);
+                window.clearTimeout(endTimer);
+                // 再让一帧：scrollend 与浏览器收尾同帧时，等它画完再量
+                requestAnimationFrame(land);
+            }
 
+            /** 没有 scrollend 的浏览器：连续 8 帧不动、且确实动过，才算落位 */
+            const watchStillEnd = () => {
                 let lastY = window.scrollY;
-                const correct = () => {
+                let still = 0;
+                let shifted = false;
+                const tick = () => {
                     if (stopped) return;
-                    // 位置还在变（平滑滚动没走完 / 用户自己在滚）就先不动，下一轮再看
-                    if (Math.abs(window.scrollY - lastY) < 1) tick();
-                    lastY = window.scrollY;
+                    const y = window.scrollY;
+                    if (Math.abs(y - lastY) >= 1) shifted = true;
+                    still = Math.abs(y - lastY) < 1 ? still + 1 : 0;
+                    lastY = y;
+                    if (shifted && still >= 8 && performance.now() - startedAt > 100) {
+                        land();
+                        return;
+                    }
+                    stillRaf = requestAnimationFrame(tick);
                 };
-                correct();
-                intervalId = setInterval(correct, 300);
-                timeoutId = setTimeout(stop, 3000);
+                stillRaf = requestAnimationFrame(tick);
             };
 
             activeHashFollow = stop;
-
-            if (scrollingSmooth) {
-                if (tick('smooth', false)) {
-                    // 连续 3 帧位置不变即视为滚完；1200ms 兜底（后台标签页里 rAF 会停摆）
-                    let lastY = window.scrollY;
-                    let still = 0;
-                    const watch = () => {
-                        if (stopped) return;
-                        const y = window.scrollY;
-                        still = Math.abs(y - lastY) < 1 ? still + 1 : 0;
-                        lastY = y;
-                        if (still >= 3) {
-                            startCorrections();
-                            return;
-                        }
-                        settleRaf = requestAnimationFrame(watch);
-                    };
-                    settleRaf = requestAnimationFrame(watch);
-                    settleTimer = setTimeout(startCorrections, 1200);
-                }
-            } else {
-                tick();
-                intervalId = setInterval(tick, 300);
-                timeoutId = setTimeout(stop, 3000);
-            }
-
+            window.addEventListener('scroll', onScrollMove, { passive: true });
             window.addEventListener('wheel', stop, { passive: true });
             window.addEventListener('touchmove', stop, { passive: true });
             window.addEventListener('pointerdown', stop, { passive: true });
             window.addEventListener('keydown', onKeyDown);
-            // ⚠️ 不能把 tick 直接当监听器：事件对象会被当成 behavior 传进 scrollTo
-            const lateTick = () => {
-                // 平滑滚动还没走完时先不动，落位后的校正会补上
-                if (scrollingSmooth && !correcting) return;
-                tick();
+            // 图片 / 字体晚到会改变目标上方的位置：只在已经落位之后补，
+            // 动画途中插一脚正是「落位卡一下」的来源
+            const lateCorrect = () => {
+                if (landed) correct();
             };
-            window.addEventListener('load', lateTick, { once: true });
-            document.fonts?.ready.then(lateTick).catch(() => {});
+            window.addEventListener('load', lateCorrect, { once: true });
+            document.fonts?.ready.then(lateCorrect).catch(() => {});
+
+            const expected = restY();
+            if (Math.abs(window.scrollY - expected) <= 2) {
+                // 本来就在落点上：不会有滚动，也就不会有 scrollend
+                land();
+                return;
+            }
+
+            window.scrollTo({ top: expected, behavior: scrollingSmooth ? 'smooth' : 'instant' });
+
+            if (!scrollingSmooth) {
+                // instant：下一帧就已经在最终位置（浏览器原生的 #hash 跳转可能还要晚一点，交给校正）
+                requestAnimationFrame(land);
+                return;
+            }
+
+            if ('onscrollend' in document) {
+                document.addEventListener('scrollend', onScrollEnd);
+                // 兜底：浏览器没派发 scrollend（动画被接管 / 时钟异常）时，4 秒后强制落位
+                endTimer = window.setTimeout(() => {
+                    if (!landed) land();
+                }, 4000);
+            } else {
+                watchStillEnd();
+            }
         };
 
         // 同页锚点（搜索结果 / 目录 / 脚注回跳）：先在 capture 阶段落位，再用平滑滚动跳过去

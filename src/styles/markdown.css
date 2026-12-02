@@ -855,6 +855,11 @@ rt {
   border-radius: var(--momo-radius-xs);
 }
 
+.markdown-content :is(h1, h2)[data-search-anchor]:target,
+.markdown-content :is(h1, h2).is-search-target {
+  border-radius: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .markdown-content [data-search-anchor]:target,
   .markdown-content .is-search-target {
