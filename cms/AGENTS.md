@@ -24,7 +24,7 @@ Open **http://localhost:5188** (single port: Hono serves the API, Vite the SPA, 
 - **Bulk actions** (list page): off by default; once enabled you can select all filtered posts, change category, pin, publish / draft, delete (with confirmation) or export Markdown (ZIP, every language version); failures are listed and stay selected.
 - **Media library** (`#/media`): browses images under `src/content/blog/**` and `public/**`, grouped by post folder or directory, with "blog order / id order" sorting. Upload is a drop-in dialog: pick a target post (files land in `<post folder>/images/`, referenced as `./images/xxx.png`) or a public directory, drag files in, and get copyable Markdown per image — with a 40–100 quality slider (default 82) that estimates compressed sizes live; uploads compress images whose long edge exceeds 2400px and dedupe by sha256. Card details offer copy Markdown / alt / path, replace in place, move, rename and delete, plus reference lookup and an unused-image scan.
 - **Editor**: source on the left, **live preview** on the right (500ms debounce, incremental), the page fixed to 100vh with each pane scrolling on its own. A single-row icon toolbar (bold / italic / underline / link / image / media / quote / code / math / alert) with a "more" menu for Typst / GitHub / music / ruby / collapsible / rainbow; link and alert are split buttons, and both wrap a selection or insert at the caret.
-- **Post info dialog**: frontmatter lives in a header dialog (title / date / category / slugId / cover / description / draft / pinned), with a cover thumbnail that opens the media picker.
+- **Post info dialog**: frontmatter lives in a header dialog (title / date / category / slugId / cover / description / private + password / draft / pinned), with a cover thumbnail that opens the media picker. Category is a combo select; the password input stays disabled until 私密文章 is on (turning it off clears the field, and saving with it on but empty is refused).
 - **Drag to reorder images** in the preview: consecutive images (a collage group) can be dragged into a new order, and the source `![]()` blocks are rewritten and re-rendered — one Ctrl+Z undoes the whole move.
 - **Autosave**: the editor writes to disk every 60 seconds when there are changes and no save is in flight; it shows as a header hint, with no toast and no re-render.
 - Also: language tabs, open the post folder in the file manager, folder moves when a slugId changes, delete confirmation and unsaved-changes warning, dark mode following the system.
@@ -90,7 +90,7 @@ cms/
 
 ## Tests
 
-`smoke.mjs` is a jsdom end-to-end smoke suite: it really clicks "new post" → fills title / path / custom category → edits → previews → saves → deletes, and also covers the bulk-mode toggle, media library rendering and upload dialog, the editor's media picker, and the preview image-group metadata plus the pure reorder rewrite functions. Start the server first:
+`smoke.mjs` is a jsdom end-to-end smoke suite: it really clicks "new post" → fills title / path / custom category → edits → previews → saves → deletes, and also covers the bulk-mode toggle, media library rendering and upload dialog, the editor's media picker and post info dialog (private toggle / password, category combo), and the preview image-group metadata plus the pure reorder rewrite functions. Start the server first:
 
 ```bash
 pnpm cms --no-blog        # terminal 1: start the server

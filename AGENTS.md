@@ -19,7 +19,7 @@ A minimal Astro blog template (Simplified Chinese / English) — monochrome pale
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Blog dev server → http://localhost:4321 |
-| `pnpm build` | `astro build` + search index + prune unreferenced images → `dist/` |
+| `pnpm build` | `astro build` then `node build.mjs` (encrypt private posts → search index → prune unreferenced images) → `dist/` |
 | `pnpm preview` | Preview the build (search works only after a build) |
 | `pnpm cms` | CMS → http://localhost:5188, starts the blog dev server too; normal logs go to `.momo/*.log`, only errors reach the terminal |
 | `pnpm momo <cmd>` | Repo CLI: `backup` / `restore` / `update` / `new` / `clean` / `doctor` / `audit` |
@@ -37,14 +37,14 @@ See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-exp
 | `src/utils/` | contentUtils, urlUtils, seo, pageInit, reveal, scrollLock, rss, image helpers |
 | `src/styles/` | `variables.css` (tokens), `components.css` (shared classes), `markdown.css` (prose), `design.css` (design page) |
 | `src/i18n/` | `key.ts` is the translation contract; language files live in `language/` |
-| `script/momo/`, `script/cms.mjs` | Zero-dependency CLI and the `pnpm cms` launcher |
+| `script/momo/`, `script/cms.mjs`, `build.mjs` | Zero-dependency CLI, the `pnpm cms` launcher, and the post-build step chain |
 | `cms/` | Separate package: `server/` (Hono) + `src/` (TypeScript SPA) |
 
 ## Content conventions
 
 - **Posts** live in `src/content/blog/<path>/<lang>.md`: one folder per post, the file name is the language (`zh-cn` / `en`), translations sit side by side; files starting with `_` are ignored.
 - **Standalone pages** live in `src/content/spec/<name>/<lang>.md` (`about`, `friends`) and are read by `getSpec` from `@utils/contentUtils`, without the blog schema.
-- **Frontmatter**: `title`, `pubDate`, `slugId` (post identity, matches the comment system's `postSlug`, independent of the folder path) are required; `draft`, `description`, `image` (relative to the post folder like `./cover.jpg`, or a `/`-prefixed public path), `category`, `pinTop` are optional. **New fields must be mirrored in the types and the docs.**
+- **Frontmatter**: `title`, `pubDate`, `slugId` (post identity, matches the comment system's `postSlug`, independent of the folder path) are required; `draft`, `description`, `image` (relative to the post folder like `./cover.jpg`, or a `/`-prefixed public path), `category`, `pinTop`, `password` are optional. **New fields must be mirrored in the types and the docs.**
 - A post's images live in its folder (CMS uploads land in `images/` and are referenced as `./images/xxx.png`); assets in `public/` are referenced as `/xxx`.
 
 ## Markdown & plugins
@@ -99,7 +99,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 ## Build & deploy
 
-`pnpm build` must run `astro build` → search index → prune unreferenced images, in that order. `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on pushes to `main`; `release.yml` handles releases. When deploying under a sub-path, update both `siteConfig.rootSiteUrl` and `site` in `astro.config.mjs`.
+`pnpm build` runs `astro build`, then `node build.mjs`, which invokes `script/encrypt-private-posts.mjs` → `script/build-search-index.mjs` → `script/prune-unused-images.mjs`, in that order (the order lives in `build.mjs`). `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on pushes to `main`; `release.yml` handles releases. When deploying under a sub-path, update both `siteConfig.rootSiteUrl` and `site` in `astro.config.mjs`.
 
 ## Versioning & updates
 

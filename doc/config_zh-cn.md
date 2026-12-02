@@ -90,3 +90,14 @@
 * `translation.ts`：`i18nit(lang)` 返回 `t(key, params)` 翻译函数，支持 `{name}` 形式的参数替换，缺失时回退默认语言
 
 **各个页面的 Cover 文案（`cover.title` / `cover.subTitle`）已经移动到 `src/config.ts` 的 `i18nConfig.translations` 中**，`src/i18n/language/*.ts` 会直接引用它，因此修改首页、归档、关于、友链页的大标题和副标题时，请改 `src/config.ts`，不需要再改语言文件。
+
+## 文章 frontmatter
+
+文章 frontmatter 的 schema 在 `src/content.config.ts`。除必需的 `title`、`pubDate`、`slugId` 外，还可以使用：
+
+* `draft`：草稿，生产构建不输出
+* `description`：文章摘要，用于列表与 SEO
+* `image`：封面图，相对文章目录（如 `./cover.jpg`）或以 `/` 开头的 public 路径
+* `category`：分类
+* `pinTop`：置顶权重，越大越靠前
+* `password`：访问密码。

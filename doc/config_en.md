@@ -92,3 +92,14 @@ The i18n files live in `src/i18n/`:
 * `translation.ts`: `i18nit(lang)` returns a `t(key, params)` function with `{name}` style parameter substitution and a fallback to the default language
 
 **The Cover text of each page (`cover.title` / `cover.subTitle`) has moved into `i18nConfig.translations` in `src/config.ts`.** The files under `src/i18n/language/` simply reference it, so to change the title or subtitle of the home, archive, about or friends page, edit `src/config.ts` instead of the language files.
+
+## Post frontmatter
+
+The post frontmatter schema lives in `src/content.config.ts`. Besides the required `title`, `pubDate` and `slugId`, these fields are available:
+
+* `draft`: draft post, not emitted by a production build
+* `description`: summary used in lists and SEO
+* `image`: cover image, relative to the post folder (e.g. `./cover.jpg`) or a `/`-prefixed public path
+* `category`: category
+* `pinTop`: pin weight, higher comes first
+* `password`: access password. 
