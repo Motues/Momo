@@ -2,7 +2,7 @@
  * 从已注入的正文 DOM 采集标题，结构与 Astro `render()` 返回的 `MarkdownHeading` 一致。
  *
  * 只服务于私密文章：标题文字与锚点都在密文里，构建期拿不到 `headings`，
- * 解锁注入正文后按实际 DOM 重建目录（见 TOC.svelte / FabMenu.astro）。
+ * 解锁注入正文后按实际 DOM 重建目录（见 TOC.astro / FabMenu.astro）。
  */
 
 export interface CollectedHeading {

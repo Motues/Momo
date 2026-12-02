@@ -1,6 +1,6 @@
 ---
 import MainPageLayout from '@layouts/MainPageLayout.astro'
-import ArchivePanel from '@components/ArchivePanel.svelte'
+import ArchivePanel from '@components/ArchivePanel.astro'
 import FabMenu from '@components/control/FabMenu.astro'
 import { siteConfig } from '@/config'
 import { getBlogEntrySort } from '@utils/contentUtils'
@@ -24,10 +24,10 @@ const archiveItems = allBlogPosts.map((post) => ({
     id: post.id,
     isFallback: post.isFallback ?? false,
     private: !!post.data.password,
-    // 解锁后客户端按源文件路径读回真实标题（见 ArchivePanel）
+    // 解锁后客户端按源文件路径读回真实标题（见 ArchivePanel.astro / archiveClient）
     source: post.data.password ? post.filePath : undefined,
     data: {
-        // 私密文章的真实标题不能进构建产物（它会随 Svelte props 序列化进 HTML）
+        // 私密文章的真实标题不能进构建产物（它会被直接渲染进 HTML）
         title: post.data.password ? t("privatePost.lockedTitle") : post.data.title,
         pubDate: post.data.pubDate,
         category: post.data.category,
@@ -41,7 +41,6 @@ const pageDescription = `${t("cover.title.archive")} - ${t("cover.subTitle.archi
 
 <MainPageLayout title={pageTitle} lang={currentLang} description={pageDescription}>
     <ArchivePanel
-        client:visible
         sortedPosts={archiveItems}
         currentLang={currentLang}
         defaultLocale={i18n!.defaultLocale}

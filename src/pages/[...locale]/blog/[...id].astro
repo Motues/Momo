@@ -7,7 +7,7 @@ import PrivatePost from '@components/misc/PrivatePost.astro'
 import ImageModule from '@components/misc/ImageModule.astro'
 import ReadingProgress from '@components/control/ReadingProgress.astro'
 import FabMenu from '@components/control/FabMenu.astro'
-import TOC from '@components/TOC.svelte'
+import TOC from '@components/TOC.astro'
 import LicenseCard from '@components/misc/LicenseCard.astro'
 import Comments from '@components/comment/Comments.svelte'
 import Twikoo from '@components/comment/thirdparty/twikoo.astro'
@@ -224,7 +224,7 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
         {siteConfig.theme.readingProgress && <ReadingProgress />}
         {
             siteConfig.toc.enable &&
-            <TOC headings={isPrivate ? [] : headings} language={currentLang} client:idle/>
+            <TOC headings={isPrivate ? [] : headings} language={currentLang} />
         }
         <FabMenu headings={isPrivate ? [] : headings} showComment={siteConfig.comments.enable} showBackBottom={!siteConfig.comments.enable}/>
     </div>

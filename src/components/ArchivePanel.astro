@@ -1,0 +1,249 @@
+---
+import i18nit from '@i18n/translation';
+import { formatMonthDay } from '@/utils/time';
+import { blogPostUrl } from '@utils/urlUtils';
+
+interface ArchiveItem {
+  id: string;
+  isFallback: boolean;
+  private: boolean;
+  /** 私密文章的源文件路径：解锁后按它读回真实标题 */
+  source?: string;
+  data: {
+    title: string;
+    pubDate: Date | string;
+    category?: string;
+  };
+}
+
+interface Props {
+  sortedPosts?: ArchiveItem[];
+  currentLang?: string;
+  defaultLocale?: string;
+}
+
+const { sortedPosts = [], currentLang = 'zh-cn', defaultLocale = 'zh-cn' } = Astro.props;
+const t = i18nit(currentLang);
+
+/** 未分类统一用字符串 'undefined'（与迁移前一致，也是 ?category=undefined 的取值） */
+const categoryOf = (post: ArchiveItem) => post.data.category || 'undefined';
+
+const categories = [...new Set(sortedPosts.map(categoryOf))].sort();
+
+const postsByYear = sortedPosts.reduce<Record<string, ArchiveItem[]>>((acc, post) => {
+  const year = String(new Date(post.data.pubDate).getFullYear());
+  (acc[year] ??= []).push(post);
+  return acc;
+}, {});
+const years = Object.keys(postsByYear).sort((a, b) => Number(b) - Number(a));
+
+// 计数文案：{count} 换成哨兵，筛选后脚本只替换数字（不把整个 translation chunk 带到客户端）
+const countTemplate = t('cover.subTitle.archive', { count: '__COUNT__' });
+const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
+---
+
+<div class="archives mx-auto w-full max-w-[var(--page-width)]">
+    <div class="text-center pt-5 pb-10 max-w-[var(--page-width)] mx-auto md:mt-0 mt-28">
+        <h1 class="text-[var(--text-color)] text-3xl py-5 font-bold">{t('header.archive')}</h1>
+        <p class="text-[var(--text-color-70)] font-bold">
+            <span id="archive-count" data-template={countTemplate}>{countText}</span>
+        </p>
+    </div>
+
+    <div class="py-6 mx-auto text-[var(--text-color)]" id="archive-content">
+        {years.map((year) => (
+            <section class="mb-4" data-year={year}>
+                <h2 data-reveal="pop" class="text-2xl font-bold py-4 text-[var(--text-color)] flex items-center">
+                    {/* 年份标题整块可点：折叠 / 展开该年的文章列表 */}
+                    <button
+                        type="button"
+                        class="archive-year-toggle"
+                        data-year-toggle={year}
+                        aria-expanded="true"
+                        aria-controls={`archive-year-${year}`}
+                    >
+                        <span class="w-1 h-6 bg-[var(--link-color)] rounded-full"></span>
+                        <span>{year}</span>
+                        <svg
+                            class="archive-year-chevron"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path d="m6 9 6 6 6-6"></path>
+                        </svg>
+                    </button>
+                </h2>
+
+                <div id={`archive-year-${year}`} class="space-y-2" data-year-body={year}>
+                    {postsByYear[year].map((post, index) => (
+                        <div
+                            data-post-row
+                            data-post-id={post.id}
+                            data-category={categoryOf(post)}
+                            data-year={year}
+                            data-private={post.private ? 'true' : undefined}
+                            data-source={post.source}
+                            data-reveal="pop"
+                            data-reveal-delay={String(Math.min(index, 5) * 50)}
+                        >
+                            <a href={blogPostUrl(currentLang, post.id)} class="momo-row group">
+                                <span class="text-[var(--text-color-70)] min-w-[80px] md:min-w-[120px]">
+                                    {formatMonthDay(post.data.pubDate, currentLang)}
+                                </span>
+
+                                <span class="text-lg group-hover:pl-2 group-hover:text-[var(--link-color)] group-hover:font-bold transition-[padding-left,color,font-weight] duration-200 flex-1 group-active:text-[var(--link-color)]">
+                                    {/* 私密文章：构建期只写占位文案，解锁后脚本写 textContent（连带移除锁图标） */}
+                                    <span data-post-title>
+                                        {post.private && (
+                                            <svg
+                                                class="archive-lock"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="2"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                                aria-hidden="true"
+                                            >
+                                                <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+                                                <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />
+                                            </svg>
+                                        )}
+                                        {post.data.title}
+                                    </span>
+                                    {post.isFallback && (
+                                        <span class="inline-block px-1 ml-2 text-xs font-mono uppercase bg-[var(--button-hover-color)] rounded border border-[var(--button-border-color)]">
+                                            {defaultLocale}
+                                        </span>
+                                    )}
+                                </span>
+
+                                <span class="hidden md:flex items-center font-mono text-sm text-[var(--text-color-70)]">
+                                    {/* fa6-solid:hashtag 的内联版本（path 取自 @iconify-json/fa6-solid，随 SSR 到达，无第三方请求） */}
+                                    <svg
+                                        class="mr-1"
+                                        width="1em"
+                                        height="1em"
+                                        viewBox="0 0 512 512"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M181.3 32.4c17.4 2.9 29.2 19.4 26.3 36.8l-9.8 58.8h95.1l11.5-69.3c2.9-17.4 19.4-29.2 36.8-26.3s29.2 19.4 26.3 36.8l-9.7 58.8H416c17.7 0 32 14.3 32 32s-14.3 32-32 32h-68.9l-21.3 128H384c17.7 0 32 14.3 32 32s-14.3 32-32 32h-68.9l-11.5 69.3c-2.9 17.4-19.4 29.2-36.8 26.3s-29.2-19.4-26.3-36.8l9.8-58.7h-95.1l-11.5 69.3c-2.9 17.4-19.4 29.2-36.8 26.3s-29.2-19.4-26.3-36.8l9.6-58.9H32c-17.7 0-32-14.3-32-32s14.3-32 32-32h68.9l21.3-128H64c-17.7 0-32-14.3-32-32s14.3-32 32-32h68.9l11.5-69.3c2.9-17.4 19.4-29.2 36.8-26.3zm5.8 159.6l-21.3 128h95.1l21.3-128z" />
+                                    </svg>
+                                    {post.data.category || t('pagecard.uncategorized')}
+                                </span>
+                            </a>
+                        </div>
+                    ))}
+                </div>
+            </section>
+        ))}
+    </div>
+</div>
+
+<aside
+    id="category-sidebar"
+    class="hidden lg:block absolute left-[var(--toc-offset-left)] top-70 bottom-0 w-[var(--category-width)]"
+>
+    <div class="sticky top-24">
+        <div class="flex items-center gap-2 text-[var(--text-color)] font-bold mb-4 border-b border-[var(--button-border-color)] pb-2 uppercase tracking-wider">
+            <svg class="text-xs" width="1em" height="1em" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true">
+                <path d="M181.3 32.4c17.4 2.9 29.2 19.4 26.3 36.8l-9.8 58.8h95.1l11.5-69.3c2.9-17.4 19.4-29.2 36.8-26.3s29.2 19.4 26.3 36.8l-9.7 58.8H416c17.7 0 32 14.3 32 32s-14.3 32-32 32h-68.9l-21.3 128H384c17.7 0 32 14.3 32 32s-14.3 32-32 32h-68.9l-11.5 69.3c-2.9 17.4-19.4 29.2-36.8 26.3s-29.2-19.4-26.3-36.8l9.8-58.7h-95.1l-11.5 69.3c-2.9 17.4-19.4 29.2-36.8 26.3s-29.2-19.4-26.3-36.8l9.6-58.9H32c-17.7 0-32-14.3-32-32s14.3-32 32-32h68.9l21.3-128H64c-17.7 0-32-14.3-32-32s14.3-32 32-32h68.9l11.5-69.3c2.9-17.4 19.4-29.2 36.8-26.3zm5.8 159.6l-21.3 128h95.1l21.3-128z" />
+            </svg>
+            <span>{t('category')}</span>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+            {categories.map((category) => (
+                <button type="button" class="momo-chip" data-category={category} aria-current="false">
+                    {category === 'undefined' ? t('pagecard.uncategorized') : category}
+                </button>
+            ))}
+        </div>
+    </div>
+</aside>
+
+<style>
+    /* 年份标题整块可点：把色条 / 年份 / 箭头一起包进 button，视觉上与原来的 h2 一致 */
+    .archive-year-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: var(--momo-radius-sm);
+        background: none;
+        color: inherit;
+        font: inherit;
+        line-height: inherit;
+        cursor: pointer;
+        transition: color var(--momo-t-fast) var(--momo-ease-out);
+    }
+
+    .archive-year-toggle:hover {
+        color: var(--link-color);
+    }
+
+    .archive-year-toggle:focus-visible {
+        outline: 2px solid var(--link-color);
+        outline-offset: 4px;
+    }
+
+    .archive-year-chevron {
+        width: 1rem;
+        height: 1rem;
+        flex: none;
+        /* 默认可见：触屏 / 没有 hover 的设备只有这一种状态，箭头是「可折叠」的唯一提示。
+           桌面端由下面的 @media (hover: hover) 覆盖成「悬停 / 键盘聚焦才出现」。
+           ⚠️ 只动 opacity（不动 display / width）：显隐时标题宽度不跳，展开收起也仍然靠旋转表达。 */
+        opacity: 0.8;
+        transition:
+            transform var(--momo-t-base) var(--momo-ease-out),
+            opacity var(--momo-t-fast) var(--momo-ease-out);
+    }
+
+    /* 折叠后箭头指向右侧，一眼能看出「还能展开」 */
+    .archive-year-toggle[aria-expanded='false'] .archive-year-chevron {
+        transform: rotate(-90deg);
+    }
+
+    /* 有精确指针 + 支持悬停的桌面端：箭头平时藏起来，悬停整块年份标题才浮现。
+       :focus-visible 一并处理，否则纯键盘用户永远看不到这个提示（键盘激活也算桌面用法）。 */
+    @media (hover: hover) and (pointer: fine) {
+        .archive-year-chevron {
+            opacity: 0;
+        }
+
+        .archive-year-toggle:hover .archive-year-chevron,
+        .archive-year-toggle:focus-visible .archive-year-chevron {
+            opacity: 1;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .archive-year-chevron {
+            transition-duration: 1ms;
+        }
+    }
+
+    .archive-lock {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        margin-right: 0.35rem;
+        vertical-align: -0.12em;
+    }
+</style>
+
+<script>
+    import { registerPageInit } from '@utils/pageInit';
+    import { initArchive } from '@utils/archiveClient';
+
+    registerPageInit(initArchive);
+</script>

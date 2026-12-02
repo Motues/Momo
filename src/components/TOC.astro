@@ -1,0 +1,109 @@
+---
+import { siteConfig } from '@/config';
+import i18nit from '@i18n/translation';
+import type { MarkdownHeading } from 'astro';
+
+interface Props {
+  headings?: MarkdownHeading[];
+  language: string;
+}
+
+const { headings = [], language } = Astro.props;
+const t = i18nit(language);
+
+const depthLimit = siteConfig.toc?.depth || 2;
+// 与迁移前一致：minDepth = 最浅标题，maxDepth = minDepth + depth，只保留 depth < maxDepth
+const minDepth = headings.length > 0 ? Math.min(...headings.map((heading) => heading.depth)) : 0;
+const maxDepth = minDepth + depthLimit;
+const visibleHeadings = headings.filter((heading) => heading.depth < maxDepth);
+
+// 高亮「弹簧」的初始值（activeIndex = -1）：与 tocClient 的 opacityFor 同一公式
+const initialOpacity = (index: number) =>
+  Math.round(Math.max(0.2, 1 - Math.abs(index + 1) * 0.2) * 100) / 100;
+---
+
+<div
+  id="toc-root"
+  data-toc-root
+  data-toc-headings={JSON.stringify(headings)}
+  data-toc-depth={depthLimit}
+  data-toc-title={t('toc')}
+>
+  {visibleHeadings.length > 0 && (
+    <aside
+      id="toc-sidebar"
+      aria-hidden="true"
+      class="fixed top-20 w-[var(--toc-width)] left-[var(--toc-offset-left)] z-10 hidden lg:block text-[var(--text-color)] transition-[opacity,visibility] duration-300 opacity-0 invisible pointer-events-none"
+    >
+      <div class="flex flex-col h-[50vh] bg-transparent">
+        <h2 id="toc-heading" class="text-lg font-bold mb-2 uppercase tracking-widest">
+          {t('toc')}
+        </h2>
+
+        <ul
+          id="toc-list"
+          class="overflow-y-auto space-y-2 pr-4 no-scrollbar"
+          style="scrollbar-width: none; scroll-behavior: smooth;"
+        >
+          {visibleHeadings.map((heading, index) => (
+            <li>
+              <a
+                href={`#${heading.slug}`}
+                class="block py-1 text-sm transition-colors duration-300 hover:text-[var(--link-color)]"
+                style={`padding-left: ${(heading.depth - minDepth) * 1.2}rem; opacity: ${initialOpacity(index)};`}
+              >
+                {heading.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </aside>
+  )}
+</div>
+
+<style is:global>
+  /* 显隐：SSR 是 opacity-0 invisible，脚本切 is-visible 点亮。
+     id 选择器优先级高于工具类，所以模板里那串类名可以原样保留。
+     visibility 是离散插值：显示立刻可见，隐藏等 300ms 过渡跑完。 */
+  #toc-sidebar.is-visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  /* 隐藏滚动条但保留功能 */
+  #toc-sidebar .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* 每一项单行省略；颜色过渡沿用 300ms，opacity 由脚本按「与当前章节的距离」写内联值 */
+  #toc-sidebar a {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition:
+      color 300ms cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 260ms var(--momo-ease-out);
+  }
+
+  /* 选中项字重由类承担，避免逐帧写 inline style 带动整列重排 */
+  #toc-sidebar a.is-active {
+    font-weight: 700;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #toc-sidebar,
+    #toc-sidebar a {
+      transition-duration: 1ms;
+    }
+  }
+</style>
+
+<script>
+  import { registerPageInit } from '@utils/pageInit';
+  import { initToc } from '@utils/tocClient';
+
+  registerPageInit(initToc);
+</script>
