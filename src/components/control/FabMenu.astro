@@ -118,6 +118,7 @@ const hasToc = tocHeadings.length > 0;
 import { registerPageInit } from '@utils/pageInit';
 import { subscribeScroll } from '@utils/scrollBus';
 import { collectHeadings } from '@utils/headings';
+import { createTocTracker } from '@utils/tocTracker';
 
 // 本脚本带 src（模块表去重 ⇒ 换页不会重跑），而 FabMenu 在 swup 容器内、每次换页 DOM 全新：
 // 初始化挂在 registerPageInit 上，监听器统一存进全局注册表，每次先解绑再绑定。
@@ -136,6 +137,10 @@ function initFabMenu() {
   const closeToc = document.getElementById('closeToc');
   // 每次 syncToc 重新采集：私密文章解锁后目录项是新建的
   let tocLinks = [];
+  /** 目录项锚点：定位器只认 slug（见 @utils/tocTracker），列表重建后一起换 */
+  let tocEntries = [];
+  /** 上一次写入高亮的索引：只动新旧两项，避免每次切换遍历整列 */
+  let tocActiveIndex = -1;
   
   if (!container || !trigger) return;
 
@@ -194,9 +199,6 @@ function initFabMenu() {
     updateScroll(window.scrollY);
   }
 
-  // 目录高亮观察器（换页时必须断开，否则会持续观察已卸载的标题节点）
-  let tocObserver = null;
-
   trigger.onclick = (e) => {
     e.stopPropagation();
     container.classList.toggle('is-active');
@@ -242,8 +244,24 @@ function initFabMenu() {
     return item;
   }
 
+  // 当前章节高亮：定位器已经去重，这里只动「上一项 / 这一项」，不遍历整列
+  function setActiveToc(index) {
+    if (index === tocActiveIndex) return;
+    const previous = tocActiveIndex;
+    tocActiveIndex = index;
+    if (previous >= 0) tocLinks[previous]?.classList.remove('is-active');
+    if (index >= 0) tocLinks[index]?.classList.add('is-active');
+  }
+
+  // 悬浮目录只在移动端可见（桌面端由 TOC.astro 的侧边目录接管）；
+  // 定位器带 mediaQuery，桌面端不做任何测量与计算。
+  const tocTracker = createTocTracker({
+    entries: () => tocEntries,
+    onActive: setActiveToc,
+    mediaQuery: '(max-width: 1023.98px)',
+  });
+
   // 目录同步：换页、正文注入（私密文章解锁）都要重跑。
-  // 点击绑定与交叉观察器先解绑再绑，避免同一元素重复挂观察器。
   function syncToc() {
     if (!tocList) return;
 
@@ -254,9 +272,14 @@ function initFabMenu() {
       if (collected.length > 0) {
         tocList.replaceChildren(...collected.map(createTocItem));
         links = Array.from(tocList.querySelectorAll('.toc-link'));
+        tocEntries = collected;
       }
+    } else {
+      // 构建期列表：slug 就在 href 里，文案已在 DOM 上，不必再从 props 取
+      tocEntries = links.map(link => ({ slug: link.getAttribute('href').substring(1) }));
     }
     tocLinks = links;
+    tocActiveIndex = -1;
 
     // 没有目录时收起入口与面板（私密文章解锁前）
     const empty = links.length === 0;
@@ -265,63 +288,15 @@ function initFabMenu() {
 
     links.forEach(link => {
       link.onclick = (e) => {
-        e.preventDefault(); // 阻止默认锚点跳转，改用平滑滚动
-
-        tocLinks.forEach(l => l.classList.remove('is-active'));
-        link.classList.add('is-active');
-
-        const targetId = link.getAttribute('href').substring(1);
-        const targetElement = document.getElementById(targetId);
-
-        if (targetElement) {
-          // 预留顶部导航栏的偏移量
-          const offset = 60;
-          const bodyRect = document.body.getBoundingClientRect().top;
-          const elementRect = targetElement.getBoundingClientRect().top;
-          const elementPosition = elementRect - bodyRect;
-          const offsetPosition = elementPosition - offset;
-
-          window.scrollTo({
-            top: offsetPosition,
-            behavior: 'smooth'
-          });
-
-          isTocOpen = false;
-          container.classList.remove('toc-active');
-        }
+        // 只阻止默认跳转：落位与平滑滚动交给 Layout 的全局锚点跟随，
+        // 避免这里再滚一次、两段平滑动画互相打断
+        e.preventDefault();
+        isTocOpen = false;
+        container.classList.remove('toc-active');
       };
     });
 
-    tocObserver?.disconnect();
-    tocObserver = null;
-
-    const headingElements = links
-      .map(link => document.getElementById(link.getAttribute('href').substring(1)))
-      .filter(Boolean);
-
-    if (headingElements.length === 0) return;
-
-    // 观察器参数：标题进入视窗顶部向下 10%~20% 的区域时触发
-    const observerOptions = {
-      root: null,
-      rootMargin: '-10% 0px -80% 0px',
-      threshold: 0
-    };
-
-    tocObserver = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          tocLinks.forEach(l => l.classList.remove('is-active'));
-          const activeId = entry.target.id;
-          const activeLink = tocLinks.find(l => l.getAttribute('href') === `#${activeId}`);
-          if (activeLink) {
-            activeLink.classList.add('is-active');
-          }
-        }
-      });
-    }, observerOptions);
-
-    headingElements.forEach(el => tocObserver.observe(el));
+    tocTracker.refresh();
   }
 
   // 私密文章解锁后正文才注入：目录按新 DOM 重建
@@ -377,8 +352,7 @@ function initFabMenu() {
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('click', onDocumentClick);
       document.removeEventListener('momo:content-injected', onContentInjected);
-      tocObserver?.disconnect();
-      tocObserver = null;
+      tocTracker.destroy();
     },
   };
 }

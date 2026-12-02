@@ -6,6 +6,7 @@
  */
 import { subscribeScroll } from '@utils/scrollBus';
 import { collectHeadings } from '@utils/headings';
+import { createTocTracker } from '@utils/tocTracker';
 
 interface TocHeading {
   depth: number;
@@ -17,11 +18,14 @@ interface TocHeading {
 const SHOW_AT = 200;
 const HIDE_AT = 150;
 
-/** 章节观察器：标题进入视窗顶部 10%~30% 的窄带时算当前章节 */
-const OBSERVER_OPTIONS: IntersectionObserverInit = {
-  rootMargin: '-10% 0px -70% 0px',
-  threshold: 0.1,
-};
+/** 当前章节两侧各保留多少项参与透明度渐变（更远的项本来就在下限上，不必逐帧写） */
+const OPACITY_WINDOW = 4;
+const OPACITY_FLOOR = 0.2;
+const OPACITY_STEP = 0.2;
+
+/** 目录内自动滚动：去抖时长与「中部安全区」的上下留白比例 */
+const AUTO_SCROLL_DELAY = 120;
+const AUTO_SCROLL_BAND = 0.2;
 
 const ASIDE_CLASS =
   'fixed top-20 w-[var(--toc-width)] left-[var(--toc-offset-left)] z-10 hidden lg:block text-[var(--text-color)] transition-[opacity,visibility] duration-300 opacity-0 invisible pointer-events-none';
@@ -32,7 +36,7 @@ const LINK_CLASS =
 /** 与当前章节的距离越远越淡（0.2 为下限），两位小数避免写回相同字符串也触发样式计算 */
 function opacityFor(index: number, active: number): number {
   const distance = Math.abs(index - active);
-  return Math.round(Math.max(0.2, 1 - distance * 0.2) * 100) / 100;
+  return Math.round(Math.max(OPACITY_FLOOR, 1 - distance * OPACITY_STEP) * 100) / 100;
 }
 
 function readHeadings(root: HTMLElement): TocHeading[] {
@@ -44,6 +48,11 @@ function readHeadings(root: HTMLElement): TocHeading[] {
   } catch {
     return [];
   }
+}
+
+/** 减弱动画的访客：目录内滚动直接落位 */
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
 export function initToc(): void {
@@ -64,9 +73,9 @@ export function initToc(): void {
   let injected: TocHeading[] = [];
   let aside = root.querySelector<HTMLElement>('#toc-sidebar');
   let list = root.querySelector<HTMLUListElement>('#toc-list');
-  let observer: IntersectionObserver | null = null;
   let activeIndex = -1;
   let visible = false;
+  let autoScrollTimer = 0;
 
   /** 当前目录源：解锁后采集到的优先，空时回落到构建期 props */
   function sourceHeadings(): TocHeading[] {
@@ -82,47 +91,66 @@ export function initToc(): void {
     return source.filter((heading) => heading.depth < maxDepth);
   }
 
-  function autoScroll(index: number): void {
+  function links(): NodeListOf<HTMLAnchorElement> | null {
+    return list ? list.querySelectorAll<HTMLAnchorElement>('a') : null;
+  }
+
+  /** 只在激活项越出列表中部安全区时滚；连续切换不会把同一次平滑动画反复重启 */
+  function scrollIntoBand(index: number): void {
     if (!list) return;
-    const items = list.querySelectorAll('a');
-    const activeItem = items[index] as HTMLElement | undefined;
-    if (!activeItem) return;
-    const containerHeight = list.clientHeight;
-    const target = activeItem.offsetTop - containerHeight / 2 + activeItem.clientHeight / 2;
-    list.scrollTo({ top: target, behavior: 'smooth' });
+    const item = links()?.[index];
+    if (!item) return;
+
+    const height = list.clientHeight;
+    if (height === 0) return;
+
+    // 用 rect 换算「相对列表滚动内容的位置」：offsetParent 是谁都行（目录里有标题栏）
+    const listRect = list.getBoundingClientRect();
+    const itemRect = item.getBoundingClientRect();
+    const top = itemRect.top - listRect.top + list.scrollTop;
+    const viewTop = list.scrollTop;
+    const bandTop = viewTop + height * AUTO_SCROLL_BAND;
+    const bandBottom = viewTop + height * (1 - AUTO_SCROLL_BAND);
+    const inView = itemRect.bottom > listRect.top && itemRect.top < listRect.bottom;
+
+    // 已经在安全区内：不动（避免每切一次就重启一次滑动）
+    if (inView && top >= bandTop && top + itemRect.height <= bandBottom) return;
+
+    const target = Math.max(0, top - height / 2 + itemRect.height / 2);
+    // 完全看不见时直接落位：快滚时目录要跟上，而不是拖出一段追不上的动画
+    list.scrollTo({
+      top: target,
+      behavior: !inView || prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  }
+
+  function scheduleAutoScroll(index: number): void {
+    window.clearTimeout(autoScrollTimer);
+    if (index < 0) return;
+    autoScrollTimer = window.setTimeout(() => scrollIntoBand(index), AUTO_SCROLL_DELAY);
   }
 
   function setActive(index: number): void {
     if (index === activeIndex) return;
+    const previous = activeIndex;
     activeIndex = index;
-    if (!list) return;
-    const links = list.querySelectorAll<HTMLAnchorElement>('a');
-    links.forEach((link, i) => {
-      link.style.opacity = String(opacityFor(i, activeIndex));
-      link.classList.toggle('is-active', i === activeIndex);
-    });
-  }
 
-  function rebuildObserver(items: TocHeading[]): void {
-    observer?.disconnect();
-    observer = null;
+    const items = links();
+    if (!items || items.length === 0) return;
 
-    if (items.length === 0 || !('IntersectionObserver' in window)) return;
-
-    observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const index = items.findIndex((heading) => heading.slug === entry.target.id);
-        if (index === -1) continue;
-        setActive(index);
-        autoScroll(index);
-      }
-    }, OBSERVER_OPTIONS);
-
-    for (const heading of items) {
-      const element = document.getElementById(heading.slug);
-      if (element) observer.observe(element);
+    // 只写两次激活位置的邻域并集：区间外的项前后值都是 0.2，写不写都一样
+    const from = Math.max(0, Math.min(previous, index) - OPACITY_WINDOW);
+    const to = Math.min(items.length - 1, Math.max(previous, index) + OPACITY_WINDOW);
+    for (let i = from; i <= to; i += 1) {
+      const value = String(opacityFor(i, activeIndex));
+      const link = items[i];
+      if (link.style.opacity !== value) link.style.opacity = value;
     }
+
+    if (previous >= 0 && items[previous]) items[previous].classList.remove('is-active');
+    if (activeIndex >= 0 && items[activeIndex]) items[activeIndex].classList.add('is-active');
+
+    scheduleAutoScroll(activeIndex);
   }
 
   function applyVisibility(): void {
@@ -138,17 +166,14 @@ export function initToc(): void {
     applyVisibility();
   }
 
+  /** 点击只阻止默认跳转：落位与平滑滚动由 Layout 的全局锚点跟随统一处理 */
   function handleListClick(event: MouseEvent): void {
     const target = event.target as Element | null;
     const anchor = target?.closest?.('a');
     if (!(anchor instanceof HTMLAnchorElement)) return;
-
     const href = anchor.getAttribute('href');
     if (!href || !href.startsWith('#')) return;
-
     event.preventDefault();
-    // 与迁移前一致：不加顶部偏移，直接平滑滚到标题
-    document.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth' });
   }
 
   function ensureAside(): void {
@@ -171,7 +196,6 @@ export function initToc(): void {
     ul.id = 'toc-list';
     ul.className = LIST_CLASS;
     ul.style.scrollbarWidth = 'none';
-    ul.style.scrollBehavior = 'smooth';
 
     box.append(heading, ul);
     node.append(box);
@@ -181,23 +205,19 @@ export function initToc(): void {
     list = ul;
   }
 
-  /** 按当前目录源重建列表项 + 观察器（构建期列表、解锁后列表走同一条路径） */
-  function render(): void {
-    const items = filteredHeadings();
-
-    if (items.length === 0) {
-      observer?.disconnect();
-      observer = null;
-      activeIndex = -1;
-      if (aside) aside.remove();
-      aside = null;
-      list = null;
-      return;
+  /** SSR 列表与当前目录源完全一致时直接复用：不重建、不闪烁，无 JS 时目录也照样能点 */
+  function ssrListMatches(items: TocHeading[]): boolean {
+    const current = links();
+    if (!current || current.length !== items.length) return false;
+    for (let i = 0; i < items.length; i += 1) {
+      if (current[i].getAttribute('href') !== `#${items[i].slug}`) return false;
     }
+    return true;
+  }
 
-    ensureAside();
+  /** 按 DOM 现状重建列表项（解锁后 / SSR 列表与目录源不一致时走这里） */
+  function buildList(items: TocHeading[]): void {
     if (!list) return;
-
     const minDepth = Math.min(...items.map((heading) => heading.depth));
     const fragment = document.createDocumentFragment();
 
@@ -207,20 +227,46 @@ export function initToc(): void {
       link.href = `#${heading.slug}`;
       link.className = LINK_CLASS;
       link.style.paddingLeft = `${(heading.depth - minDepth) * 1.2}rem`;
-      link.style.opacity = String(opacityFor(index, activeIndex));
-      link.classList.toggle('is-active', index === activeIndex);
+      link.style.opacity = String(opacityFor(index, -1));
       link.textContent = heading.text;
       item.append(link);
       fragment.append(item);
     });
 
     list.replaceChildren(fragment);
-    list.onclick = handleListClick;
+    activeIndex = -1;
+  }
 
-    // 列表变了（解锁）：按新的标题节点重建观察器
-    rebuildObserver(items);
+  /** 按当前目录源对账：重建列表、挂点击、刷新定位器（构建期列表、解锁后列表走同一条路径） */
+  function render({ reuseSsr = false } = {}): void {
+    const items = filteredHeadings();
+
+    if (items.length === 0) {
+      activeIndex = -1;
+      if (aside) aside.remove();
+      aside = null;
+      list = null;
+      tracker.refresh();
+      return;
+    }
+
+    ensureAside();
+    if (!list) return;
+
+    if (!(reuseSsr && ssrListMatches(items))) buildList(items);
+    else activeIndex = -1;
+
+    list.onclick = handleListClick;
+    tracker.refresh();
     applyVisibility();
   }
+
+  const tracker = createTocTracker({
+    entries: filteredHeadings,
+    onActive: setActive,
+    // 与 #toc-sidebar 的 lg:block 同一个断点：移动端由 FabMenu 的目录接管
+    mediaQuery: '(min-width: 1024px)',
+  });
 
   function refreshFromContainer(container: ParentNode | null | undefined): void {
     const collected = collectHeadings(container);
@@ -237,7 +283,7 @@ export function initToc(): void {
 
   // ---- 私密文章：本组件不在首屏同步执行，解锁可能早于初始化，所以先主动扫一次正文 ----
   if (sourceHeadings().length === 0) refreshFromContainer(document.querySelector('.markdown-content'));
-  else render();
+  else render({ reuseSsr: true });
 
   document.addEventListener('momo:content-injected', onContentInjected);
 
@@ -251,8 +297,8 @@ export function initToc(): void {
   scope.__momoToc = {
     cleanup() {
       unsubscribeScroll();
-      observer?.disconnect();
-      observer = null;
+      window.clearTimeout(autoScrollTimer);
+      tracker.destroy();
       document.removeEventListener('momo:content-injected', onContentInjected);
       if (list) list.onclick = null;
       aside?.classList.remove('is-visible');

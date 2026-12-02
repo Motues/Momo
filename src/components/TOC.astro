@@ -43,7 +43,7 @@ const initialOpacity = (index: number) =>
         <ul
           id="toc-list"
           class="overflow-y-auto space-y-2 pr-4 no-scrollbar"
-          style="scrollbar-width: none; scroll-behavior: smooth;"
+          style="scrollbar-width: none;"
         >
           {visibleHeadings.map((heading, index) => (
             <li>
@@ -75,6 +75,10 @@ const initialOpacity = (index: number) =>
   /* 隐藏滚动条但保留功能 */
   #toc-sidebar .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  #toc-sidebar {
+    contain: layout paint;
   }
 
   /* 每一项单行省略；颜色过渡沿用 300ms，opacity 由脚本按「与当前章节的距离」写内联值 */
