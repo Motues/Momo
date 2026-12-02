@@ -1,6 +1,6 @@
 // 冒烟测试：在 jsdom 中真实点击「新建文章」→ 创建 → 编辑 → 实时预览 → 保存 → 删除
 // 覆盖：新建弹窗标题 / 自定义分类、空路径自动生成 yyyy/yyyy-mm-dd、el() 只读属性（input.list）、
-//       列表批量模式的开关、媒体库图床弹窗 / 外链 Markdown / 大图详情（不执行上传与删除）
+//       文章信息弹窗的私密开关与分类下拉、列表批量模式的开关、媒体库图床弹窗 / 外链 Markdown / 大图详情（不执行上传与删除）
 import { JSDOM } from 'jsdom'
 
 // 默认打 5188；临时起了别的端口时用 CMS_SMOKE_URL 覆盖（如 CMS_SMOKE_URL=http://localhost:5189/）
@@ -153,6 +153,29 @@ if (!catField || catField.value !== '冒烟分类') {
   throw new Error('FAIL: 新建弹窗的分类未写入 frontmatter，实际为 ' + (catField && catField.value))
 }
 console.log('PASS: 编辑器渲染（表单 + textarea + 预览 iframe），标题 / 分类已写入')
+
+// ---------- 4.1 文章信息弹窗：分类是自研下拉；私密开关控制密码框 ----------
+document.getElementById('btn-info').click()
+await sleep(150)
+const infoModal = document.getElementById('info-modal')
+const pwdField = document.getElementById('f-password')
+const privateBox = document.getElementById('f-private')
+const catCombo = infoModal?.querySelector('.info-field .cms-combo')
+if (!infoModal || infoModal.hidden || !pwdField || !privateBox || !catCombo) {
+  throw new Error('FAIL: 文章信息弹窗缺少分类下拉 / 私密开关 / 密码框')
+}
+if (!pwdField.disabled) throw new Error('FAIL: 未勾选私密文章时密码框应禁用')
+privateBox.click() // 开启私密：创建 password 字段、密码框可输入
+if (pwdField.disabled) throw new Error('FAIL: 勾选私密文章后密码框应可输入')
+pwdField.value = '冒烟密码'
+pwdField.dispatchEvent(new window.Event('input', { bubbles: true }))
+privateBox.click() // 取消私密：清空密码并重新禁用
+if (!pwdField.disabled || pwdField.value !== '') {
+  throw new Error('FAIL: 取消私密文章后密码框应清空并禁用')
+}
+document.getElementById('info-done').click()
+await sleep(80)
+console.log('PASS: 文章信息弹窗：分类为自研下拉，私密开关联动密码框')
 
 // 等待首次预览渲染
 const previewOk = await waitFor(() => frame.srcdoc && frame.srcdoc.length > 200, 15000)

@@ -8,6 +8,8 @@ export interface FrontmatterData {
   slugId: string
   category: string
   pinTop: number
+  /** 设置后正文在构建期加密；留空表示公开 */
+  password?: string
   [key: string]: unknown
 }
 
@@ -20,6 +22,8 @@ export interface ArticleSummary {
   pubDate: string
   draft: boolean
   pinTop: number
+  /** 是否设置了访问密码（只暴露布尔值，不把密码带到列表接口） */
+  private?: boolean
 }
 
 export interface ArticleDetail {

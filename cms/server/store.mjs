@@ -157,6 +157,7 @@ function toSummary(path, langs, data) {
     pubDate: dateStr(d.pubDate),
     draft: d.draft ?? false,
     pinTop: d.pinTop ?? 0,
+    private: !!d.password,
   }
 }
 

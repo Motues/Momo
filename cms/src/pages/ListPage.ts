@@ -563,6 +563,7 @@ function sortArticles(articles: ArticleSummary[], sort: string): ArticleSummary[
 function articleCard(a: ArticleSummary, ui: ListUi) {
   const badges: (HTMLElement | string)[] = []
   if (a.draft) badges.push(el('span', { class: 'badge badge-draft' }, ['草稿']))
+  if (a.private) badges.push(el('span', { class: 'badge badge-private' }, ['私密']))
   if (a.pinTop) badges.push(el('span', { class: 'badge badge-pin' }, ['置顶']))
   for (const lang of a.langs) badges.push(el('span', { class: 'badge badge-lang' }, [lang]))
 
@@ -717,6 +718,7 @@ function fitTableColumns(wrap: HTMLElement, columns = TABLE_COLUMNS) {
 function articleRow(a: ArticleSummary, onChanged: () => void, ui: ListUi) {
   const badges: (HTMLElement | string)[] = []
   if (a.draft) badges.push(el('span', { class: 'badge badge-draft' }, ['草稿']))
+  if (a.private) badges.push(el('span', { class: 'badge badge-private' }, ['私密']))
   if (a.pinTop) badges.push(el('span', { class: 'badge badge-pin' }, ['置顶']))
   const langs = a.langs.map((l) => el('span', { class: 'badge badge-lang' }, [l]))
 

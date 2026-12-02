@@ -249,7 +249,8 @@ body {
 /* 面板挂在 body 上（见 select.ts 的说明），fixed 定位由脚本逐次写入 */
 .cms-select-panel {
   position: fixed;
-  z-index: 150; /* 高于弹窗遮罩（100），低于 toast（200） */
+  /* 层级：文章信息弹窗 300 < 媒体库弹窗 420 < 下拉面板 450 < 气泡 500 < toast 520 */
+  z-index: 450;
   min-width: 120px;
   max-width: min(360px, calc(100vw - 16px));
   max-height: min(320px, 60vh);
@@ -598,6 +599,7 @@ body {
 }
 
 .badge-draft { color: #b45309; border-color: #f59e0b; background: #fffbeb; }
+.badge-private { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .badge-pin { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .badge-lang { font-family: var(--mono); }
 
@@ -1565,6 +1567,40 @@ body {
 .info-field.wide { grid-column: span 2; }
 .info-field .input { width: 100%; }
 
+/* 字段标题行：左边是字段名，右边放小开关（私密文章） */
+.info-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.info-toggle-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.info-toggle-inline input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* 未勾选「私密文章」：密码框灰显、不可输入（也不会写入 password 字段） */
+.info-field .input:disabled {
+  background: var(--bg-sub);
+  color: var(--text-sub);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
 .info-toggles { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 .info-toggle {
@@ -1702,7 +1738,8 @@ body {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s, transform 0.2s;
-  z-index: 200;
+  /* 弹窗打开时也要看得见（信息弹窗 300 / 媒体库 420） */
+  z-index: 520;
   box-shadow: var(--shadow);
 }
 
@@ -2174,11 +2211,12 @@ button.media-thumb {
   background: var(--accent-soft);
 }
 
-/* ---------- 媒体库：弹窗（上传 / 大图 / 移动 / 未引用） ---------- */
+/* ---------- 媒体库：弹窗（上传 / 大图 / 移动 / 未引用 / 编辑器选图） ---------- */
 .media-overlay {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  /* 编辑器选图可能从文章信息弹窗（300）里打开，必须盖在它上面 */
+  z-index: 420;
   display: flex;
   align-items: center;
   justify-content: center;

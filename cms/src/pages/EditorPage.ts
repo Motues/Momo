@@ -5,6 +5,7 @@ import { el, encodePath, escapeHtml } from '../dom'
 import { toast } from '../ui'
 import { closeActiveOverlays, stripExt } from '../media-shared'
 import { reorderImageTokens } from '../image-order'
+import { createComboSelect, type ComboSelectControl } from '../select'
 import { openMediaPicker } from './media-picker'
 
 interface EditorState {
@@ -34,6 +35,8 @@ interface EditorState {
   noteType: string
   // 链接是否带 target="_blank"（拆分的箭头切换）
   linkBlank: boolean
+  // 文章信息弹窗：是否开启「私密文章」；只有开启时 password 字段才会写进 frontmatter
+  privateOn: boolean
 }
 
 interface AppRoot extends HTMLElement {
@@ -76,6 +79,7 @@ export async function renderEditor(root: HTMLElement, path: string) {
     previewDirty: false,
     noteType: 'note',
     linkBlank: false,
+    privateOn: !!file.data.password,
   }
   state.snapshot = makeSnapshot(state)
 
@@ -743,14 +747,6 @@ function buildShell(root: HTMLElement, state: EditorState) {
   root.append(shell)
   root.append(buildInfoModal(root, state))
 
-  api.meta()
-    .then((m) => {
-      const dl = el('datalist', { id: 'cms-editor-cats' })
-      for (const c of m.categories) dl.append(el('option', { value: c.name }))
-      root.append(dl)
-    })
-    .catch(() => {})
-
   bindForm(state)
 
   const offScrollSync = setupScrollSync(state)
@@ -759,6 +755,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
+      // 媒体库 / 选图弹窗盖在文章信息弹窗之上：Esc 只关它（由 createOverlay 处理）
+      if (document.querySelector('.media-overlay')) return
       if (pop.isOpen) {
         pop.close()
         return
@@ -791,6 +789,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
     clearInterval(autosaveTimer)
     pop.close()
     stopTips()
+    infoCategory?.closePanel()
+    infoCategory = null
     offScrollSync()
     offImageReorder()
     offTrap()
@@ -812,7 +812,31 @@ function togglePreview() {
 
 // ---------------- 文章信息弹窗 ----------------
 
+// 分类下拉挂在文章信息弹窗里；syncForm / 切换语言要直接写它的值，所以记在模块级
+let infoCategory: ComboSelectControl | null = null
+
 function buildInfoModal(root: HTMLElement, state: EditorState) {
+  // 分类：自研可输入下拉——点箭头选已有分类，也能直接输入新分类（不再用原生 datalist）
+  const category = createComboSelect({
+    id: 'f-category',
+    placeholder: '选择或输入分类',
+    options: [],
+    onChange: (value) => {
+      state.data.category = value
+      markDirty(state)
+    },
+  })
+  // 输入时就同步：继续打字不会失焦，只等 onChange 的话 Ctrl+S 会漏掉刚输入的分类
+  category.input.addEventListener('input', () => {
+    state.data.category = category.value
+    markDirty(state)
+  })
+  infoCategory = category
+  // 已有分类作为候选项；拉取失败也不影响手动输入
+  api.meta()
+    .then((m) => category.setOptions(m.categories.map((c) => ({ value: c.name, label: c.name }))))
+    .catch(() => {})
+
   const overlay = el('div', { class: 'cms-modal-overlay info-modal-overlay', id: 'info-modal', hidden: true })
   const panel = el(
     'div',
@@ -835,9 +859,9 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
             el('span', {}, ['发布日期']),
             el('input', { class: 'input', id: 'f-pubdate', type: 'date' }),
           ]),
-          el('label', { class: 'info-field' }, [
+          el('div', { class: 'info-field' }, [
             el('span', {}, ['分类']),
-            el('input', { class: 'input', id: 'f-category', list: 'cms-editor-cats' }),
+            category,
           ]),
           el('label', { class: 'info-field wide' }, [
             el('span', {}, ['slugId']),
@@ -877,6 +901,21 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
           el('label', { class: 'info-field wide' }, [
             el('span', {}, ['描述']),
             el('input', { class: 'input', id: 'f-description' }),
+          ]),
+          el('div', { class: 'info-field wide' }, [
+            el('div', { class: 'info-field-head' }, [
+              el('span', {}, ['访问密码']),
+              // 私密文章是显式选项：不勾选时不会写入 password 字段
+              el('label', { class: 'info-toggle-inline' }, [
+                el('input', { type: 'checkbox', id: 'f-private' }),
+                el('span', {}, ['私密文章']),
+              ]),
+            ]),
+            el('input', {
+              class: 'input',
+              id: 'f-password',
+              autocomplete: 'off',
+            }),
           ]),
           el('div', { class: 'info-toggles' }, [
             el('label', { class: 'info-toggle' }, [
@@ -938,6 +977,8 @@ function closeInfo() {
 function trapInfoFocus(e: KeyboardEvent) {
   const overlay = document.querySelector('#info-modal') as HTMLElement | null
   if (!overlay || overlay.hidden || e.key !== 'Tab') return
+  // 媒体库 / 选图弹窗盖在信息弹窗之上：焦点交给它，不要在背后的弹窗里循环
+  if (document.querySelector('.media-overlay')) return
   const focusables = [...overlay.querySelectorAll<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')]
     .filter((n) => !n.hasAttribute('hidden') && n.offsetParent !== null)
   if (!focusables.length) return
@@ -1173,14 +1214,17 @@ function bindForm(state: EditorState) {
   const textInputs: [string, (v: string) => void][] = [
     ['f-title', (v) => { state.data.title = v; markDirty(state); syncHeader(state) }],
     ['f-pubdate', (v) => { state.data.pubDate = v; markDirty(state) }],
-    ['f-category', (v) => { state.data.category = v; markDirty(state) }],
     ['f-slugid', (v) => { state.data.slugId = v; markDirty(state) }],
     ['f-image', (v) => { state.data.image = v; markDirty(state); syncCover(state) }],
     ['f-description', (v) => { state.data.description = v; markDirty(state) }],
+    ['f-password', (v) => { state.data.password = v; markDirty(state) }],
   ]
   for (const [id, fn] of textInputs) {
     on(id, 'input', (e) => fn((e.target as HTMLInputElement).value))
   }
+  on('f-private', 'change', (e) => {
+    setPrivateMode(state, (e.target as HTMLInputElement).checked)
+  })
   on('f-draft', 'change', (e) => {
     state.data.draft = (e.target as HTMLInputElement).checked
     markDirty(state)
@@ -1208,17 +1252,48 @@ function syncForm(state: EditorState) {
   }
   set('f-title', state.data.title)
   set('f-pubdate', state.data.pubDate)
-  set('f-category', state.data.category)
   set('f-slugid', state.data.slugId)
   set('f-image', state.data.image)
   set('f-description', state.data.description)
+  set('f-password', state.data.password || '')
   set('f-draft', state.data.draft)
   set('f-pintop', !!state.data.pinTop)
+  // 分类是自研下拉：走 .value 才会同步它内部的「已采用」值
+  if (infoCategory) infoCategory.value = state.data.category || ''
+  else set('f-category', state.data.category)
+  syncPrivateField(state)
   const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
   if (md) md.value = state.body
   syncHeader(state)
   syncCover(state)
   updateStats(state)
+}
+
+// 私密文章开关：关掉时密码框灰显不可输入，password 字段也从 frontmatter 里移除
+function syncPrivateField(state: EditorState) {
+  const box = document.querySelector('#f-private') as HTMLInputElement | null
+  const input = document.querySelector('#f-password') as HTMLInputElement | null
+  if (box) box.checked = state.privateOn
+  if (!input) return
+  if (!state.privateOn) input.value = ''
+  input.disabled = !state.privateOn
+  input.placeholder = state.privateOn
+    ? '设置访问密码；填写后正文在构建时加密'
+    : '开启「私密文章」后可设置密码'
+}
+
+function setPrivateMode(state: EditorState, on: boolean) {
+  if (state.privateOn === on) return
+  state.privateOn = on
+  if (on) {
+    // 只有开启私密才创建 password 字段，先放一个空值，保存前必须填上
+    state.data.password = ''
+  } else {
+    delete state.data.password
+  }
+  syncPrivateField(state)
+  markDirty(state)
+  if (on) (document.querySelector('#f-password') as HTMLInputElement | null)?.focus()
 }
 
 // 顶栏左侧：标题、草稿 / 置顶状态、文章路径（配置栏收进弹窗后，这些信息靠顶栏外显）
@@ -1268,6 +1343,8 @@ function switchLang(state: EditorState, lang: string) {
   const file = state.detail.files[lang]
   state.data = file ? { ...file.data } : emptyData(state.path)
   state.body = file ? normalizeBody(file.content) : ''
+  // 私密开关跟着语言版本的 frontmatter 走
+  state.privateOn = !!state.data.password
   state.snapshot = makeSnapshot(state)
   state.dirty = false
   const badge = document.querySelector('#dirty-badge') as HTMLElement | null
@@ -1369,6 +1446,15 @@ function showAutosaveHint() {
 
 async function doSave(state: EditorState, opts: { auto?: boolean } = {}) {
   if (state.saving) return
+  // 私密文章必须有密码：没有 password 时构建期不会加密，私密开关会静默失效
+  if (state.privateOn && !String(state.data.password || '').trim()) {
+    if (!opts.auto) {
+      toast('私密文章需要填写访问密码', 'error')
+      openInfo(state)
+      ;(document.querySelector('#f-password') as HTMLInputElement | null)?.focus()
+    }
+    return
+  }
   state.saving = true
   const btn = document.querySelector('#btn-save') as HTMLButtonElement | null
   if (btn) btn.disabled = true
