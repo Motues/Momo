@@ -13,11 +13,15 @@
     import {
         base64ToBytes,
         bytesToBase64,
+        clearPasswordFailures,
         clearSessionKey,
         decryptWithKey,
         deriveKeyBits,
+        GUARD_LOCK_AT,
         importAesKey,
+        passwordLockRemaining,
         readSessionKey,
+        registerPasswordFailure,
         writeSessionKey,
         type PrivatePayload,
     } from '@utils/privatePostClient';
@@ -66,7 +70,9 @@
 
         const messages = {
             unlocking: root.dataset.msgUnlocking || '',
-            wrong: root.dataset.msgWrong || '',
+            wrongAttempts: root.dataset.msgWrongAttempts || '',
+            locked: root.dataset.msgLocked || '',
+            lockedMinutes: root.dataset.msgLockedMinutes || '',
             unsupported: root.dataset.msgUnsupported || '',
             missing: root.dataset.msgMissing || '',
             unlock: root.dataset.msgUnlock || '',
@@ -88,9 +94,13 @@
         };
 
         let busy = false;
+        /** 锁定到期时间戳；0 表示没有锁定 */
+        let lockUntil = 0;
+        let lockTimer = 0;
+
         const setBusy = (value: boolean): void => {
             busy = value;
-            if (button) button.disabled = value;
+            if (button) button.disabled = value || Date.now() < lockUntil;
             if (label) label.textContent = value ? messages.unlocking : messages.unlock;
             form?.setAttribute('aria-busy', String(value));
         };
@@ -123,27 +133,83 @@
         };
 
         const cacheId = SESSION_PREFIX + (payload.salt || '');
+        // 错误计数按块盐隔离：重建后盐会变，旧记录自然失效
+        const guardId = cacheId;
+
+        /** 剩余时间文案：60 秒以内按秒，以上按分钟（单次最长 1 小时） */
+        const lockMessage = (left: number): string => {
+            const seconds = Math.ceil(left / 1000);
+            return seconds >= 60
+                ? messages.lockedMinutes.replace('{m}', String(Math.ceil(seconds / 60)))
+                : messages.locked.replace('{s}', String(seconds));
+        };
+
+        /** 进入锁定：禁用输入与按钮，按秒倒计时，到期自动恢复 */
+        const startLock = (remainingMs: number): void => {
+            lockUntil = Date.now() + remainingMs;
+            const render = (): boolean => {
+                const left = lockUntil - Date.now();
+                if (left <= 0) return false;
+                showError(lockMessage(left));
+                return true;
+            };
+            render();
+            if (input) input.disabled = true;
+            if (button) button.disabled = true;
+            window.clearInterval(lockTimer);
+            lockTimer = window.setInterval(() => {
+                // 解锁成功后整块已被替换 / swup 换页：停掉计时器
+                if (!root.isConnected) {
+                    window.clearInterval(lockTimer);
+                    return;
+                }
+                if (render()) return;
+                window.clearInterval(lockTimer);
+                lockUntil = 0;
+                if (input) input.disabled = false;
+                if (button) button.disabled = busy;
+                showError('');
+                input?.focus();
+            }, 1000);
+        };
+
         const submit = async (password: string): Promise<void> => {
+            // 另一个标签页刚触发锁定：这里补上，不再允许尝试
+            const locked = passwordLockRemaining(guardId);
+            if (locked > 0) {
+                startLock(locked);
+                return;
+            }
             setBusy(true);
             showError('');
             try {
                 const bits = await deriveKeyBits(password, payload);
                 await decryptAndRender(await importAesKey(bits));
+                clearPasswordFailures(guardId);
                 writeSessionKey(cacheId, bytesToBase64(bits));
             } catch (error) {
                 const wrong = error instanceof DOMException && error.name === 'OperationError';
-                showError(
-                    wrong
-                        ? messages.wrong
-                        : error instanceof SyntaxError
-                            ? messages.missing
-                            : messages.unsupported,
-                );
-                if (wrong) input?.select();
+                if (wrong) {
+                    const { failures, lockedForMs } = registerPasswordFailure(guardId);
+                    if (lockedForMs) {
+                        startLock(lockedForMs);
+                    } else {
+                        showError(
+                            messages.wrongAttempts.replace('{n}', String(GUARD_LOCK_AT - failures)),
+                        );
+                        input?.select();
+                    }
+                } else {
+                    showError(error instanceof SyntaxError ? messages.missing : messages.unsupported);
+                }
             } finally {
                 setBusy(false);
             }
         };
+
+        // 上次输错留下的锁定：刷新 / 重新进入页面也要继续等
+        const pendingLock = passwordLockRemaining(guardId);
+        if (pendingLock > 0) startLock(pendingLock);
 
         // 同一会话里已经解过一次：免密展开
         const stored = readSessionKey(cacheId);
@@ -151,6 +217,7 @@
             void (async () => {
                 try {
                     await decryptAndRender(await importAesKey(base64ToBytes(stored)));
+                    clearPasswordFailures(guardId);
                 } catch {
                     clearSessionKey(cacheId);
                 }

@@ -30,6 +30,121 @@ export interface PrivatePostMeta {
 const SESSION_PREFIX = 'momo:private-post:';
 const META_PREFIX = 'momo:private-meta:';
 
+/**
+ * 密码错误限制（localStorage，跨标签页共享）：从第 3 次输错起锁定 30 秒，
+ * 之后每多错一次翻倍，单次最长 1 小时；连续 24 小时没有新的错误就清零。
+ * 私密文章按源文件路径、加密块按密文盐各自计数，互不影响。
+ */
+const GUARD_KEY = 'momo:private-guard';
+/** 连续输错到第几次开始锁定（第 1、2 次只提示剩余次数） */
+export const GUARD_LOCK_AT = 3;
+const GUARD_BASE_LOCK_MS = 30_000;
+const GUARD_MAX_LOCK_MS = 60 * 60 * 1000;
+/** 超过这个时间没有输错就当作重新开始 */
+const GUARD_RESET_MS = 24 * 60 * 60 * 1000;
+
+interface PasswordFailure {
+    /** 连续输错次数 */
+    failures: number;
+    /** 锁定到期时间戳（ms），0 表示未锁定 */
+    until: number;
+    /** 最近一次输错时间戳（ms） */
+    at: number;
+}
+
+type GuardMap = Record<string, PasswordFailure>;
+
+/** 隐私模式 / 禁用存储时的兜底：限制只在当前页面内生效，不影响正常解锁 */
+let guardFallback: GuardMap = {};
+
+// 存储可用性只在模块加载时探测一次；中途读写抛错就永久退回内存
+let guardStorage: Storage | null = (() => {
+    try {
+        const probe = '__momo_guard_probe__';
+        globalThis.localStorage.setItem(probe, '1');
+        globalThis.localStorage.removeItem(probe);
+        return globalThis.localStorage;
+    } catch {
+        return null;
+    }
+})();
+
+function readGuardMap(): GuardMap {
+    if (!guardStorage) return guardFallback;
+    try {
+        const raw = guardStorage.getItem(GUARD_KEY);
+        if (!raw) return {};
+        const value = JSON.parse(raw) as unknown;
+        return value && typeof value === 'object' ? (value as GuardMap) : {};
+    } catch {
+        guardStorage = null;
+        return guardFallback;
+    }
+}
+
+function writeGuardMap(map: GuardMap): void {
+    if (guardStorage) {
+        try {
+            guardStorage.setItem(GUARD_KEY, JSON.stringify(map));
+            return;
+        } catch {
+            /* 配额满 / 存储被禁用：退回到内存，限制在当前页面里照常生效 */
+            guardStorage = null;
+        }
+    }
+    guardFallback = map;
+}
+
+/** 取某个目标的计数；超过 24 小时没输错就丢掉 */
+function readFailure(id: string, now: number): PasswordFailure | null {
+    const state = readGuardMap()[id];
+    if (!state || typeof state !== 'object') return null;
+    if (!Number.isFinite(state.failures) || !Number.isFinite(state.until) || !Number.isFinite(state.at)) {
+        return null;
+    }
+    if (state.failures < 1 || now - state.at > GUARD_RESET_MS) return null;
+    return state;
+}
+
+/** 当前锁定剩余毫秒；0 表示可以输入密码 */
+export function passwordLockRemaining(id: string, now = Date.now()): number {
+    const state = readFailure(id, now);
+    return state && state.until > now ? state.until - now : 0;
+}
+
+/** 记一次输错密码，返回累计次数与本次触发的锁定时长（0 表示还没锁） */
+export function registerPasswordFailure(
+    id: string,
+    now = Date.now(),
+): { failures: number; lockedForMs: number } {
+    const state = readFailure(id, now);
+    const failures = (state?.failures ?? 0) + 1;
+    // 第 3 次 30 秒，第 4 次 1 分钟，第 5 次起逐次翻倍，上限 1 小时
+    const lockedForMs =
+        failures >= GUARD_LOCK_AT
+            ? Math.min(GUARD_BASE_LOCK_MS * 2 ** Math.min(failures - GUARD_LOCK_AT, 30), GUARD_MAX_LOCK_MS)
+            : 0;
+    const map = readGuardMap();
+    map[id] = { failures, until: lockedForMs ? now + lockedForMs : 0, at: now };
+    // 顺手清掉很久以前的记录（换字体、换密码重建后残留的块盐）
+    for (const key of Object.keys(map)) {
+        if (now - map[key].at > GUARD_RESET_MS) delete map[key];
+    }
+    writeGuardMap(map);
+    return { failures, lockedForMs };
+}
+
+/** 解锁成功：清掉这个目标的计数 */
+export function clearPasswordFailures(id: string, now = Date.now()): void {
+    const map = readGuardMap();
+    if (!(id in map)) return;
+    delete map[id];
+    for (const key of Object.keys(map)) {
+        if (now - map[key].at > GUARD_RESET_MS) delete map[key];
+    }
+    writeGuardMap(map);
+}
+
 /** 解锁成功后广播：卡片等静态区块据此即时还原 */
 export const PRIVATE_UNLOCKED_EVENT = 'momo:private-unlocked';
 

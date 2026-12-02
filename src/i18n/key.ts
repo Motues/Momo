@@ -81,7 +81,9 @@ export interface Translation {
         placeholder: string;
         unlock: string;
         unlocking: string;
-        wrong: string;
+        wrongAttempts: string;
+        locked: string;
+        lockedMinutes: string;
         unsupported: string;
         missing: string;
         noJs: string;
@@ -96,7 +98,9 @@ export interface Translation {
         placeholder: string;
         unlock: string;
         unlocking: string;
-        wrong: string;
+        wrongAttempts: string;
+        locked: string;
+        lockedMinutes: string;
         missing: string;
         unsupported: string;
         noJs: string;

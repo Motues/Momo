@@ -20,7 +20,9 @@ export interface PrivateBlockMessages {
     placeholder: string;
     unlock: string;
     unlocking: string;
-    wrong: string;
+    wrongAttempts: string;
+    locked: string;
+    lockedMinutes: string;
     missing: string;
     unsupported: string;
     noJs: string;
@@ -133,7 +135,9 @@ function buildBlock(
             'data-private-block-key': Buffer.from(password, 'utf8').toString('base64'),
             'data-search-ignore': '',
             'data-msg-unlocking': messages.unlocking,
-            'data-msg-wrong': messages.wrong,
+            'data-msg-wrong-attempts': messages.wrongAttempts,
+            'data-msg-locked': messages.locked,
+            'data-msg-locked-minutes': messages.lockedMinutes,
             'data-msg-missing': messages.missing,
             'data-msg-unsupported': messages.unsupported,
             'data-msg-unlock': messages.unlock,
