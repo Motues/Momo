@@ -29,7 +29,6 @@ const ENCRYPTED_NOTE: Record<string, string> = {
 /** 订阅源在浏览器里打开时的样式表：public/rss.css（跟站点一起部署） */
 const STYLESHEET = `${import.meta.env.BASE_URL.replace(/\/+$/, '')}/rss.css`;
 
-/** 在 XML 声明后插入样式表处理指令（@astrojs/rss 的 stylesheet 选项只给 .xsl 补 type，这里自己写 text/css） */
 function withStylesheet(xml: string): string {
     const pi = `<?xml-stylesheet type="text/css" href="${STYLESHEET}"?>`;
     return /^<\?xml[^>]*\?>/.test(xml) ? xml.replace(/^<\?xml[^>]*\?>/, (decl) => decl + pi) : pi + xml;
@@ -65,6 +64,12 @@ function absolutizeHtml(html: string, base: string): string {
         });
 }
 
+function stripSiteStyles(html: string): string {
+    return html
+        .replace(/<link\b[^>]*\brel\s*=\s*(?:"stylesheet"|'stylesheet'|stylesheet)[^>]*>/gi, '')
+        .replace(/(<svg\b[\s\S]*?<\/svg>)|(\sstyle\s*=\s*(?:"[^"]*"|'[^']*'))/gi, (_match, svg?: string) => svg ?? '');
+}
+
 export async function buildFeed(context: APIContext, lang: string) {
     // 私密文章不进 RSS：全文渲染会绕过构建期加密，标题/摘要也不该出现在订阅里
     const posts = (await getBlogEntrySort(lang))
@@ -80,9 +85,11 @@ export async function buildFeed(context: APIContext, lang: string) {
         let content = '';
         try {
             const { Content } = await render(post);
-            content = absolutizeHtml(await container.renderToString(Content), pageUrl)
-                // 加密块（密钥 + 明文占位）整段换掉，别让订阅源把正文 / 密码带出去
-                .replace(ENCRYPT_BLOCK, `<p>${ENCRYPTED_NOTE[lang] ?? ENCRYPTED_NOTE['zh-cn']}</p>`);
+            content = stripSiteStyles(
+                absolutizeHtml(await container.renderToString(Content), pageUrl)
+                    // 加密块（密钥 + 明文占位）整段换掉，别让订阅源把正文 / 密码带出去
+                    .replace(ENCRYPT_BLOCK, `<p>${ENCRYPTED_NOTE[lang] ?? ENCRYPTED_NOTE['zh-cn']}</p>`),
+            );
         } catch (error) {
             // 单篇渲染失败不影响整个 feed：退化成摘要（description）
             console.warn(`[rss] 正文渲染失败，仅输出摘要：${post.id}`, error);
