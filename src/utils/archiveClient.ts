@@ -133,21 +133,38 @@ export function initArchive(): void {
     asideTimer = window.setTimeout(syncAsideHeight, collapseDuration() + 40);
   }
 
-  /** 出场中的行立刻脱离文档流（原位绝对定位）：后面的行才能马上上移并被 FLIP 捕捉 */
-  function detachRow(row: HTMLElement): void {
-    const parent = row.parentElement;
-    if (!parent) return;
-    if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+  /**
+   * 出场中的行立刻脱离文档流（原位绝对定位）：后面的行才能马上上移并被 FLIP 捕捉。
+   */
+  function detachRows(outgoing: HTMLElement[], before: Map<HTMLElement, DOMRect>): void {
+    if (outgoing.length === 0) return;
 
-    const parentRect = parent.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
+    // 同一个年份正文只设置一次定位上下文；parentRect 在改动任何行之前全部量好
+    const groups = new Map<HTMLElement, { parentRect: DOMRect; rows: HTMLElement[] }>();
+    for (const row of outgoing) {
+      const parent = row.parentElement;
+      if (!parent) continue;
 
-    row.style.position = 'absolute';
-    row.style.left = '0';
-    row.style.right = '0';
-    row.style.margin = '0';
-    row.style.top = `${rowRect.top - parentRect.top}px`;
-    row.style.pointerEvents = 'none';
+      let group = groups.get(parent);
+      if (!group) {
+        if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+        group = { parentRect: parent.getBoundingClientRect(), rows: [] };
+        groups.set(parent, group);
+      }
+      group.rows.push(row);
+    }
+
+    for (const { parentRect, rows: groupRows } of groups.values()) {
+      for (const row of groupRows) {
+        const rowRect = before.get(row) ?? row.getBoundingClientRect();
+        row.style.position = 'absolute';
+        row.style.left = '0';
+        row.style.right = '0';
+        row.style.margin = '0';
+        row.style.top = `${rowRect.top - parentRect.top}px`;
+        row.style.pointerEvents = 'none';
+      }
+    }
   }
 
   function fadeRowIn(row: HTMLElement): void {
@@ -235,7 +252,7 @@ export function initArchive(): void {
     }
 
     // 3. 出场行先脱离文档流，再量 after：保留的行才能感知到自己真的移动了
-    for (const row of fadeOut) detachRow(row);
+    detachRows(fadeOut, before);
 
     const after = new Map<HTMLElement, DOMRect>();
     for (const row of before.keys()) {

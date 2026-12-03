@@ -118,7 +118,7 @@ const hasToc = tocHeadings.length > 0;
 import { registerPageInit } from '@utils/pageInit';
 import { subscribeScroll } from '@utils/scrollBus';
 import { collectHeadings } from '@utils/headings';
-import { createTocTracker } from '@utils/tocTracker';
+import type { TocTracker } from '@utils/tocTracker';
 
 // 本脚本带 src（模块表去重 ⇒ 换页不会重跑），而 FabMenu 在 swup 容器内、每次换页 DOM 全新：
 // 初始化挂在 registerPageInit 上，监听器统一存进全局注册表，每次先解绑再绑定。
@@ -254,12 +254,35 @@ function initFabMenu() {
   }
 
   // 悬浮目录只在移动端可见（桌面端由 TOC.astro 的侧边目录接管）；
-  // 定位器带 mediaQuery，桌面端不做任何测量与计算。
-  const tocTracker = createTocTracker({
-    entries: () => tocEntries,
-    onActive: setActiveToc,
-    mediaQuery: '(max-width: 1023.98px)',
-  });
+  let tocTracker: TocTracker | null = null;
+  let tocTrackerLoading = false;
+  let destroyed = false;
+
+  function syncTocTracker() {
+    if (tocLinks.length === 0) {
+      tocTracker?.destroy();
+      tocTracker = null;
+      return;
+    }
+    if (tocTracker) {
+      tocTracker.refresh();
+      return;
+    }
+    if (tocTrackerLoading || destroyed) return;
+
+    tocTrackerLoading = true;
+    void import('@utils/tocTracker').then(({ createTocTracker }) => {
+      tocTrackerLoading = false;
+      // 加载期间换页 / 目录被清空：不要再给这张页面建实例
+      if (destroyed || tocLinks.length === 0) return;
+      tocTracker = createTocTracker({
+        entries: () => tocEntries,
+        onActive: setActiveToc,
+        mediaQuery: '(max-width: 1023.98px)',
+      });
+      tocTracker.refresh();
+    });
+  }
 
   // 目录同步：换页、正文注入（私密文章解锁）都要重跑。
   function syncToc() {
@@ -296,7 +319,8 @@ function initFabMenu() {
       };
     });
 
-    tocTracker.refresh();
+    // 目录条目就绪后才按需加载定位器；已有实例则只重新测量
+    syncTocTracker();
   }
 
   // 私密文章解锁后正文才注入：目录按新 DOM 重建
@@ -348,11 +372,13 @@ function initFabMenu() {
 
   window.__momoFabMenu = {
     cleanup() {
+      destroyed = true;
       unsubscribeScroll();
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('click', onDocumentClick);
       document.removeEventListener('momo:content-injected', onContentInjected);
-      tocTracker.destroy();
+      tocTracker?.destroy();
+      tocTracker = null;
     },
   };
 }
