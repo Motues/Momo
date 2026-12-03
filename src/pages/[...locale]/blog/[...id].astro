@@ -97,6 +97,12 @@ const postJsonLd = [
 const preloadImage = image ? await coverPreload(image, CONTENT_COVER) : undefined;
 // KaTeX 样式表只在真的含公式的文章加载（remark-has-math 写的 frontmatter 标记）
 const mathStyles = remarkPluginFrontmatter.hasMath === true;
+// 霞鹜文楷只给真有引用块的文章（rehype-page-features 标记）
+const quoteFont = remarkPluginFrontmatter.hasQuote === true;
+// :::encrypt 解锁脚本只在真有加密块的文章挂
+const privateBlocks = remarkPluginFrontmatter.hasEncrypt === true;
+// 图片灯箱只在正文真有图片时渲染（弹窗 DOM / 样式 / 脚本一起省掉）
+const hasImage = remarkPluginFrontmatter.hasImage === true;
 ---
 <MainPageLayout
     title={pageTitle}
@@ -109,7 +115,8 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
     keywords={entry.data.category ? [entry.data.category] : []}
     noindex={entry.data.draft || isPrivate}
     structuredData={postJsonLd}
-    markdownFont={true}
+    quoteFont={quoteFont}
+    privateBlocks={privateBlocks}
     mathStyles={mathStyles}
     preloadImage={preloadImage}
 >
@@ -189,7 +196,7 @@ const mathStyles = remarkPluginFrontmatter.hasMath === true;
             </div>
         </div>
         )}
-        <Markdown class="mb-6 mt-10 markdown-content">
+        <Markdown class="mb-6 mt-10 markdown-content" images={hasImage}>
             {isPrivate ? (
                 <PrivatePost
                     source={entry.filePath}

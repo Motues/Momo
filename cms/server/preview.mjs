@@ -32,6 +32,7 @@ import { GithubCardComponent } from '../../src/plugins/rehype-component-github-c
 import { MusicCardComponent } from '../../src/plugins/rehype-component-music-card.ts'
 import { QuoteComponent } from '../../src/plugins/rehype-component-quote.ts'
 import { rehypeSearchAnchor } from '../../src/plugins/rehype-search-anchor.ts'
+import { rehypePageFeatures } from '../../src/plugins/rehype-page-features.ts'
 import { rehypePrivateEncrypt } from '../../src/plugins/rehype-private-encrypt.ts'
 import ecConfig, { ecThemeOptions } from '../../ec.config.mjs'
 import { normalizeData, BLOG_DIR } from './store.mjs'
@@ -214,6 +215,8 @@ function createProcessor(base, locale, ec, collage, imageMeta) {
   }
   // 与博客一致的搜索锚点，只为保持插件链与最终 HTML 结构一致
   processor.use(rehypeSearchAnchor)
+  // 按页特性标记：预览里没有 file.data.astro，属于空操作，只为两条链路保持一致
+  processor.use(rehypePageFeatures)
   return processor.use(rehypeStringify, { allowDangerousHtml: true })
 }
 

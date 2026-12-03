@@ -20,8 +20,10 @@ interface Props {
   keywords?: string[];
   noindex?: boolean;
   structuredData?: Record<string, unknown> | Record<string, unknown>[];
-  /** 页面是否渲染 Markdown 正文（透传给 Layout，用于异步加载引用块字体） */
-  markdownFont?: boolean;
+  /** 正文里是否真有引用块（blockquote / ::quote），用于按需加载 LXGW 字体 */
+  quoteFont?: boolean;
+  /** 正文是否含 :::encrypt 加密块：决定是否挂解锁脚本 */
+  privateBlocks?: boolean;
   /** 正文是否含数学公式（透传给 Layout，用于按需加载 KaTeX 样式） */
   mathStyles?: boolean;
   /** 首屏 LCP 图片预加载信息（透传给 Layout） */
@@ -43,7 +45,8 @@ const {
   keywords,
   noindex,
   structuredData,
-  markdownFont,
+  quoteFont,
+  privateBlocks,
   mathStyles,
   preloadImage,
   pagination,
@@ -64,7 +67,7 @@ const {
   keywords={keywords}
   noindex={noindex}
   structuredData={structuredData}
-  markdownFont={markdownFont}
+  quoteFont={quoteFont}
   mathStyles={mathStyles}
   preloadImage={preloadImage}
   pagination={pagination}
@@ -93,12 +96,14 @@ const {
       <!-- 外链提示弹窗：放在 swup 容器内、淡入淡出元素之外 —— 每页重建（文案跟随语言），
            又不会在换页的 200ms 里被 opacity 变成 fixed 的包含块。 -->
       <ExternalLinkNotice />
+      {/* 正文内加密块（:::encrypt）的解锁脚本：不渲染标记，只挂脚本。
+          ⚠️ 必须留在 swup 容器内：只有真的有加密块的页面才挂，而 swup 换页只替换容器内容 ——
+          放在容器外的话，从别的页面点进含加密块的文章时脚本永远不会被加载。 */}
+      {privateBlocks && <PrivateBlockUnlock />}
     </main>
 
     <!-- 容器外：页脚与搜索弹窗保持存活（搜索索引只建一次） -->
     <Footer />
     <Search />
-    <!-- 正文内加密块（:::encrypt）的解锁脚本：不渲染标记，只挂脚本；同样放在容器外 -->
-    <PrivateBlockUnlock />
   </div>
 </Layout>

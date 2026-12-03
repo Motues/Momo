@@ -24,6 +24,7 @@ import { remarkTypst } from './src/plugins/remark-typst.ts';
 import { remarkReadingTime } from './src/plugins/remark-reading-time.ts';
 import { remarkLqip } from './src/plugins/remark-lqip.ts';
 import { rehypeSearchAnchor } from './src/plugins/rehype-search-anchor.ts';
+import { rehypePageFeatures } from './src/plugins/rehype-page-features.ts';
 import { remarkHasMath } from './src/plugins/remark-has-math.ts';
 import { rehypePrivateEncrypt } from './src/plugins/rehype-private-encrypt.ts';
 
@@ -144,6 +145,7 @@ export default defineConfig({
           },
         ],
         rehypeSearchAnchor,
+        rehypePageFeatures,
       ]
     })
   },

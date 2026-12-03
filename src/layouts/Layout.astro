@@ -43,8 +43,8 @@ interface Props {
   noindex?: boolean;
   /** 额外 JSON-LD，与站点级 WebSite 一起输出 */
   structuredData?: Record<string, unknown> | Record<string, unknown>[];
-  /** 是否渲染 Markdown 正文：决定是否加载引用块专用的 LXGW 字体 */
-  markdownFont?: boolean;
+  /** 正文里是否真有引用块（blockquote / ::quote）：决定是否加载引用块专用的 LXGW 字体 */
+  quoteFont?: boolean;
   /** 正文是否含公式：决定是否挂 KaTeX 样式表（由 remark-has-math 写入 frontmatter） */
   mathStyles?: boolean;
   /** 首屏 LCP 图片预加载（由 @utils/imagePreload 生成）：输出一条 imagesrcset 预加载 */
@@ -69,7 +69,7 @@ const {
   keywords = [],
   noindex = false,
   structuredData,
-  markdownFont = false,
+  quoteFont = false,
   mathStyles = false,
   preloadImage,
   pagination,
@@ -218,9 +218,8 @@ const photoCoverOn = photoCoverEnabled();
     <link rel="stylesheet" data-swup-theme href={notoSerifSc700} media="print" onload="this.media='all'">
     <noscript><link rel="stylesheet" href={notoSerifSc700}></noscript>
 
-    <!-- 引用块字体（LXGW Bright Medium）：只有渲染正文的页面才需要，非阻塞 -->
-    {markdownFont && <link rel="stylesheet" href={lxgwBrightCss} media="print" onload="this.media='all'">}
-    {markdownFont && <noscript><link rel="stylesheet" href={lxgwBrightCss}></noscript>}
+    {quoteFont && <link rel="stylesheet" href={lxgwBrightCss} media="print" onload="this.media='all'">}
+    {quoteFont && <noscript><link rel="stylesheet" href={lxgwBrightCss}></noscript>}
 
     <!-- KaTeX：只给含公式的页面（remark-has-math 标记）；必须阻塞，晚到会先闪裸 HTML -->
     {mathStyles && <link rel="stylesheet" href={katexCss}>}
@@ -247,8 +246,7 @@ const photoCoverOn = photoCoverEnabled();
     <script defer src={umamiScript} data-hash is:inline data-swup-ignore-script></script>
     <title>{pageTitle}</title>
     <script type="application/ld+json" set:html={jsonLd}></script>
-    <script is:inline data-swup-ignore-script>
-        // 换页相关的内联脚本合并成一个，减少解析 / 执行；data-swup-ignore-script 必须保留，否则监听器成倍累积
+    <script>
         document.addEventListener('astro:before-swap', (e) => {
             const theme = document.documentElement.getAttribute('data-theme');
             const sysTheme = document.documentElement.classList.contains('system-theme');

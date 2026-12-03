@@ -10,9 +10,12 @@ interface Props {
   class?: string;
   /** 显式关闭正文子元素的入场动画（规范页的静态示例用） */
   noReveal?: boolean;
+  /** 正文里是否真有图片：false 时不渲染图片灯箱（rehype-page-features 的 hasImage）；不传按有图处理 */
+  images?: boolean;
 }
 const className = Astro.props.class ?? ''
 const noReveal = Astro.props.noReveal ?? false
+const images = Astro.props.images ?? true
 ---
 <div data-search-content data-no-reveal={noReveal ? '' : undefined} class:list={['markdown-content', className]}>
     <slot/>
@@ -110,4 +113,4 @@ const noReveal = Astro.props.noReveal ?? false
   }
 </style>
 
-{ siteConfig.theme.PhotoSwipe && <ImageLightbox /> }
+{ siteConfig.theme.PhotoSwipe && images && <ImageLightbox /> }

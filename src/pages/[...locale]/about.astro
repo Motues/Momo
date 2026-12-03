@@ -39,12 +39,12 @@ const structuredData = profilePageJsonLd({ url: pageUrl, lang: currentLang, desc
     lang={currentLang}
     description={pageDescription}
     structuredData={structuredData}
-    markdownFont={true}
+    quoteFont={remarkPluginFrontmatter.hasQuote === true}
     mathStyles={remarkPluginFrontmatter.hasMath === true}
 >
     <div class="mx-auto w-full max-w-[var(--page-width)]">
         <Cover title={t("cover.title.about")} subTitle={t("cover.subTitle.about")}/>
-        <Markdown class="mb-6 markdown-content">
+        <Markdown class="mb-6 markdown-content" images={remarkPluginFrontmatter.hasImage === true}>
             <Content />
         </Markdown>
     </div>
