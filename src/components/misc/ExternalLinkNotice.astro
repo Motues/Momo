@@ -47,6 +47,7 @@ const t = i18nit(Astro.currentLocale || i18n!.defaultLocale);
   </div>
 )}
 
+{enabled && (
 <script>
   import { isExternalUrl } from '@utils/externalLink';
   import { lockPageScroll, unlockPageScroll } from '@utils/scrollLock';
@@ -241,14 +242,9 @@ const t = i18nit(Astro.currentLocale || i18n!.defaultLocale);
 
   init();
 </script>
+)}
 
 <style>
-  /* 显隐：淡入淡出交给 .ext-link-backdrop / .ext-link-panel 自己，根节点只切 visibility。
-     ⚠️ 根节点千万不能做 opacity 过渡：它一旦 opacity < 1 就成为内部毛玻璃元素的 backdrop 根，
-     backdrop-filter 采样不到弹窗背后的页面，模糊会在整段动画里失效、直到根节点 opacity 回到 1
-     才「啪」一下出现（看着就是背景模糊末段突变）。元素自己的 opacity 不会破坏自己的 backdrop-filter，
-     所以画在 backdrop / panel 上是安全的。
-     关闭时 visibility 的延迟必须与淡出时长一致，淡出播完才真正不可见。 */
   #external-link-notice {
     visibility: hidden;
     transition: visibility 0s linear var(--momo-t-base);
