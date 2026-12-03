@@ -144,6 +144,24 @@ async function pickArticlePage(distDir) {
   return candidates[0].slice(distDir.length + 1).split('\\').join('/')
 }
 
+async function pickPages(distDir) {
+  const wanted = [
+    'blog/intro/comment/index.html',
+    'blog/intro/config/index.html',
+    'about/index.html',
+    'index.html',
+  ]
+  const pages = []
+  for (const rel of wanted) {
+    if (!(await pathExists(join(distDir, ...rel.split('/'))))) continue
+    if (pages.includes(rel)) continue
+    pages.push(rel)
+  }
+  const article = await pickArticlePage(distDir)
+  if (article && !pages.includes(article)) pages.unshift(article)
+  return pages
+}
+
 function showReport(report) {
   log.title('构建产物审计')
   log.hint(`dist/ 共 ${formatBytes(report.distBytes)}`)
@@ -256,7 +274,7 @@ export default {
 
     const articleRel = await pickArticlePage(distDir)
     const pages = []
-    for (const rel of [...(articleRel ? [articleRel] : []), 'index.html']) {
+    for (const rel of await pickPages(distDir)) {
       const page = await auditPage(rel, distDir)
       if (page) pages.push(page)
     }
