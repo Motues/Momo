@@ -361,7 +361,13 @@ function insertMember(src, objStart, key, value) {
   const memberText = `\n${indent}${serializeKey(key)}: ${serializeValue(value, indent)}`
 
   if (at === last.end) {
-    return [{ start: at, end: at, text: (hasComma ? '' : ',') + memberText }]
+    // 已有逗号时必须插在逗号之后：插在值后面会得到 `"local"\n options: {...},`，
+    // 两个成员之间少了分隔符（配置写回校验会拒绝，但这里应该直接写对）
+    if (hasComma) {
+      const comma = last.end + tail.indexOf(',') + 1
+      return [{ start: comma, end: comma, text: memberText }]
+    }
+    return [{ start: at, end: at, text: ',' + memberText }]
   }
   const edits = [{ start: at, end: at, text: memberText }]
   if (!hasComma) edits.push({ start: last.end, end: last.end, text: ',' })
