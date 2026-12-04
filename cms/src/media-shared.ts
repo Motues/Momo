@@ -99,9 +99,15 @@ export function createOverlay(className: string, onClose: () => void, guard?: ()
   let closed = false
   const overlay = el('div', {
     class: `media-overlay ${className}`.trim(),
-    onclick: (e: Event) => {
-      if (e.target === overlay) close()
-    },
+  })
+  // 只在「按下与抬起都在遮罩上」时关闭，避免从弹窗里拖选文字拖出去误关
+  let pressedOnOverlay = false
+  overlay.addEventListener('pointerdown', (event) => {
+    pressedOnOverlay = event.target === overlay
+  })
+  overlay.addEventListener('click', (event) => {
+    if (pressedOnOverlay && event.target === overlay) close()
+    pressedOnOverlay = false
   })
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') close()
