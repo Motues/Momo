@@ -3,9 +3,9 @@
 
 import { siteConfig } from '@/config';
 import { Image } from "astro:assets";
-import { getLocalImage } from "@utils/localImages";
-import { buildPicture } from "@utils/responsiveImage";
-import { getLqipGradient } from "@utils/getLqipColors";
+import { getLocalImage } from "@utils/image/localImages";
+import { buildPicture } from "@utils/image/responsiveImage";
+import { getLqipGradient } from "@utils/image/getLqipColors";
 
 interface Props {
     src: string;
@@ -43,7 +43,7 @@ let lqipGradient = "";
 const enableLQIP = siteConfig.theme.LQIP;
 
 if (isLocal) {
-  // glob 与解析统一走 @utils/localImages（预加载必须用同一份）；caseSensitive: false 只影响「发现」阶段，
+  // glob 与解析统一走 @utils/image/localImages（预加载必须用同一份）；caseSensitive: false 只影响「发现」阶段，
   // 查找仍严格区分大小写，写错大小写会走下面的「找不到文件」分支。
   imageLoad = await getLocalImage(src);
 
@@ -59,7 +59,7 @@ const filteredWidths =
   widths && imageLoad ? widths.filter((w) => w <= imageLoad.width) : widths;
 const safeWidths = filteredWidths && filteredWidths.length > 0 ? filteredWidths : undefined;
 
-// 多格式：手工拼 <picture>，AVIF 单独用 AVIF_QUALITY（见 @utils/responsiveImage）；
+// 多格式：手工拼 <picture>，AVIF 单独用 AVIF_QUALITY（见 @utils/image/responsiveImage）；
 // 预加载用同一个函数，srcset 逐字一致。
 const picture = formats && formats.length > 0 && imageLoad
   ? await buildPicture(imageLoad, { widths: safeWidths, quality })

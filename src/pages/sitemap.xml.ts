@@ -6,9 +6,9 @@
 import type { APIContext } from 'astro';
 import { i18n } from 'astro:config/client';
 import { siteConfig } from '@/config';
-import { getBlogEntrySort } from '@utils/contentUtils';
-import { absoluteUrl, bcp47, normalizePath } from '@utils/seo';
-import { getRelativeLocaleUrl } from '@utils/urlUtils';
+import { getBlogEntrySort } from '@utils/content/contentUtils';
+import { absoluteUrl, bcp47, normalizePath } from '@utils/site/seo';
+import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
 
 interface Entry {
   /** 语言无关路径，如 `/`、`/2/`、`/blog/xxx/` */

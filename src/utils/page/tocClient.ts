@@ -4,9 +4,9 @@
  * 初始化统一走 registerPageInit（首屏 + 每次 swup 换页），状态都收在本次 init 的闭包里；
  * init 开头先调用上一页留下的 window.__momoToc.cleanup()，保证换页不累积监听器 / 观察器。
  */
-import { subscribeScroll } from '@utils/scrollBus';
-import { collectHeadings } from '@utils/headings';
-import { createTocTracker } from '@utils/tocTracker';
+import { subscribeScroll } from '@utils/client/scrollBus';
+import { collectHeadings } from '@utils/page/headings';
+import { createTocTracker } from '@utils/page/tocTracker';
 
 interface TocHeading {
   depth: number;

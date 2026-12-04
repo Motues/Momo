@@ -1,7 +1,7 @@
 /** /robots.txt —— 爬虫规则，站点地址跟随 src/config.ts 的 rootSiteUrl */
 import type { APIContext } from 'astro';
-import { absoluteUrl } from '@utils/seo';
-import { baseUrl } from '@utils/urlUtils';
+import { absoluteUrl } from '@utils/site/seo';
+import { baseUrl } from '@utils/site/urlUtils';
 
 export function GET(_context: APIContext) {
   const lines = [

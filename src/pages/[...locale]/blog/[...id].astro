@@ -18,12 +18,12 @@ import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
 import { Icon } from "astro-icon/components";
 
-import { blogCoverUrl, getRelativeLocaleUrl } from '@utils/urlUtils'
-import { formatFullDate } from '@/utils/time'
-import { getBlogEntrySort } from '@utils/contentUtils'
-import { CONTENT_COVER } from '@utils/coverImage'
-import { coverPreload } from '@utils/imagePreload'
-import { absoluteUrl, articleBreadcrumbJsonLd, articleJsonLd, coverShareImage, normalizePath } from '@utils/seo';
+import { blogCoverUrl, getRelativeLocaleUrl } from '@utils/site/urlUtils'
+import { formatFullDate } from '@/utils/content/time'
+import { getBlogEntrySort } from '@utils/content/contentUtils'
+import { CONTENT_COVER } from '@utils/image/coverImage'
+import { coverPreload } from '@utils/image/imagePreload'
+import { absoluteUrl, articleBreadcrumbJsonLd, articleJsonLd, coverShareImage, normalizePath } from '@utils/site/seo';
 
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;

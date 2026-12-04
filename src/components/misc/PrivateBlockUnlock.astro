@@ -4,12 +4,12 @@
  *
  * 放在 swup 容器之外（见 MainPageLayout）：首屏只执行一次，换页由 registerPageInit 重新扫描；
  * 私密文章整篇解锁后注入的新正文由 `momo:content-injected` 再触发一次初始化。
- * 解密参数与私密文章共用 src/utils/privatePostClient.ts（PBKDF2 + AES-256-GCM）。
+ * 解密参数与私密文章共用 src/utils/private/privatePostClient.ts（PBKDF2 + AES-256-GCM）。
  */
 ---
 <script>
-    import { registerPageInit } from '@utils/pageInit';
-    import { notifyContentInjected, runInjectedScripts } from '@utils/injectedContent';
+    import { registerPageInit } from '@utils/client/pageInit';
+    import { notifyContentInjected, runInjectedScripts } from '@utils/private/injectedContent';
     import {
         base64ToBytes,
         bytesToBase64,
@@ -24,7 +24,7 @@
         readSessionKey,
         registerPasswordFailure,
         writeSessionKey,
-    } from '@utils/privatePostClient';
+    } from '@utils/private/privatePostClient';
 
     /** 同一次浏览里回到同一页不用再输密码；构建产物每次 salt 都会变，旧缓存自然失效 */
     const SESSION_PREFIX = 'block:';

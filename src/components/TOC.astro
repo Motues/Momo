@@ -106,8 +106,8 @@ const initialOpacity = (index: number) =>
 </style>
 
 <script>
-  import { registerPageInit } from '@utils/pageInit';
-  import { initToc } from '@utils/tocClient';
+  import { registerPageInit } from '@utils/client/pageInit';
+  import { initToc } from '@utils/page/tocClient';
 
   registerPageInit(initToc);
 </script>

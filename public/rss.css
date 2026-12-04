@@ -1,6 +1,6 @@
 /* ============================================================================
  * 订阅源在浏览器里打开时的样式表（XML + CSS，不用 XSLT）。
- * src/utils/rss.ts 在 /rss.xml、/<lang>/rss.xml 的 XML 声明后插入：
+ * src/utils/content/rss.ts 在 /rss.xml、/<lang>/rss.xml 的 XML 声明后插入：
  *   <?xml-stylesheet type="text/css" href="/rss.css"?>
  * RSS 阅读器不读 CSS，仍然拿原始 XML；这份文件只负责浏览器的展示。
  *

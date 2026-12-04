@@ -1,8 +1,8 @@
 ---
 import MainPageLayout from '@layouts/MainPageLayout.astro';
-import { getRelativeLocaleUrl, blogPostUrl } from '@utils/urlUtils';
-import { getBlogEntrySort } from '@utils/contentUtils';
-import { formatMonthDay } from '@/utils/time';
+import { getRelativeLocaleUrl, blogPostUrl } from '@utils/site/urlUtils';
+import { getBlogEntrySort } from '@utils/content/contentUtils';
+import { formatMonthDay } from '@/utils/content/time';
 
 import { siteConfig } from '@/config'
 
@@ -130,7 +130,7 @@ const randomHref = randomPool[0] || indexPage;
 </MainPageLayout>
 
 <script>
-    import { restorePrivateItems } from '@utils/privatePostRestore';
+    import { restorePrivateItems } from '@utils/private/privatePostRestore';
 
     // 404 页只有整页加载（GitHub Pages 直接返回 404.html），所以这里用普通模块脚本即可。
     const back = document.getElementById('not-found-back');

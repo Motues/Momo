@@ -181,8 +181,8 @@ const t = i18nit(currentLang);
 </style>
 
 <script>
-  import { registerPageInit } from '@utils/pageInit'
-  import { lockPageScroll, unlockPageScroll } from '@utils/scrollLock'
+  import { registerPageInit } from '@utils/client/pageInit'
+  import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock'
 
   // 100% = 图片适应屏幕：缩小最多到 50%，放大最多到 800%；桌面端打开时默认 86%
   const DESKTOP_BASE_SCALE = 0.86
@@ -283,7 +283,7 @@ const t = i18nit(currentLang);
       })
     }
 
-    // 锁页面滚动统一走 @utils/scrollLock：它锁 <html>（OverlayScrollbars 下的滚动容器），计数式。
+    // 锁页面滚动统一走 @utils/client/scrollLock：它锁 <html>（OverlayScrollbars 下的滚动容器），计数式。
     // ⚠️ 必须只在状态翻转时加减：cleanup() 里 close() 已解过一次，再解一次会打穿计数、误开并存的抽屉锁
     let scrollLocked = false
 

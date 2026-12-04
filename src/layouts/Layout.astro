@@ -11,9 +11,9 @@ import osCss from 'overlayscrollbars/styles/overlayscrollbars.scriptingenabled.c
 import photoCoverCss from '@styles/photo-cover.css?url';
 import katexCss from 'katex/dist/katex.min.css?url';
 import { i18n } from "astro:config/client";
-import { getSiteTitle } from '@utils/siteTitle';
-import { photoCoverEnabled } from '@utils/photoCover';
-import { getRelativeLocaleUrl, withTrailingSlash } from '@utils/urlUtils';
+import { getSiteTitle } from '@utils/site/siteTitle';
+import { photoCoverEnabled } from '@utils/image/photoCover';
+import { getRelativeLocaleUrl, withTrailingSlash } from '@utils/site/urlUtils';
 import i18nit from '@i18n/translation';
 import {
   absoluteUrl,
@@ -24,7 +24,7 @@ import {
   pageDescription,
   toIsoDate,
   websiteJsonLd,
-} from '@utils/seo';
+} from '@utils/site/seo';
 
 interface Props {
   title: string;
@@ -47,7 +47,7 @@ interface Props {
   quoteFont?: boolean;
   /** 正文是否含公式：决定是否挂 KaTeX 样式表（由 remark-has-math 写入 frontmatter） */
   mathStyles?: boolean;
-  /** 首屏 LCP 图片预加载（由 @utils/imagePreload 生成）：输出一条 imagesrcset 预加载 */
+  /** 首屏 LCP 图片预加载（由 @utils/image/imagePreload 生成）：输出一条 imagesrcset 预加载 */
   preloadImage?: {
     href: string;
     srcset?: string;
@@ -753,7 +753,7 @@ const photoCoverOn = photoCoverEnabled();
 
 { siteConfig.theme.AOS &&
 <script>
-  import { initReveal } from '@utils/reveal';
+  import { initReveal } from '@utils/client/reveal';
   initReveal();
 </script>
 }

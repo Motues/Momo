@@ -5,16 +5,16 @@ import PostPage from '@components/PostPage.astro';
 import Navi from '@components/control/Navi.astro';
 import FabMenu from '@components/control/FabMenu.astro';
 
-import { getBlogEntrySort } from '@utils/contentUtils'
-import { getSiteTitle } from '@utils/siteTitle';
+import { getBlogEntrySort } from '@utils/content/contentUtils'
+import { getSiteTitle } from '@utils/site/siteTitle';
 import { siteConfig } from '@/config';
 import { i18n } from "astro:config/client";
 import type { CollectionEntry } from 'astro:content';
 import type { GetStaticPaths } from 'astro';
-import { blogCoverUrl, getRelativeLocaleUrl, withTrailingSlash } from '@utils/urlUtils';
-import { photoCoverEnabled } from '@utils/photoCover';
-import { CONTENT_COVER } from '@utils/coverImage';
-import { coverPreload } from '@utils/imagePreload';
+import { blogCoverUrl, getRelativeLocaleUrl, withTrailingSlash } from '@utils/site/urlUtils';
+import { photoCoverEnabled } from '@utils/image/photoCover';
+import { CONTENT_COVER } from '@utils/image/coverImage';
+import { coverPreload } from '@utils/image/imagePreload';
 
 import i18nit from '@i18n/translation'
 

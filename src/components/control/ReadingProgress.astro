@@ -14,8 +14,8 @@
 </div>
 
 <script>
-  import { registerPageInit } from '@utils/pageInit';
-  import { subscribeScroll } from '@utils/scrollBus';
+  import { registerPageInit } from '@utils/client/pageInit';
+  import { subscribeScroll } from '@utils/client/scrollBus';
 
   /** 进度 = 已滚动距离 / 可滚动距离，每帧只写一次 transform 的 scaleX（合成层，不触发布局） */
   function initReadingProgress() {

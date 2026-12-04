@@ -40,7 +40,7 @@ const className = Astro.props.class;
 
 
 <script>
-import { registerPageInit } from '@utils/pageInit';
+import { registerPageInit } from '@utils/client/pageInit';
 
 if (typeof window !== 'undefined') {
   
@@ -143,7 +143,7 @@ if (typeof window !== 'undefined') {
     setTheme(getTheme(), true);
   }
 
-  // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/pageInit）
+  // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/client/pageInit）
   registerPageInit(initThemeToggle);
 }
 </script>

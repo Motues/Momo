@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { visit } from 'unist-util-visit';
-import { getLqipGradient } from '../utils/getLqipColors';
+import { getLqipGradient } from '../utils/image/getLqipColors';
 import type { ImageData, Root } from 'mdast';
 import type { Properties } from 'hast';
 import type { VFile } from 'vfile';

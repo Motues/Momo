@@ -1,6 +1,6 @@
 /**
  * 手工拼 `<picture>`：AVIF + WebP 各用自己的编码质量。
- * 预加载（@utils/imagePreload）走同一个函数，保证 imagesrcset 与 <source> 逐字一致。
+ * 预加载（@utils/image/imagePreload）走同一个函数，保证 imagesrcset 与 <source> 逐字一致。
  */
 import { getImage } from 'astro:assets';
 import type { ImageMetadata } from 'astro';

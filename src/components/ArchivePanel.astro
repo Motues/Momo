@@ -1,7 +1,7 @@
 ---
 import i18nit from '@i18n/translation';
-import { formatMonthDay } from '@/utils/time';
-import { blogPostUrl } from '@utils/urlUtils';
+import { formatMonthDay } from '@/utils/content/time';
+import { blogPostUrl } from '@utils/site/urlUtils';
 
 interface ArchiveItem {
   id: string;
@@ -242,8 +242,8 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
 </style>
 
 <script>
-    import { registerPageInit } from '@utils/pageInit';
-    import { initArchive } from '@utils/archiveClient';
+    import { registerPageInit } from '@utils/client/pageInit';
+    import { initArchive } from '@utils/page/archiveClient';
 
     registerPageInit(initArchive);
 </script>

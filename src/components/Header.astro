@@ -6,8 +6,8 @@ import ThemeIcon from "./control/ThemeIcon.astro"
 
 import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
-import { getRelativeLocaleUrl } from '@utils/urlUtils';
-import { getBlogEntrySort } from '@utils/contentUtils';
+import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
+import { getBlogEntrySort } from '@utils/content/contentUtils';
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
 const t = i18nit(currentLang);
@@ -359,11 +359,11 @@ if (profileConfig.indexPage) {
 </style>
 
 <script>
-import { registerPageInit } from '@utils/pageInit';
-import { lockPageScroll, unlockPageScroll } from '@utils/scrollLock';
-import { currentLangFromUrl, DEFAULT_LOCALE, LOCALES, syncDocumentLang } from '@utils/locale';
-import { getRelativeLocaleUrl } from '@utils/urlUtils';
-import { subscribeScroll } from '@utils/scrollBus';
+import { registerPageInit } from '@utils/client/pageInit';
+import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock';
+import { currentLangFromUrl, DEFAULT_LOCALE, LOCALES, syncDocumentLang } from '@utils/site/locale';
+import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
+import { subscribeScroll } from '@utils/client/scrollBus';
 
 // 换页时脚本只执行一次（Astro 产出带 src 的 module，模块表去重），但每次换页都要重新初始化：
 // 统一挂在 registerPageInit（首屏 + 每次 astro:page-load）。元素级监听用 onclick = 赋值保证幂等，
@@ -382,7 +382,7 @@ function initMobileNav() {
   window.__momoMobileNav?.cleanup?.();
 
   let closeTimer = null;
-  // 抽屉的滚动锁是计数式的（@utils/scrollLock），只在「状态真的翻转」时加减，
+  // 抽屉的滚动锁是计数式的（@utils/client/scrollLock），只在「状态真的翻转」时加减，
   // 否则连续点两次会多锁一层、解不开
   let menuScrollLocked = false;
 
@@ -438,7 +438,7 @@ function initMobileNav() {
     });
     if (!menuScrollLocked) {
       menuScrollLocked = true;
-      lockPageScroll(); // 禁止页面滚动（锁 <html>，见 @utils/scrollLock）
+      lockPageScroll(); // 禁止页面滚动（锁 <html>，见 @utils/client/scrollLock）
     }
   }
 
@@ -470,7 +470,7 @@ function initMobileNav() {
     link.onclick = () => closeMenu(false);
   });
 
-  // 顶部导航条吸顶：class 由滚动位置推导（滚动走 @utils/scrollBus）
+  // 顶部导航条吸顶：class 由滚动位置推导（滚动走 @utils/client/scrollBus）
   let lastScrollY = -1;
 
   function updateNavBar(y) {

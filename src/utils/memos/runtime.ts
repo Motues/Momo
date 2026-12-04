@@ -8,8 +8,8 @@
  * 博客自己的扩展语法（KaTeX、Typst、Expressive Code、::github、::music、拼音等）不参与。
  * 需要完整语法时把 provider 换回 `local`（构建期渲染）。
  */
-import { registerPageInit } from '@utils/pageInit';
-import { formatFullDate } from '@utils/time';
+import { registerPageInit } from '@utils/client/pageInit';
+import { formatFullDate } from '@utils/content/time';
 
 import { setupMemoCards } from './cards';
 
@@ -68,7 +68,7 @@ let sanitizer: ((html: string) => string) | null = null;
 
 async function loadRenderer(): Promise<void> {
     if (markdownParser && sanitizer) return;
-    const [purify, markdown] = await Promise.all([import('dompurify'), import('@utils/markdown')]);
+    const [purify, markdown] = await Promise.all([import('dompurify'), import('@utils/content/markdown')]);
     markdownParser = markdown.parseMarkdown;
     sanitizer = (html) => String(purify.default.sanitize(html, { USE_PROFILES: { html: true } }));
 }

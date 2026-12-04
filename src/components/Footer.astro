@@ -88,11 +88,11 @@ if (profileConfig.indexPage) {
 </style>
 
 <script>
-  import { registerPageInit } from '@utils/pageInit';
-  import { currentLangFromUrl } from '@utils/locale';
+  import { registerPageInit } from '@utils/client/pageInit';
+  import { currentLangFromUrl } from '@utils/site/locale';
 
   // 页脚在 swup 容器外、换页不重建，语言切换后链接与文案要自己跟上
-  // ⚠️ 语言以地址为准（见 utils/locale），不要依赖 <html lang>；规范页文案写死，名称为「设计规范」/「Design System」
+  // ⚠️ 语言以地址为准（见 utils/site/locale），不要依赖 <html lang>；规范页文案写死，名称为「设计规范」/「Design System」
   registerPageInit(() => {
     const link = document.getElementById('footer-design-link');
     if (!link) return;

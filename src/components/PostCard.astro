@@ -5,11 +5,11 @@ import ImageModule from "./misc/ImageModule.astro";
 import type { CollectionEntry } from 'astro:content';
 import { render } from 'astro:content'
 
-import { blogPostUrl, getRelativeLocaleUrl } from '@utils/urlUtils';
-import { formatFullDate } from '@/utils/time'
+import { blogPostUrl, getRelativeLocaleUrl } from '@utils/site/urlUtils';
+import { formatFullDate } from '@/utils/content/time'
 
 import { siteConfig } from '@/config';
-import { CONTENT_COVER } from '@utils/coverImage';
+import { CONTENT_COVER } from '@utils/image/coverImage';
 import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
 import { Icon } from "astro-icon/components";
@@ -48,7 +48,7 @@ const maskedStats = isPrivate && import.meta.env.PROD;
 // 首页文章卡片封面图模式："background" 将图片作为卡片背景，从右向左渐隐
 const isBgMode = siteConfig.theme.postCard.imageMode === "background";
 
-// ⚠️ 只有开启 AOS 时才输出 data-reveal：它的初始态是 opacity: 0，靠 @utils/reveal 加 .is-revealed 才显现
+// ⚠️ 只有开启 AOS 时才输出 data-reveal：它的初始态是 opacity: 0，靠 @utils/client/reveal 加 .is-revealed 才显现
 const revealAttrs = siteConfig.theme.AOS
     ? { 'data-reveal': 'pop', 'data-reveal-delay': String(delay) }
     : {};
@@ -116,8 +116,8 @@ const revealAttrs = siteConfig.theme.AOS
 </div>
 
 <script>
-    import { registerPageInit } from '@utils/pageInit';
-    import { restorePrivateItems, subscribePrivateUnlock } from '@utils/privatePostRestore';
+    import { registerPageInit } from '@utils/client/pageInit';
+    import { restorePrivateItems, subscribePrivateUnlock } from '@utils/private/privatePostRestore';
 
     /**
      * 卡片是构建期静态 HTML：锁图标与占位文案都在服务端写死，

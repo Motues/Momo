@@ -167,8 +167,8 @@ const lockedMinutes = t('privatePost.lockedMinutes', { m: '{m}' });
 </style>
 
 <script>
-    import { registerPageInit } from '@utils/pageInit';
-    import { notifyContentInjected, runInjectedScripts } from '@utils/injectedContent';
+    import { registerPageInit } from '@utils/client/pageInit';
+    import { notifyContentInjected, runInjectedScripts } from '@utils/private/injectedContent';
     import {
         base64ToBytes,
         bytesToBase64,
@@ -186,7 +186,7 @@ const lockedMinutes = t('privatePost.lockedMinutes', { m: '{m}' });
         registerPasswordFailure,
         writeSessionKey,
         writeSessionMeta,
-    } from '@utils/privatePostClient';
+    } from '@utils/private/privatePostClient';
 
     interface UnlockedData {
         title?: string;

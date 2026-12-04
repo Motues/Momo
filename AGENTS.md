@@ -34,7 +34,7 @@ See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-exp
 | `astro.config.mjs` | Integrations, **Markdown plugin order**, `site` / i18n; Expressive Code options live in `ec.config.mjs` (shared with the CMS preview) |
 | `src/plugins/` | All remark / rehype plugins (`image-size.ts` is collage-only) |
 | `src/layouts/`, `src/components/` | `Layout.astro` (head / SEO / global scripts) and page components (`Header.astro`, `Cover.astro`, `PhotoCover.astro`, `misc/`, `control/`) |
-| `src/utils/` | contentUtils, urlUtils, seo, pageInit, reveal, scrollLock, rss, image helpers |
+| `src/utils/` | Grouped by domain: `client/` (page init / scroll / reveal / notify), `content/` (collections / RSS / markdown / time), `image/` (cover / LQIP / responsive / avatar), `page/` (archive / TOC), `private/`, `site/` (SEO / URL / locale) — plus `memos/` and `search/` |
 | `src/styles/` | `variables.css` (tokens), `components.css` (shared classes), `markdown.css` (prose), `design.css` (design page) |
 | `src/i18n/` | `key.ts` is the translation contract; language files live in `language/` |
 | `script/momo/`, `script/cms.mjs`, `build.mjs` | Zero-dependency CLI, the `pnpm cms` launcher, and the post-build step chain |
@@ -43,7 +43,7 @@ See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-exp
 ## Content conventions
 
 - **Posts** live in `src/content/blog/<path>/<lang>.md`: one folder per post, the file name is the language (`zh-cn` / `en`), translations sit side by side; files starting with `_` are ignored.
-- **Standalone pages** live in `src/content/spec/<name>/<lang>.md` (`about`, `friends`) and are read by `getSpec` from `@utils/contentUtils`, without the blog schema.
+- **Standalone pages** live in `src/content/spec/<name>/<lang>.md` (`about`, `friends`) and are read by `getSpec` from `@utils/content/contentUtils`, without the blog schema.
 - **Memos** live in `src/content/memos/<YYYY-MM-DD>.md` (a second memo that day is `<YYYY-MM-DD>-2.md`), one file per memo, images in `src/content/memos/images/`; the page exists only when `siteConfig.memos.enable` is on, and `provider` picks `local` (build-time, editable in the CMS) or `memos-api` (browser runtime, read-only).
 - **Frontmatter**: `title`, `pubDate`, `slugId` (post identity, matches the comment system's `postSlug`, independent of the folder path) are required; `draft`, `description`, `image` (relative to the post folder like `./cover.jpg`, or a `/`-prefixed public path), `category`, `pinTop`, `password` are optional. **New fields must be mirrored in the types and the docs.**
 - A post's images live in its folder (CMS uploads land in `images/` and are referenced as `./images/xxx.png`); assets in `public/` are referenced as `/xxx`.
@@ -80,11 +80,11 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 - **Tokens have a single source**: `src/styles/variables.css` (light / dark colors, type scale, spacing, radii, shadows, motion, z-layers). Shared component classes live in `src/styles/components.css` (`.momo-card` / `.momo-btn` / `.momo-chip` / `.momo-tag` / `.momo-field` / `.momo-panel` / `.momo-menu` / `.momo-tooltip`) — compose those first. Sizes, spacing, radii, shadows and durations come from tokens, never from one-off values; every color token needs a `[data-theme="dark"]` value.
 - **Only three breakpoints: 640 / 776 / 1024**, always as `max-width: <value>`, with the same number in JS `matchMedia` calls.
 - **Design page** `/design` (and `/en/design`, `noindex`): markup in `src/components/design/DesignSpec.astro` (copy is hard-coded there), examples must reuse real components and real class names; its interactions hang off the global page-runtime script in `Layout.astro` (a bundled module, runs once per document; a page-level `<script>` sits outside the swup container and never runs on client-side navigation). Docs live in `doc/design_*.md`; prose styles are only ever changed in `src/styles/markdown.css` (the CMS preview inlines the same file, so there is no copy to sync).
-- **Reveal animations** are in-house (`src/utils/reveal.ts` + `global.css`): elements carry `data-reveal="pop" | "rise"` and three gates apply — `html[data-reveal-on]`, `@media (scripting: enabled)`, `prefers-reduced-motion`. Never hand-write `data-reveal` on prose; lists and collages are split into rows by the script.
+- **Reveal animations** are in-house (`src/utils/client/reveal.ts` + `global.css`): elements carry `data-reveal="pop" | "rise"` and three gates apply — `html[data-reveal-on]`, `@media (scripting: enabled)`, `prefers-reduced-motion`. Never hand-write `data-reveal` on prose; lists and collages are split into rows by the script.
 
 ## Client-side navigation
 
-`@swup/astro` only replaces `main#swup-container`; the header, footer and search dialog live outside it and survive navigation. **Anything that depends on the URL or scroll position must be recomputed by script**, registered through `registerPageInit` (`src/utils/pageInit.ts`, first load plus every `astro:page-load`), and that state must not live only in closure variables. Scroll locking always goes through `src/utils/scrollLock.ts` (reference counted).
+`@swup/astro` only replaces `main#swup-container`; the header, footer and search dialog live outside it and survive navigation. **Anything that depends on the URL or scroll position must be recomputed by script**, registered through `registerPageInit` (`src/utils/client/pageInit.ts`, first load plus every `astro:page-load`), and that state must not live only in closure variables. Scroll locking always goes through `src/utils/client/scrollLock.ts` (reference counted).
 
 ## Subsystems
 
@@ -93,11 +93,11 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | Local search | `script/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; index and query share `normalizeText`; there is no index under `pnpm dev` |
 | Scrollbars & TOC | OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers keep native styling and code blocks never use OS |
 | Images | Lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); collages from `rehype-image-collage.ts` group consecutive images with ratios from `image-size.ts`; photo cover `PhotoCover.astro` + `photo-cover.css` |
-| External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded`, plus `public/rss.css` for the in-browser view (XML + CSS) |
+| External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/content/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded`, plus `public/rss.css` for the in-browser view (XML + CSS) |
 
 ## SEO
 
-**Never hand-write meta tags** — `src/layouts/Layout.astro` emits them all (helpers in `src/utils/seo.ts`) from props: `description` / `image` / `type` / `publishedTime` / `modifiedTime` / `section` / `keywords` / `noindex` / `structuredData`. Canonical and hreflang are derived automatically; it outputs Open Graph / Twitter Card, `WebSite` (with SearchAction), `BlogPosting` + `BreadcrumbList` on posts and `ProfilePage` on the about page, and marks 404s and drafts `noindex`. `sitemap.xml.ts` and `robots.txt.ts` are hand-rolled (no `@astrojs/sitemap`). One `<h1>` per page; `absoluteUrl()` joins `rootSiteUrl` and `BASE_URL`.
+**Never hand-write meta tags** — `src/layouts/Layout.astro` emits them all (helpers in `src/utils/site/seo.ts`) from props: `description` / `image` / `type` / `publishedTime` / `modifiedTime` / `section` / `keywords` / `noindex` / `structuredData`. Canonical and hreflang are derived automatically; it outputs Open Graph / Twitter Card, `WebSite` (with SearchAction), `BlogPosting` + `BreadcrumbList` on posts and `ProfilePage` on the about page, and marks 404s and drafts `noindex`. `sitemap.xml.ts` and `robots.txt.ts` are hand-rolled (no `@astrojs/sitemap`). One `<h1>` per page; `absoluteUrl()` joins `rootSiteUrl` and `BASE_URL`.
 
 ## Build & deploy
 
@@ -113,6 +113,6 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 ## Development conventions
 
 - Style: root `src/` mostly uses 4 spaces or tabs with Chinese comments, while `cms/` is 2 spaces without semicolons — do not mix inside a package. User-facing strings are Chinese; identifiers and config keys are English. `dist/`, `.astro/`, `.backup/`, `.momo/`, `node_modules/` are generated — never commit them.
-- Cover images go through `buildPicture()` from `@utils/responsiveImage` (AVIF gets its own quality), and cards and post pages share one `widths` set; with `<Image>`, **always pass `width` matching the largest entry of `widths`**.
+- Cover images go through `buildPicture()` from `@utils/image/responsiveImage` (AVIF gets its own quality), and cards and post pages share one `widths` set; with `<Image>`, **always pass `width` matching the largest entry of `widths`**.
 - Touching `src/plugins/` or any Markdown logic **requires verifying the CMS preview too**.
 - Adding or removing config fields means updating `src/types/`, `src/config.ts`, both `src/i18n/language/*.ts` files and `doc/config_*.md`, plus an entry in `doc/release_*.md`.

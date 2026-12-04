@@ -1,9 +1,9 @@
 /**
  * 站内搜索弹窗的全部逻辑（渲染 / 键盘 / 索引 / 结果）。
  */
-import { registerPageInit } from '@utils/pageInit';
-import { currentLangFromUrl } from '@utils/locale';
-import { lockPageScroll, unlockPageScroll } from '@utils/scrollLock';
+import { registerPageInit } from '@utils/client/pageInit';
+import { currentLangFromUrl } from '@utils/site/locale';
+import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock';
 import { loadSearchIndex, SearchIndexError } from '@utils/search/load';
 import { recentPages, search } from '@utils/search/rank';
 import type { PreparedIndex, PreparedPage } from '@utils/search/rank';

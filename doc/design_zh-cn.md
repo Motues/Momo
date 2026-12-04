@@ -173,7 +173,7 @@ Tailwind 的 `p-4` / `gap-6` 与这把尺子同源（1 单位 = 4px），可以�
 
 规则：
 
-- 入场动画是自研的（`src/utils/reveal.ts` + `src/styles/global.css`），不依赖第三方库：元素在 HTML 里声明 `data-reveal="pop" | "rise"`，脚本只在合适时机加 `.is-revealed`；正文块的直接子元素由 CSS 结构性隐藏后逐个显现，**不要再往正文里手写 `data-reveal`**（会先闪一下再藏起来）。列表与图片拼图按行入场（逐行等自己进入视口），评论区只让顶层评论整串入场、回复跟随根评论一起出现。
+- 入场动画是自研的（`src/utils/client/reveal.ts` + `src/styles/global.css`），不依赖第三方库：元素在 HTML 里声明 `data-reveal="pop" | "rise"`，脚本只在合适时机加 `.is-revealed`；正文块的直接子元素由 CSS 结构性隐藏后逐个显现，**不要再往正文里手写 `data-reveal`**（会先闪一下再藏起来）。列表与图片拼图按行入场（逐行等自己进入视口），评论区只让顶层评论整串入场、回复跟随根评论一起出现。
 - 换页（swup）后的显现必须等 `html.is-changing` / `is-animating` 消失：在那之前 `scrollTo(0)` 还没执行、整页也还在淡入，动画会播在看不见的地方。
 - 文字颜色只换色，不加回弹。
 - 关心 `backdrop-filter` 的元素，显隐动画不能靠祖先 `opacity`（会让毛玻璃整帧失效），要做在元素自己身上。

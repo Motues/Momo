@@ -1,5 +1,5 @@
 /** 自研入场动画：状态全部落在 DOM 上（.is-revealed），不依赖库实例 */
-import { registerPageInit } from '@utils/pageInit';
+import { registerPageInit } from '@utils/client/pageInit';
 
 const REVEAL_ATTR = 'data-reveal';
 const REVEALED_CLASS = 'is-revealed';

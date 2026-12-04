@@ -7,11 +7,11 @@
   import DOMPurify from 'dompurify';
   import CommentItem from './CommentItem.svelte';
   import i18nit from '../../i18n/translation.ts';
-  import { parseMarkdown, validateMarkdown } from '@utils/markdown';
+  import { parseMarkdown, validateMarkdown } from '@utils/content/markdown';
   import { siteConfig } from '@/config.ts';
-  import { notify } from '@utils/notify';
-  import { formatFullDate } from '@/utils/time';
-  import { DEFAULT_AVATAR_URL } from '@/utils/avatar';
+  import { notify } from '@utils/client/notify';
+  import { formatFullDate } from '@/utils/content/time';
+  import { DEFAULT_AVATAR_URL } from '@/utils/image/avatar';
 
   export let c: any;
   export let postSlug: string;

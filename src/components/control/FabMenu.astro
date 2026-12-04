@@ -115,10 +115,10 @@ const hasToc = tocHeadings.length > 0;
 </div>
 
 <script>
-import { registerPageInit } from '@utils/pageInit';
-import { subscribeScroll } from '@utils/scrollBus';
-import { collectHeadings } from '@utils/headings';
-import type { TocTracker } from '@utils/tocTracker';
+import { registerPageInit } from '@utils/client/pageInit';
+import { subscribeScroll } from '@utils/client/scrollBus';
+import { collectHeadings } from '@utils/page/headings';
+import type { TocTracker } from '@utils/page/tocTracker';
 
 // 本脚本带 src（模块表去重 ⇒ 换页不会重跑），而 FabMenu 在 swup 容器内、每次换页 DOM 全新：
 // 初始化挂在 registerPageInit 上，监听器统一存进全局注册表，每次先解绑再绑定。
@@ -137,7 +137,7 @@ function initFabMenu() {
   const closeToc = document.getElementById('closeToc');
   // 每次 syncToc 重新采集：私密文章解锁后目录项是新建的
   let tocLinks = [];
-  /** 目录项锚点：定位器只认 slug（见 @utils/tocTracker），列表重建后一起换 */
+  /** 目录项锚点：定位器只认 slug（见 @utils/page/tocTracker），列表重建后一起换 */
   let tocEntries = [];
   /** 上一次写入高亮的索引：只动新旧两项，避免每次切换遍历整列 */
   let tocActiveIndex = -1;
@@ -191,7 +191,7 @@ function initFabMenu() {
     }
   }
 
-  // 滚动统一走全局调度器（见 @utils/scrollBus）：一帧只读一次 scrollY
+  // 滚动统一走全局调度器（见 @utils/client/scrollBus）：一帧只读一次 scrollY
   const unsubscribeScroll = subscribeScroll(updateScroll);
 
   function handleResize() {
@@ -271,7 +271,7 @@ function initFabMenu() {
     if (tocTrackerLoading || destroyed) return;
 
     tocTrackerLoading = true;
-    void import('@utils/tocTracker').then(({ createTocTracker }) => {
+    void import('@utils/page/tocTracker').then(({ createTocTracker }) => {
       tocTrackerLoading = false;
       // 加载期间换页 / 目录被清空：不要再给这张页面建实例
       if (destroyed || tocLinks.length === 0) return;
@@ -383,7 +383,7 @@ function initFabMenu() {
   };
 }
 
-// 首屏 + 每次换页（swup 下首屏没有 astro:page-load，见 @utils/pageInit）
+// 首屏 + 每次换页（swup 下首屏没有 astro:page-load，见 @utils/client/pageInit）
 registerPageInit(initFabMenu);
 </script>
 

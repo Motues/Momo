@@ -22,7 +22,7 @@ const images = Astro.props.images ?? true
 </div>
 
 <script>
-  import { registerPageInit } from '@utils/pageInit';
+  import { registerPageInit } from '@utils/client/pageInit';
 
   function setupSpoilers(scope: ParentNode = document) {
     const spoilers = scope.querySelectorAll('.spoiler');
@@ -74,7 +74,7 @@ const images = Astro.props.images ?? true
     });
   }
 
-  // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/pageInit）
+  // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/client/pageInit）
   registerPageInit(setupSpoilers);
 
   // 私密文章解密后注入的新正文：只处理新容器，避免重复扫描整页

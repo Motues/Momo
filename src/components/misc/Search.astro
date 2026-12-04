@@ -86,7 +86,7 @@ const translationsByLocale = Object.fromEntries(
 </div>
 
 <script>
-import { registerPageInit } from '@utils/pageInit';
+import { registerPageInit } from '@utils/client/pageInit';
 
 // 搜索弹窗的逻辑（渲染 / 键盘 / 索引，约 16 KB）不随页面加载：这里只留引导，
 // 首次点击按钮 / 悬停 / Ctrl+K / `/` / `?q=` 深链时才 import 真正的模块。
@@ -188,7 +188,7 @@ function initSearchBoot(): void {
   }
 }
 
-// 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/pageInit）
+// 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/client/pageInit）
 registerPageInit(initSearchBoot);
 </script>
 

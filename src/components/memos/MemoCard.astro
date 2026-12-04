@@ -1,7 +1,7 @@
 ---
 import { siteConfig } from '@/config';
 import Markdown from '@components/misc/Markdown.astro';
-import { formatFullDate } from '@utils/time';
+import { formatFullDate } from '@utils/content/time';
 import i18nit from '@i18n/translation';
 
 interface Props {
@@ -61,7 +61,7 @@ const revealAttrs = siteConfig.theme.AOS
 </article>
 
 <script>
-    import { registerPageInit } from '@utils/pageInit';
+    import { registerPageInit } from '@utils/client/pageInit';
     import { setupMemoCards } from '@utils/memos/cards';
 
     // 折叠逻辑与运行时（memos-api）追加的卡片共用，见 @utils/memos/cards

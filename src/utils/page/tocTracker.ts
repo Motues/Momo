@@ -1,7 +1,7 @@
 /**
  * 目录（TOC）的「当前章节」定位器：桌面侧边目录与移动端悬浮目录共用同一套。
  */
-import { subscribeScroll } from '@utils/scrollBus';
+import { subscribeScroll } from '@utils/client/scrollBus';
 
 export interface TocAnchor {
   slug: string;

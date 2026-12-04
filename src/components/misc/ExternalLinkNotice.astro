@@ -2,7 +2,7 @@
 /**
  * 外链提示弹窗：点击站外链接时先弹窗确认，再决定「继续前往 / 留在本站」。
  *
- * 开关在 `siteConfig.externalLink.enable`；同一根域名下的子域名不算站外（见 `@utils/externalLink`）。
+ * 开关在 `siteConfig.externalLink.enable`；同一根域名下的子域名不算站外（见 `@utils/site/externalLink`）。
  * 组件放在 swup 容器里（每页重建，文案自动跟随语言），交互监听是只在首屏注册一次的事件委托，
  * 每次点击都按 id 现取弹窗节点——换页后拿到的是新节点，不需要重新绑定。
  */
@@ -49,8 +49,8 @@ const t = i18nit(Astro.currentLocale || i18n!.defaultLocale);
 
 {enabled && (
 <script>
-  import { isExternalUrl } from '@utils/externalLink';
-  import { lockPageScroll, unlockPageScroll } from '@utils/scrollLock';
+  import { isExternalUrl } from '@utils/site/externalLink';
+  import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock';
 
   const NOTICE_ID = 'external-link-notice';
   const FLAG = '__momoExternalLinkNotice';

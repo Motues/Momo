@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { siteConfig } from '@/config';
-import { photoCoverEnabled } from '@utils/photoCover';
+import { photoCoverEnabled } from '@utils/image/photoCover';
 
 interface Props {
     /** 首页 hero 模式；不传就是内页那种淡淡的背景 */
@@ -69,7 +69,7 @@ if (enabled && photoCover.image.startsWith('/')) {
 )}
 
 {enabled && <script>
-    import { registerPageInit } from '@utils/pageInit';
+    import { registerPageInit } from '@utils/client/pageInit';
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 

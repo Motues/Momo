@@ -7,9 +7,9 @@
   import { emojify } from './emoji/render';
   import SilentVerify from './verify/SilentVerify.svelte';
   import i18nit from '../../i18n/translation.ts';
-  import { parseMarkdown, validateMarkdown } from '@utils/markdown';
+  import { parseMarkdown, validateMarkdown } from '@utils/content/markdown';
   import DOMPurify from 'dompurify';
-  import { notify } from '@utils/notify';
+  import { notify } from '@utils/client/notify';
 
   export let postSlug: string;
   export let language: string = 'zh-cn';

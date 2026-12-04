@@ -9,13 +9,13 @@ const osConfig = siteConfig.theme.overlayScrollbars;
 <!--
   整页（主滚动容器）的 OverlayScrollbars：viewport 是 <html>、content 是 body，
   window.scrollY / scrollIntoView 等原生 API 照常有效。
-  ⚠️ 滚动锁定锁 documentElement（见 @utils/scrollLock），解锁后要让 OS 重新量尺寸。
+  ⚠️ 滚动锁定锁 documentElement（见 @utils/client/scrollLock），解锁后要让 OS 重新量尺寸。
 -->
 <div id="os-root" hidden data-auto-hide={osConfig.autoHide}></div>
 
 <script>
   import { OverlayScrollbars } from 'overlayscrollbars';
-  import { bindScrollLockNotifier } from '@utils/scrollLock';
+  import { bindScrollLockNotifier } from '@utils/client/scrollLock';
 
   const root = document.getElementById('os-root');
   const autoHide = (root?.dataset.autoHide || 'leave') as

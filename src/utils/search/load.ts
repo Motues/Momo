@@ -3,7 +3,7 @@
  */
 
 import type { SearchIndexFile } from '@/types/search';
-import { baseUrl } from '@utils/urlUtils';
+import { baseUrl } from '@utils/site/urlUtils';
 import { prepareIndex, type PreparedIndex } from './rank';
 
 export type SearchIndexErrorKind = 'missing' | 'network' | 'invalid';

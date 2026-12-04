@@ -1,6 +1,6 @@
 import type { APIContext, GetStaticPaths } from 'astro';
 import { i18n } from 'astro:config/client';
-import { buildFeed } from '../../utils/rss';
+import { buildFeed } from '../../utils/content/rss';
 
 /** 其它语言的订阅源：/en/rss.xml，除默认语言外每种语言各生成一个路由 */
 export const getStaticPaths = (() => {

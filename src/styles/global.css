@@ -54,7 +54,7 @@
 }
 
 /* ---------------- 动效：入场（自研，替代 AOS） ----------------
- * 元素在 HTML 里声明 data-reveal="pop" | "rise"，src/utils/reveal.ts 只负责加 .is-revealed。
+ * 元素在 HTML 里声明 data-reveal="pop" | "rise"，src/utils/client/reveal.ts 只负责加 .is-revealed。
  * 三层闸门，少一层都会出事：html[data-reveal-on]（siteConfig.theme.AOS）、
  * @media (scripting: enabled)、prefers-reduced-motion。
  */

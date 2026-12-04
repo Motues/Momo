@@ -5,7 +5,7 @@
  * 构建期已经把年份 / 行 / 分类全部渲染出来，这里只改显隐、播动画；
  * 初始化走 registerPageInit（首屏 + 每次 swup 换页），状态收在本次 init 的闭包里。
  */
-import { PRIVATE_UNLOCKED_EVENT, readSessionMeta } from '@utils/privatePostClient';
+import { PRIVATE_UNLOCKED_EVENT, readSessionMeta } from '@utils/private/privatePostClient';
 
 /** Svelte `cubicOut` 的等价贝塞尔（ease-out cubic） */
 const CUBIC_OUT = 'cubic-bezier(0.33, 1, 0.68, 1)';

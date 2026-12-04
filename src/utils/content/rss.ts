@@ -9,9 +9,9 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import type { APIContext } from 'astro';
 import { getBlogEntrySort } from './contentUtils';
 import { profileConfig, siteConfig } from '@/config';
-import { getSiteTitle } from './siteTitle';
-import { absoluteUrl, bcp47, siteDescription } from './seo';
-import { blogPostUrl } from './urlUtils';
+import { getSiteTitle } from '@utils/site/siteTitle';
+import { absoluteUrl, bcp47, siteDescription } from '@utils/site/seo';
+import { blogPostUrl } from '@utils/site/urlUtils';
 
 /** 单个 feed 最多收录多少篇（只影响 XML 体积，全文很长） */
 const MAX_ITEMS = 20;

@@ -2,7 +2,7 @@
  * 解锁后把构建期写死的占位文案还原成真实内容。
  *
  * 构建产物里私密文章的标题 / 摘要只能是「需要密码访问」；解锁成功后正文组件会把
- * 真实文案写进当前标签页的 sessionStorage（见 @utils/privatePostClient），
+ * 真实文案写进当前标签页的 sessionStorage（见 @utils/private/privatePostClient），
  * 卡片、上下篇导航等静态区块在这里读回来替换，未解锁时保持占位。
  */
 
