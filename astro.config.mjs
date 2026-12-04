@@ -144,7 +144,12 @@ export default defineConfig({
             },
           },
         ],
-        rehypeSearchAnchor,
+        [
+          rehypeSearchAnchor,
+          {
+            excludeDirs: [fileURLToPath(new URL('./src/content/memos/', import.meta.url))],
+          },
+        ],
         rehypePageFeatures,
       ]
     })

@@ -62,7 +62,9 @@ export async function GET(_context: APIContext) {
     for (let page = 2; page <= totalPages; page++) push(`/${page}/`);
 
     // 独立页面
-    for (const page of ['/archives/', '/about/', '/friends/']) push(page);
+    const staticPages = ['/archives/', '/about/', '/friends/'];
+    if (siteConfig.memos?.enable === true) staticPages.push('/memos/');
+    for (const page of staticPages) push(page);
 
     // 文章（404 不在站点地图里）；私密文章不收录
     for (const post of posts) {

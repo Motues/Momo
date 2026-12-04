@@ -1,7 +1,7 @@
 import { defineCollection } from 'astro:content';
 import { z } from 'astro/zod'; 
 import { glob } from "astro/loaders";
-
+import { memoLoader } from './utils/memos/provider';
 const blogCollection = defineCollection({
     loader: glob({ pattern: '**/[^_]*.md', base: "./src/content/blog" }),
     schema: z.object({
@@ -23,7 +23,16 @@ const blogCollection = defineCollection({
 const specCollection = defineCollection({
     loader: glob({ pattern: '**/[^_]*.md', base: "./src/content/spec" }),
 })
+
+const memosCollection = defineCollection({
+    loader: memoLoader(),
+    schema: z.object({
+        date: z.coerce.date().optional(),
+    }),
+})
+
 export const collections = {
     blog: blogCollection,
     spec: specCollection,
+    memos: memosCollection,
 }

@@ -1,9 +1,14 @@
 import type { Element, ElementContent, Root } from 'hast';
+import type { VFile } from 'vfile';
 
 /**
  * 给正文顶层块注入稳定锚点（`s-1`…），供站内搜索深度链接；标题只加 `data-search-heading`，不改写 slug id。
  * ⚠️ 只处理顶层块与顶层列表的直接 li；id 只依赖文档顺序，`script/build-search-index.mjs` 按它切段落。
  */
+
+export interface RehypeSearchAnchorOptions {
+    excludeDirs?: string[];
+}
 
 const HEADING = /^h[1-6]$/;
 
@@ -46,8 +51,17 @@ function visibleText(node: Element): string {
     return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
-export function rehypeSearchAnchor() {
-    return (tree: Root) => {
+export function rehypeSearchAnchor(options: RehypeSearchAnchorOptions = {}) {
+    // 统一成正斜杠，Windows 与 POSIX 下都能做前缀比较
+    const normalize = (value: string) => value.replace(/\\/g, '/').replace(/\/+$/, '');
+    const excludeDirs = (options.excludeDirs ?? []).map(normalize).filter(Boolean);
+
+    return (tree: Root, file?: VFile) => {
+        if (excludeDirs.length > 0) {
+            const filePath = normalize(String(file?.path ?? ''));
+            if (excludeDirs.some((dir) => filePath.startsWith(`${dir}/`))) return;
+        }
+
         let counter = 0;
 
         const assign = (node: Element): void => {

@@ -1,6 +1,30 @@
 import { el } from '../dom'
+import { memosEditable } from '../memo-status'
 
-export type PageKey = 'overview' | 'list' | 'media' | 'config'
+export type PageKey = 'overview' | 'list' | 'media' | 'memos' | 'config'
+
+// 碎碎念入口只在「已启用 + provider 为 local」时显示；用 hidden 属性而不是不渲染，
+// 这样在配置页改完开关后可以立刻更新（见 updateMemosNav）。
+function memosLink(active: boolean) {
+  const link = el(
+    'a',
+    {
+      class: 'cms-nav-link' + (active ? ' active' : ''),
+      href: '#/memos',
+      'data-memos-nav': '',
+    },
+    ['碎碎念'],
+  )
+  link.hidden = !memosEditable()
+  return link
+}
+
+/** 配置保存后刷新入口显隐（不重新渲染整个顶栏） */
+export function updateMemosNav(): void {
+  document.querySelectorAll<HTMLElement>('[data-memos-nav]').forEach((link) => {
+    link.hidden = !memosEditable()
+  })
+}
 
 // 顶栏：Logo + 页面导航 + 右侧操作区
 // ⚠️ 右侧操作区单独包一层 .cms-header-right：顶栏用 grid 三段布局（1fr auto 1fr），
@@ -15,6 +39,7 @@ export function pageHeader(active: PageKey, right: HTMLElement) {
       el('nav', { class: 'cms-nav' }, [
         el('a', { class: 'cms-nav-link' + (active === 'overview' ? ' active' : ''), href: '#/' }, ['概览']),
         el('a', { class: 'cms-nav-link' + (active === 'list' ? ' active' : ''), href: '#/list' }, ['文章列表']),
+        memosLink(active === 'memos'),
         el('a', { class: 'cms-nav-link' + (active === 'media' ? ' active' : ''), href: '#/media' }, ['媒体库']),
         el('a', { class: 'cms-nav-link' + (active === 'config' ? ' active' : ''), href: '#/config' }, ['网站配置']),
       ]),

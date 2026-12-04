@@ -153,6 +153,9 @@ body {
 
 .cms-nav-link.active:hover { color: #fff; background: var(--accent-hover); }
 
+/* hidden 属性要压过上面的 display: inline-flex，否则碎碎念入口关不掉 */
+.cms-nav-link[hidden] { display: none; }
+
 /* ---------- 通用控件 ---------- */
 .btn {
   display: inline-flex;
@@ -2054,6 +2057,9 @@ body {
 .cfg-field.wide { grid-column: span 2; }
 .cfg-field .input { width: 100%; }
 
+/* showWhen 隐藏的字段：hidden 属性要压过上面的 display: flex（如 memos.options 只在 memos-api 时出现） */
+.cfg-field[hidden] { display: none; }
+
 .cfg-field-check {
   justify-content: flex-end;
   align-self: start;
@@ -3048,4 +3054,133 @@ button.media-thumb {
     right: 10px;
     max-height: calc(100vh - 86px);
   }
+}
+
+/* ---------- 碎碎念 ---------- */
+.memo-notice-line {
+  margin: 10px 0 16px;
+  color: var(--text-sub);
+  font-size: 13px;
+}
+
+.memo-admin-card .article-card-head { align-items: center; }
+
+.memo-admin-date {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.memo-admin-actions { display: flex; gap: 6px; }
+
+.memo-admin-excerpt {
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+}
+
+/* 弹窗编辑器：左写右预览，整页高度固定，两个面板各自滚动 */
+.memo-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  height: min(760px, calc(100vh - 40px));
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+}
+
+.memo-dialog-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.memo-dialog-head .modal-title { margin: 0; }
+
+.memo-date-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+/* 碎碎念头部：日期用自研日历，宽度固定，不跟着弹窗头拉伸 */
+.memo-date-input {
+  width: 132px;
+  padding: 0 2px 0 8px;
+  font-size: 12px;
+}
+
+.memo-date-input .cms-date-input { padding: 5px 0; }
+
+.memo-date-input .cms-date-toggle { width: 22px; height: 22px; }
+
+.memo-head-spacer { flex: 1; }
+
+.memo-dialog-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.memo-editor-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+}
+
+.memo-toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.memo-tool {
+  padding: 4px 9px;
+  font-size: 12px;
+  font-family: var(--mono);
+}
+
+.memo-editor {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 14px 16px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.memo-editor::placeholder { color: var(--text-sub); opacity: 0.75; }
+
+.memo-preview-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+@media (max-width: 776px) {
+  .memo-dialog { height: calc(100vh - 24px); }
+  .memo-dialog-head { flex-wrap: wrap; }
+  .memo-head-spacer { display: none; }
+  .memo-dialog-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .memo-editor-pane { border-right: none; border-bottom: 1px solid var(--border); }
 }

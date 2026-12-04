@@ -184,3 +184,37 @@ export interface PreviewResult {
   style: string
   imageGroups: PreviewImageGroup[]
 }
+
+// ---- 碎碎念（server/memos.mjs）----
+/** 只有 enable 打开且 provider 为 local 时 editable 才为 true */
+export interface MemoStatus {
+  enabled: boolean
+  provider: string
+  editable: boolean
+}
+
+export interface MemoSummary {
+  /** 文件名（含 .md），编辑 / 删除的标识 */
+  file: string
+  /** YYYY-MM-DD */
+  date: string
+  /** 同一天多条的序号（文件名 -2 后缀），列表排序用 */
+  seq: number
+  content: string
+  words: number
+  mtime: string
+}
+
+export interface MemoList extends MemoStatus {
+  memos: MemoSummary[]
+}
+
+export interface MemoUploadResult {
+  name: string
+  /** 相对碎碎念目录的引用路径，如 ./images/a.png */
+  url: string
+  /** 可直接插入正文的 Markdown */
+  markdown: string
+  size?: number
+  compressed?: boolean
+}

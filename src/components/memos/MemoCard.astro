@@ -1,0 +1,69 @@
+---
+import { siteConfig } from '@/config';
+import Markdown from '@components/misc/Markdown.astro';
+import { formatFullDate } from '@utils/time';
+import i18nit from '@i18n/translation';
+
+interface Props {
+    id: string;
+    date: Date;
+    lang: string;
+    Content: any;
+    words?: number;
+    minutes?: number;
+    index?: number;
+}
+
+const { id, date, lang, Content, words = 0, minutes = 0, index = 0 } = Astro.props;
+const t = i18nit(lang);
+
+const anchor = `memo-${id.replace(/[^\w-]+/g, '-')}`;
+const isoDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+// 与首页卡片同一套入场：只有开启动画时输出 data-reveal，每张错峰 50ms（最多到第 6 张）
+const revealAttrs = siteConfig.theme.AOS
+    ? { 'data-reveal': 'pop', 'data-reveal-delay': String(Math.min(index, 5) * 50) }
+    : {};
+---
+
+<article
+    id={anchor}
+    {...revealAttrs}
+    class="memo-card momo-card p-6 mb-6 text-[var(--text-color)]"
+    data-memo-card
+    data-more-label={t('memoCard.readMore')}
+    data-less-label={t('memoCard.collapse')}
+>
+    <header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mb-4">
+        <time datetime={isoDate} class="font-bold text-lg">{formatFullDate(date, lang)}</time>
+        {words > 0 && (
+            <span class="text-sm text-[var(--text-color-70)]">
+                {words} {t('memoCard.words')} · {minutes} {t('memoCard.minutes')}
+            </span>
+        )}
+    </header>
+
+    <div id={`${anchor}-body`} class="memo-card-body" data-memo-body>
+        <!-- noReveal：入场动画只给卡片本身，正文内容不再逐块上浮 -->
+        <Markdown class="memo-card-content" images={false} noReveal>
+            <Content />
+        </Markdown>
+        <!-- 折叠时压在正文底部的渐隐层，提示还有内容 -->
+        <div class="memo-card-fade" aria-hidden="true"></div>
+    </div>
+
+    <!-- 按钮在没有 JS 或内容不够长时都不出现，正文完整可读 -->
+    <div class="memo-card-toggle-wrap">
+        <button type="button" class="momo-btn momo-btn--ghost momo-btn--sm" data-memo-toggle aria-expanded="false" aria-controls={`${anchor}-body`}>
+            {t('memoCard.readMore')}
+        </button>
+    </div>
+</article>
+
+<script>
+    import { registerPageInit } from '@utils/pageInit';
+    import { setupMemoCards } from '@utils/memos/cards';
+
+    // 折叠逻辑与运行时（memos-api）追加的卡片共用，见 @utils/memos/cards
+    registerPageInit(() => setupMemoCards(document));
+</script>

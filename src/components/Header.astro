@@ -38,6 +38,8 @@ const indexPage = getRelativeLocaleUrl(currentLang, "/");
 const archivesPage = getRelativeLocaleUrl(currentLang, "/archives/");
 const friendsPage = getRelativeLocaleUrl(currentLang, "/friends/");
 const aboutPage = getRelativeLocaleUrl(currentLang, "/about/");
+const memosPage = getRelativeLocaleUrl(currentLang, "/memos/");
+const showMemos = siteConfig.memos?.enable === true;
 
 // 顶栏在 swup 容器之外、换页不重建：这里先把每种语言的文案渲染进 data 属性，由 syncPersistedHeader 按当前语言重算
 const localeCodes: string[] = (i18n?.locales ?? [currentLang]).map((l) =>
@@ -140,6 +142,11 @@ if (profileConfig.indexPage) {
           <a href={ friendsPage } data-i18n-path="/friends/" data-i18n-labels={JSON.stringify(i18nLabels("header.friends"))} aria-current={isCurrentPage(friendsPage) ? 'page' : undefined} class={navLinkClass}>
               <span data-i18n-text>{t("header.friends")}</span>
           </a>
+          {showMemos && (
+          <a href={ memosPage } data-i18n-path="/memos/" data-i18n-labels={JSON.stringify(i18nLabels("header.memos"))} aria-current={isCurrentPage(memosPage) ? 'page' : undefined} class={navLinkClass}>
+              <span data-i18n-text>{t("header.memos")}</span>
+          </a>
+          )}
         </div>
     </div>
 <!-- 层级：必须高于右下角 FabMenu，否则抽屉的遮罩盖不住浮动按钮 -->
@@ -172,6 +179,12 @@ if (profileConfig.indexPage) {
                 <Icon name="fa6-solid:link" class="w-4 h-4 opacity-70" />
                 <span data-i18n-text>{t("header.friends")}</span>
             </a>
+            {showMemos && (
+            <a href={ memosPage } data-i18n-path="/memos/" data-i18n-labels={JSON.stringify(i18nLabels("header.memos"))} class={mobileNavLinkClass(memosPage)}>
+                <Icon name="fa6-solid:feather" class="w-4 h-4 opacity-70" />
+                <span data-i18n-text>{t("header.memos")}</span>
+            </a>
+            )}
         </nav>
 
         {categories.length > 0 && (

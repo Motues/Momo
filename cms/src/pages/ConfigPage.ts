@@ -4,7 +4,8 @@ import type { ConfigDoc, ConfigValues, FriendLinkItem } from '../types'
 import { el, escapeHtml } from '../dom'
 import { createSelect } from '../select'
 import { createConfigToc, type ConfigToc } from './config-toc'
-import { pageHeader } from './header'
+import { pageHeader, updateMemosNav } from './header'
+import { loadMemoStatus } from '../memo-status'
 import { toast } from '../ui'
 
 // ---------------- 表单描述 ----------------
@@ -23,6 +24,8 @@ interface FieldDef {
   wide?: boolean
   // 同名的连续字段算一组：「主题与动效」按语义分组，组与组之间画一条浅色横线
   group?: string
+  // 仅当另一个字段等于指定值时才显示（例如 memos.options 只在 provider 为 memos-api 时显示）
+  showWhen?: { path: (string | number)[]; equals: string }
 }
 
 interface SectionDef {
@@ -50,6 +53,7 @@ const COVER_PAGES = [
   { key: 'archive', label: '归档页' },
   { key: 'about', label: '关于页' },
   { key: 'friends', label: '友链页' },
+  { key: 'memos', label: '碎碎念页' },
 ]
 
 function buildSections(values: ConfigValues): SectionDef[] {
@@ -110,6 +114,57 @@ function buildSections(values: ConfigValues): SectionDef[] {
         { path: ['siteConfig', 'comments', 'enable'], label: '启用评论', type: 'bool' },
         { path: ['siteConfig', 'comments', 'platform'], label: '评论平台 platform', type: 'select', options: ['default', 'twikoo'] },
         { path: ['siteConfig', 'comments', 'backendUrl'], label: '后端地址 backendUrl', mono: true, wide: true },
+      ],
+    },
+    {
+      id: 'memos',
+      title: '碎碎念',
+      desc: '默认关闭；开启后才会生成 /memos/ 页面并在顶栏出现入口。local：内容放在 src/content/memos/（一个 Markdown 文件一条，文件名 YYYY-MM-DD 表示发布时间，同一天多条用 -2、-3 后缀），可在「碎碎念」页编辑；memos-api：浏览器直接请求自建 Memos 实例，新增内容不需要重新构建',
+      fields: [
+        {
+          path: ['siteConfig', 'memos', 'enable'],
+          label: '启用碎碎念 memos.enable',
+          type: 'bool',
+          hint: '开关默认关闭，改动后需重新构建博客才会生效',
+        },
+        {
+          path: ['siteConfig', 'memos', 'provider'],
+          label: '数据源 provider',
+          type: 'select',
+          options: ['local', 'memos-api'],
+          hint: 'local：构建期读取 src/content/memos，可在 CMS 编辑；memos-api：运行时请求自建 Memos（只读，不在 CMS 中显示）',
+        },
+        {
+          path: ['siteConfig', 'memos', 'options', 'apiUrl'],
+          label: 'Memos 地址 options.apiUrl',
+          mono: true,
+          wide: true,
+          hint: '仅 memos-api 使用，如 https://memos.example.com（也可以写到 /api）',
+          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+        },
+        {
+          path: ['siteConfig', 'memos', 'options', 'filter'],
+          label: '列表过滤 options.filter',
+          mono: true,
+          wide: true,
+          hint: 'CEL 表达式，默认 visibility == "PUBLIC"；新版 Memos 可加 parent == null 排除评论',
+          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+        },
+        {
+          path: ['siteConfig', 'memos', 'options', 'pageSize'],
+          label: '每页条数 options.pageSize',
+          type: 'number',
+          hint: '默认 50；脚本会按 nextPageToken 继续翻页',
+          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+        },
+        {
+          path: ['siteConfig', 'memos', 'options', 'token'],
+          label: '访问令牌 options.token',
+          mono: true,
+          wide: true,
+          hint: '建议留空并改用环境变量 MEMOS_TOKEN；运行时模式下 token 会出现在前端页面里，请使用可随时撤销的专用 token',
+          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+        },
       ],
     },
     {
@@ -263,7 +318,7 @@ function buildSections(values: ConfigValues): SectionDef[] {
     },
   ]
 
-  // 每种语言的 Cover 文案（首页 / 归档 / 关于 / 友链 的大标题与副标题）
+  // 每种语言的 Cover 文案（首页 / 归档 / 关于 / 友链 / 碎碎念 的大标题与副标题）
   for (const lang of langs) {
     const fields: FieldDef[] = []
     for (const page of COVER_PAGES) {
@@ -358,9 +413,37 @@ function renderBody(main: HTMLElement, state: ConfigState, badge: HTMLElement) {
     main.append(renderSection(section, state, main, badge))
   }
   main.append(renderSource(state))
+  // 有 showWhen 的字段（如 memos.options）按当前 provider 决定显隐
+  syncFieldVisibility(state)
   // 悬浮目录栏跟着分区列表走（保存 / 重新加载 / 改了语种都会重建表单）
   state.toc.setSections(sections.map((s) => ({ id: s.id, title: s.title })))
   window.scrollTo(0, scrollY)
+}
+
+// 字段是否应该显示：showWhen 为空时永远显示，否则比较目标路径的当前值
+function fieldVisible(field: FieldDef, state: ConfigState): boolean {
+  if (!field.showWhen) return true
+  return String(getByPath(state.values, field.showWhen.path) ?? '') === field.showWhen.equals
+}
+
+// 把 showWhen 写成 data 属性，供改值时原地切换（不用整页重建，不丢焦点）
+function applyShowWhen(node: HTMLElement, field: FieldDef, state: ConfigState) {
+  if (!field.showWhen) return
+  node.dataset.showPath = JSON.stringify(field.showWhen.path)
+  node.dataset.showEquals = field.showWhen.equals
+  node.hidden = !fieldVisible(field, state)
+}
+
+function syncFieldVisibility(state: ConfigState) {
+  document.querySelectorAll<HTMLElement>('.cfg-field[data-show-path]').forEach((node) => {
+    let path: (string | number)[] = []
+    try {
+      path = JSON.parse(node.dataset.showPath || '[]')
+    } catch {
+      return
+    }
+    node.hidden = String(getByPath(state.values, path) ?? '') !== (node.dataset.showEquals ?? '')
+  })
 }
 
 function renderSection(
@@ -414,10 +497,11 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
   const set = (v: unknown) => {
     setByPath(state.values, field.path, v)
     markDirty(state, badge)
+    syncFieldVisibility(state)
   }
 
   if (field.type === 'bool') {
-    return el('div', { class: 'cfg-field cfg-field-check' + (field.wide ? ' wide' : '') }, [
+    const wrapper = el('div', { class: 'cfg-field cfg-field-check' + (field.wide ? ' wide' : '') }, [
       el('label', { class: 'form-check' }, [
         el('input', {
           type: 'checkbox',
@@ -428,6 +512,8 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
       ]),
       field.hint ? el('div', { class: 'cfg-hint' }, [field.hint]) : null,
     ])
+    applyShowWhen(wrapper, field, state)
+    return wrapper
   }
 
   let control: HTMLElement
@@ -475,11 +561,13 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
     })
   }
 
-  return el('label', { class: 'cfg-field' + (field.wide ? ' wide' : '') }, [
+  const wrapper = el('label', { class: 'cfg-field' + (field.wide ? ' wide' : '') }, [
     el('span', { class: 'cfg-label' }, [field.label]),
     control,
     field.hint ? el('div', { class: 'cfg-hint' }, [field.hint]) : null,
   ])
+  applyShowWhen(wrapper, field, state)
+  return wrapper
 }
 
 // ---------------- 友情链接 ----------------
@@ -644,6 +732,10 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
     state.dirty = false
     badge.hidden = true
     renderBody(main, state, badge)
+    // 碎碎念的 enable / provider 刚改过：立即刷新顶栏入口
+    void loadMemoStatus(true)
+      .then(updateMemosNav)
+      .catch(() => null)
     toast(
       res.changed === false
         ? '没有需要保存的改动'

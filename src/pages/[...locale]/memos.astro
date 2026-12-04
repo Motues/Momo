@@ -1,0 +1,137 @@
+---
+import MainPageLayout from '@layouts/MainPageLayout.astro';
+import FabMenu from '@components/control/FabMenu.astro';
+import Cover from '@components/Cover.astro';
+import ImageLightbox from '@components/misc/ImageLightbox.astro';
+import MemoCard from '@components/memos/MemoCard.astro';
+
+import { siteConfig } from '@/config';
+import i18nit from '@i18n/translation';
+import { i18n } from 'astro:config/client';
+import { render } from 'astro:content';
+import { getMemos, memoDate } from '@utils/memos/content';
+import { memoProviderInfo } from '@utils/memos/provider';
+
+export async function getStaticPaths() {
+    // 开关关闭时不生成页面（顶栏入口与站点地图同样按这个开关隐藏）
+    if (siteConfig.memos?.enable !== true) return [];
+    return i18n?.locales.map((locale) => ({
+        params: { locale: locale == i18n?.defaultLocale ? undefined : (locale as string) },
+    }));
+}
+
+const currentLang = Astro.currentLocale || i18n!.defaultLocale;
+const t = i18nit(currentLang);
+
+// 数据源：local 在构建期渲染；memos-api 只输出一个空壳，由浏览器运行时拉取
+// （关闭时不调用 memoProviderInfo，避免未启用的站点因为一个无关的 provider 值构建失败）
+const provider =
+    siteConfig.memos?.enable === true
+        ? memoProviderInfo()
+        : { name: 'local', mode: 'build' as const };
+const isRuntime = provider.mode === 'runtime';
+
+const memosOptions = (siteConfig.memos?.options ?? {}) as {
+    apiUrl?: string;
+    token?: string;
+    filter?: string;
+    pageSize?: number;
+    maxPages?: number;
+};
+const apiUrl = String(memosOptions.apiUrl ?? '').trim();
+// 环境变量优先（不写进仓库），config 里的 token 作为兜底；
+// 注意运行时模式下两者都会随页面公开，只能使用可随时撤销的专用 token
+const envToken =
+    (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+        ?.MEMOS_TOKEN ?? '';
+const token = (envToken || String(memosOptions.token ?? '')).trim();
+
+const memos = isRuntime ? [] : await getMemos();
+const items = isRuntime
+    ? []
+    : await Promise.all(memos.map(async (memo) => ({ memo, ...(await render(memo)) })));
+
+// 正文特性按整页汇总：任意一条碎碎念用到就挂对应资源（远程正文由浏览器渲染，用不到这些）
+const hasMath = items.some(({ remarkPluginFrontmatter }) => remarkPluginFrontmatter.hasMath === true);
+const hasImage = items.some(({ remarkPluginFrontmatter }) => remarkPluginFrontmatter.hasImage === true);
+const hasQuote = items.some(({ remarkPluginFrontmatter }) => remarkPluginFrontmatter.hasQuote === true);
+
+const pageTitle = t('header.memos') + ' - ' + siteConfig.title;
+// SEO：用该页 Cover 文案作为描述，避免多个页面共用同一段描述
+const pageDescription = `${t('cover.title.memos')} - ${t('cover.subTitle.memos')}`;
+
+// 运行时卡片的文案与折叠按钮文案：构建期写进 data 属性，脚本不依赖 i18n
+const runtimeLabels = JSON.stringify({
+    words: t('memoCard.words'),
+    minutes: t('memoCard.minutes'),
+    readMore: t('memoCard.readMore'),
+    collapse: t('memoCard.collapse'),
+    loading: t('memoCard.loading'),
+    empty: t('memoCard.empty'),
+    error: t('memoCard.error'),
+    errorHint: t('memoCard.errorHint'),
+    retry: t('memoCard.retry'),
+    notConfigured: t('memoCard.notConfigured'),
+});
+---
+
+<MainPageLayout
+    title={pageTitle}
+    lang={currentLang}
+    description={pageDescription}
+    quoteFont={hasQuote}
+    mathStyles={hasMath}
+>
+    <div class="mx-auto w-full max-w-[var(--page-width)]">
+        <Cover title={t('cover.title.memos')} subTitle={t('cover.subTitle.memos')} />
+
+        <!--
+          碎碎念不进站内搜索：每条正文单独过一遍 Markdown 管线，
+          rehype-search-anchor 的锚点 id 会在同一页里重复，搜到也跳不准。
+        -->
+        {isRuntime ? (
+            <div
+                class="mb-12"
+                data-search-ignore
+                data-memos-runtime
+                data-api-url={apiUrl}
+                data-token={token || undefined}
+                data-filter={memosOptions.filter ?? 'visibility == "PUBLIC"'}
+                data-page-size={String(memosOptions.pageSize ?? 50)}
+                data-max-pages={String(memosOptions.maxPages ?? 10)}
+                data-lang={currentLang}
+                data-aos={siteConfig.theme.AOS ? '1' : undefined}
+                data-labels={runtimeLabels}
+            >
+                <div class="py-10 text-center text-[var(--text-color-70)]" data-memos-status>
+                    {t('memoCard.loading')}
+                </div>
+                <div data-memos-list></div>
+            </div>
+        ) : items.length === 0 ? (
+            <p class="py-10 text-center text-[var(--text-color-70)]">{t('memoCard.empty')}</p>
+        ) : (
+            <div class="mb-12" data-search-ignore>
+                {items.map(({ memo, Content, remarkPluginFrontmatter }, index) => (
+                    <MemoCard
+                        id={memo.id}
+                        date={memoDate(memo)}
+                        lang={currentLang}
+                        Content={Content}
+                        words={remarkPluginFrontmatter.words as number}
+                        minutes={remarkPluginFrontmatter.minutes as number}
+                        index={index}
+                    />
+                ))}
+            </div>
+        )}
+
+        <!-- 全页共用一个图片灯箱（每张卡片各自渲染会出现多个 #momo-lightbox） -->
+        {siteConfig.theme.PhotoSwipe && (isRuntime || hasImage) && <ImageLightbox />}
+    </div>
+
+    <!-- fixed 浮层：留在 swup 容器内，但在淡入淡出元素之外（见 MainPageLayout 的说明） -->
+    <div slot="overlay">
+        <FabMenu showBackBottom={true} />
+    </div>
+</MainPageLayout>

@@ -4,6 +4,7 @@ export interface Translation {
         archive: string;
         about: string;
         friends: string;
+        memos: string;
     };
     cover: {
         title: {
@@ -11,12 +12,14 @@ export interface Translation {
             archive: string;
             about: string;
             friends: string;
+            memos: string;
         };
         subTitle: {
             home: string;
             archive: string;
             about: string;
             friends: string;
+            memos: string;
         };
     };
     toc:string;
@@ -72,6 +75,18 @@ export interface Translation {
         words: string;
         minutes: string;
         uncategorized: string;
+    },
+    memoCard: {
+        words: string;
+        minutes: string;
+        readMore: string;
+        collapse: string;
+        empty: string;
+        loading: string;
+        error: string;
+        errorHint: string;
+        retry: string;
+        notConfigured: string;
     }
     privatePost: {
         lockedTitle: string;

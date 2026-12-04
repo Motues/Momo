@@ -22,6 +22,7 @@ export type SiteConfig = {
         platform: string;
         backendUrl: string;
     };
+    memos?: MemosConfig;
     theme: {
         AOS: boolean;
         LQIP: boolean;
@@ -50,6 +51,20 @@ export type SiteConfig = {
         theme: string;
     };
 }
+export type MemosConfig = {
+    enable: boolean;
+    provider: string;
+    options?: MemosOptions;
+};
+
+export type MemosOptions = {
+    apiUrl?: string;
+    token?: string;
+    filter?: string;
+    pageSize?: number;
+    maxPages?: number;
+    [key: string]: unknown;
+};
 
 export type ProfileConfig = {
     avatar: string;

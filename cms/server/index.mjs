@@ -15,6 +15,7 @@ import { config as configRouter } from './config.mjs'
 import { reveal } from './reveal.mjs'
 import { media } from './media.mjs'
 import { batch } from './batch.mjs'
+import { memos, memoContent } from './memos.mjs'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const indexHtml = await readFile(join(__dirname, '..', 'index.html'), 'utf-8')
@@ -30,7 +31,9 @@ app.route('/api/config', configRouter)
 app.route('/api/reveal', reveal)
 app.route('/api/media', media)
 app.route('/api/batch', batch)
+app.route('/api/memos', memos)
 app.route('/blog-content', blogContent)
+app.route('/memo-content', memoContent)
 app.route('/katex-fonts', katexFonts)
 app.route('/blog-fonts', fonts)
 
@@ -40,6 +43,7 @@ app.notFound((c) => {
   if (
     p.startsWith('/api') ||
     p.startsWith('/blog-content') ||
+    p.startsWith('/memo-content') ||
     p.startsWith('/katex-fonts') ||
     p.startsWith('/blog-fonts')
   ) {

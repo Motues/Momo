@@ -37,6 +37,7 @@ import { rehypePrivateEncrypt } from '../../src/plugins/rehype-private-encrypt.t
 import ecConfig, { ecThemeOptions } from '../../ec.config.mjs'
 import { normalizeData, BLOG_DIR } from './store.mjs'
 import { CONFIG_PATH, readConfig } from './config-file.mjs'
+import { MEMO_DIR } from './memos.mjs'
 
 // ---------- 代码高亮：Expressive Code（官方实现，与博客共用根目录 ec.config.mjs） ----------
 // 开关类配置（EC 开关与主题、图片拼图）取自 src/config.ts 的 siteConfig，按文件 mtime 缓存
@@ -75,21 +76,22 @@ async function getRuntime() {
 
 // ---------- 图片相对路径重写：./x.png -> /blog-content/<base>/x.png ----------
 // 注意：必须是 unified 插件工厂（返回 transformer），不能直接返回 transformer
-function rewriteImageSrcs(base) {
+// prefix：文章正文用 /blog-content/，碎碎念预览用 /memo-content/
+function rewriteImageSrcs(base, prefix = '/blog-content/') {
   return () => (tree) => {
-    if (!base) return
+    if (!base && prefix === '/blog-content/') return
     visit(tree, 'element', (node) => {
       if (node.tagName === 'img' && node.properties?.src) {
-        node.properties.src = resolveImg(String(node.properties.src), base)
+        node.properties.src = resolveImg(String(node.properties.src), base, prefix)
       }
     })
   }
 }
 
-function resolveImg(src, base) {
+function resolveImg(src, base, prefix = '/blog-content/') {
   if (/^(https?:|data:|#|\/)/.test(src)) return src
-  const resolved = posix.normalize(posix.join(base, src))
-  return '/blog-content/' + resolved
+  const resolved = posix.normalize(posix.join(base || '', src))
+  return prefix + resolved
 }
 
 // ---------- KaTeX CSS（内联 + 字体路径改写） ----------
@@ -167,7 +169,10 @@ const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 // ---------- 主管线：remark 阶段（与 astro.config.mjs 顺序一致） ----------
 // processor 一旦 process 就会被冻结，因此每个请求都新建
 // imageMeta：{ offset, groups } —— 标注图片组，供编辑器在预览里拖拽排序后写回源码
-function createProcessor(base, locale, ec, collage, imageMeta) {
+function createProcessor(base, locale, ec, collage, imageMeta, layout = {}) {
+  const prefix = layout.prefix || '/blog-content/'
+  // 文章图片按文章目录定位，碎碎念图片统一在 src/content/memos/ 下
+  const baseDir = layout.baseDir || (base ? join(BLOG_DIR, ...base.split('/')) : BLOG_DIR)
   const processor = unified()
     .use(remarkParse)
     // 解析并丢弃 frontmatter（yaml 节点在 remark-rehype 转换时被忽略，不会显示）
@@ -189,7 +194,7 @@ function createProcessor(base, locale, ec, collage, imageMeta) {
     // baseDir 由 base（文章目录）推出，/xxx.png 按 public 目录定位
     .use(rehypeImageCollage, {
       ...collage,
-      baseDir: base ? join(BLOG_DIR, ...base.split('/')) : BLOG_DIR,
+      baseDir,
       publicDir: PUBLIC_DIR,
     })
     // 把 gid 复制到拼图容器上：预览脚本靠它找到可以拖拽排序的组
@@ -208,7 +213,7 @@ function createProcessor(base, locale, ec, collage, imageMeta) {
         warning: admonition('warning'),
       },
     })
-    .use(rewriteImageSrcs(base))
+    .use(rewriteImageSrcs(base, prefix))
   // Expressive Code：与博客同一个渲染器与配置；getBlockLocale 让代码块文案跟随文章语言
   if (ec.enabled) {
     processor.use(rehypeExpressiveCode, { ...ec.options, getBlockLocale: () => locale })
@@ -230,7 +235,16 @@ preview.post('/', async (c) => {
   const data = normalizeData(body.data || {})
   const content = typeof body.body === 'string' ? body.body : ''
   const markdown = matter.stringify(content, data)
-  const base = typeof body.base === 'string' ? body.base.replace(/^\/+/, '').replace(/\/+$/, '') : ''
+  // scope=memos：碎碎念预览，图片走 /memo-content/ 且相对 src/content/memos/ 解析
+  const isMemo = body.scope === 'memos'
+  const base = isMemo
+    ? ''
+    : typeof body.base === 'string'
+      ? body.base.replace(/^\/+/, '').replace(/\/+$/, '')
+      : ''
+  const layout = isMemo
+    ? { prefix: '/memo-content/', baseDir: MEMO_DIR }
+    : { prefix: '/blog-content/' }
   // 文章语言（编辑器传入），用于 Expressive Code 的界面文案
   const lang = typeof body.lang === 'string' ? body.lang.toLowerCase() : ''
   const locale = lang === 'zh-cn' ? 'zh-CN' : lang || undefined
@@ -242,7 +256,7 @@ preview.post('/', async (c) => {
     // 图片区间按「正文」计：frontmatter 是 matter.stringify 补在前面的，先求出正文的起始偏移
     const bodyOffset = content ? markdown.indexOf(content) : 0
     const imageMeta = { groups: imageGroups, offset: bodyOffset >= 0 ? bodyOffset : -1 }
-    const file = await createProcessor(base, locale, ec, collage, imageMeta).process(markdown)
+    const file = await createProcessor(base, locale, ec, collage, imageMeta, layout).process(markdown)
     html = String(file)
   } catch (e) {
     console.error('[preview] render failed:', e?.stack || e)

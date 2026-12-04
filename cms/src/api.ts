@@ -14,6 +14,9 @@ import type {
   MediaUnused,
   MediaUploadResult,
   MetaInfo,
+  MemoList,
+  MemoStatus,
+  MemoUploadResult,
   PreviewResult,
   Stats,
 } from './types'
@@ -63,7 +66,13 @@ export const api = {
 
   // 实时预览：返回完整文档（首次加载 / 重建 srcdoc）、正文 HTML（增量更新用）、
   // 外壳指纹（样式变了才重建）与图片分组元数据（拖拽排序回写用）
-  async preview(body: { data: FrontmatterData; body: string; base: string; lang?: string }) {
+  async preview(body: {
+    data: Record<string, unknown>
+    body: string
+    base: string
+    lang?: string
+    scope?: 'memos'
+  }) {
     const res = await fetch('/api/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -185,5 +194,43 @@ export const api = {
 
   batchExportUrl(paths: string[]) {
     return `/api/batch/export?paths=${paths.map(encodeURIComponent).join(',')}`
+  },
+
+  // ---- 碎碎念 ----
+  memoStatus() {
+    return req<MemoStatus>('/api/memos/status')
+  },
+
+  memos() {
+    return req<MemoList>('/api/memos')
+  },
+
+  createMemo(body: { date: string; content: string }) {
+    return req<{ file: string }>('/api/memos', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  },
+
+  saveMemo(file: string, body: { date: string; content: string }) {
+    // 文件名放在请求体里：以 .md 结尾的 URL 会被 Vite dev server 当静态模块截走
+    return req<{ file: string }>('/api/memos', {
+      method: 'PUT',
+      body: JSON.stringify({ file, ...body }),
+    })
+  },
+
+  removeMemo(file: string) {
+    // 同上：文件名放在请求体里，避免 .md 出现在 URL 中被 Vite 当静态模块截走
+    return req<{ ok: boolean }>('/api/memos/delete', {
+      method: 'POST',
+      body: JSON.stringify({ file }),
+    })
+  },
+
+  uploadMemo(file: File) {
+    const fd = new FormData()
+    fd.append('file', file)
+    return req<MemoUploadResult>('/api/memos/upload', { method: 'POST', body: fd })
   },
 }

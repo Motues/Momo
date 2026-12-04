@@ -285,6 +285,46 @@
     outline-offset: 2px;
   }
 
+  /* ---------------- 碎碎念卡片 ---------------- */
+  .memo-card-body {
+    position: relative;
+    overflow: hidden;
+    transition: max-height 320ms var(--momo-ease-out);
+  }
+
+  .memo-card-fade {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 4rem;
+    background: linear-gradient(to top, var(--surface-color), transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms var(--momo-ease-out);
+  }
+
+  .memo-card--collapsible:not(.memo-card--expanded) .memo-card-fade {
+    opacity: 1;
+  }
+
+  .memo-card-toggle-wrap {
+    display: none;
+    justify-content: center;
+    margin-top: var(--momo-space-3);
+  }
+
+  .memo-card--collapsible .memo-card-toggle-wrap {
+    display: flex;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .memo-card-body,
+    .memo-card-fade {
+      transition: none;
+    }
+  }
+
   /* ---------------- 减弱动效 ---------------- */
   @media (prefers-reduced-motion: reduce) {
     .momo-card--interactive,

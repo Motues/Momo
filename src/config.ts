@@ -36,6 +36,15 @@ export const siteConfig: SiteConfig = {
         platform: "default", // Comment platform: "default" (Momo-backend) or "twikoo"
         backendUrl: "https://api-momo.motues.top" // Backend URL for comments
     },
+    memos: {
+        enable: false, // Show the Memos page and its header link; kept off by default
+        // Data source: "local" reads src/content/memos at build time (one Markdown file per memo);
+        // "memos-api" fetches your self-hosted Memos instance in the browser at runtime.
+        provider: "local",
+        // memos-api options, e.g. { apiUrl: "https://memos.example.com", filter: 'visibility == "PUBLIC"', pageSize: 50 }
+        // The token can also come from the MEMOS_TOKEN environment variable (it wins over options.token).
+        // options: {},
+    },
     theme: {
         AOS: true, // Enable entrance animations (built in; key name kept for compatibility)
         LQIP: true, // Enable LQIP image placeholders
@@ -90,12 +99,14 @@ export const i18nConfig: I18nConfig = {
                     archive: "文章归档",
                     about: "关于",
                     friends: "友链",
+                    memos: "碎碎念",
                 },
                 subTitle: {
                     home: "生活多彩！",
                     archive: "共 {count} 篇文章", // {count} will be replaced with the total number of articles
                     about: "一个极简的Blog模板",
                     friends: "有趣的灵魂",
+                    memos: "记录生活的点点滴滴",
                 }
             }
         },
@@ -106,12 +117,14 @@ export const i18nConfig: I18nConfig = {
                     archive: "Archive",
                     about: "About",
                     friends: "Friends",
+                    memos: "Memos",
                 },
                 subTitle: {
                     home: "Life is colorful!",
                     archive: "Total of {count} articles",
                     about: "A minimalist blog template",
                     friends: "Interesting Souls",
+                    memos: "Capturing the little moments of life",
                 }
             }
         }

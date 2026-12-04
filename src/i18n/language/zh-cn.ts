@@ -7,6 +7,7 @@ const translation: Translation = {
         archive: "归档",
         about: "关于",
         friends: "友链",
+        memos: "碎碎念",
     },
     cover: i18nConfig.translations["zh-cn"].Cover,
     toc: "目录",
@@ -192,6 +193,18 @@ const translation: Translation = {
         zoomOut: "缩小",
         resetZoom: "恢复默认比例",
         closeImage: "关闭图片查看器"
+    },
+    memoCard: {
+        words: "字",
+        minutes: "分钟",
+        readMore: "展开阅读全文",
+        collapse: "收起内容",
+        empty: "还没有碎碎念，先去写一条吧",
+        loading: "正在加载碎碎念…",
+        error: "碎碎念加载失败",
+        errorHint: "请检查 Memos 的 API 地址、访问令牌，以及实例是否允许当前站点跨域访问",
+        retry: "重试",
+        notConfigured: "还没有配置 Memos API 地址"
     },
     themeInfo: {
         light: "切换到 浅色 模式",

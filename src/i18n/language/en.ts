@@ -7,6 +7,7 @@ const translation: Translation = {
         archive: "Archive",
         about: "About",
         friends: "Friends",
+        memos: "Memos",
     },
     cover: i18nConfig.translations["en"].Cover,
     toc: "Contents",
@@ -192,6 +193,18 @@ const translation: Translation = {
         zoomOut: "Zoom out",
         resetZoom: "Reset zoom",
         closeImage: "Close image viewer"
+    },
+    memoCard: {
+        words: "words",
+        minutes: "min read",
+        readMore: "Read more",
+        collapse: "Collapse",
+        empty: "No memos yet",
+        loading: "Loading memos…",
+        error: "Failed to load memos",
+        errorHint: "Check the Memos API URL, the access token, and whether the instance allows this site cross-origin",
+        retry: "Retry",
+        notConfigured: "The Memos API URL is not configured"
     },
     themeInfo: {
         light: "Switch to Light Mode",
