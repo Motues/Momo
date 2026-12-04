@@ -211,14 +211,13 @@ const t = i18nit(currentLang);
 
   function contentImages(): HTMLImageElement[] {
     if (imagesCache) return imagesCache
-    const container = document.querySelector('.markdown-content')
-    if (!container) {
-      imagesCache = []
-      return imagesCache
-    }
-    imagesCache = Array.from(container.querySelectorAll('img')).filter(
-      (img) => !img.closest('a') && !!(img.currentSrc || img.getAttribute('src')),
-    )
+    // 一页可能有多个 .markdown-content（碎碎念每张卡片一段正文），按 DOM 顺序合并成一个列表
+    const containers = document.querySelectorAll('.markdown-content')
+    imagesCache = Array.from(containers)
+      .flatMap((container) => Array.from(container.querySelectorAll('img')))
+      .filter(
+        (img) => !img.closest('a') && !!(img.currentSrc || img.getAttribute('src')),
+      )
     return imagesCache
   }
 

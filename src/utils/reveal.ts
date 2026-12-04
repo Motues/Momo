@@ -66,8 +66,8 @@ function pending(): HTMLElement[] {
   const targets = new Set<HTMLElement>(
     document.querySelectorAll<HTMLElement>(`[${REVEAL_ATTR}]`),
   );
-  const prose = document.querySelector(PROSE_SELECTOR);
-  if (prose) {
+  // 一页可能有多个正文块（例如碎碎念一张卡片一段），每个容器单独处理
+  for (const prose of document.querySelectorAll(PROSE_SELECTOR)) {
     for (const child of Array.from(prose.children)) {
       if (!(child instanceof HTMLElement)) continue;
       if (ITEMIZED_LISTS.has(child.tagName)) {
