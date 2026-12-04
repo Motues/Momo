@@ -340,7 +340,9 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .cms-select-panel { animation: none; }
+  .cms-date-panel { animation: none; }
   .cms-select-arrow { transition: none; }
+  .cms-date-toggle { transition: none; }
 }
 
 /* ---------- 可输入下拉（createComboSelect：可直选，也可输入自定义值） ---------- */
@@ -401,6 +403,246 @@ body {
 .cms-select-option.is-create {
   color: var(--accent);
   font-weight: 500;
+}
+
+/* ---------- 日期选择（自研组件 src/date-picker.ts，替换原生 input[type=date]） ---------- */
+.cms-date {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* .input 的左右内边距挪给输入框和按钮，日历图标才能贴住右边缘 */
+  padding: 0 4px 0 12px;
+  cursor: text;
+}
+
+.cms-date:focus-within,
+.cms-date.is-open { border-color: var(--accent); }
+
+.cms-date-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.cms-date-input::placeholder { color: var(--text-sub); opacity: 0.75; }
+
+.cms-date-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cms-date-toggle:hover { background: var(--bg-hover); color: var(--text); }
+
+.cms-date.is-open .cms-date-toggle { color: var(--accent); }
+
+/* 面板和下拉面板一样挂在 body 上（fixed 定位由脚本逐次写入），层级也一致 */
+.cms-date-panel {
+  position: fixed;
+  z-index: 450;
+  width: 286px;
+  max-width: calc(100vw - 16px);
+  padding: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), var(--shadow);
+  color: var(--text);
+  font-size: 13px;
+  animation: cms-select-in 0.13s ease-out;
+}
+
+.cms-date-panel.is-drop-up { animation-name: cms-select-in-up; }
+
+.cms-date-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.cms-date-nav {
+  flex: none;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cms-date-nav:hover { background: var(--bg-hover); color: var(--text); }
+
+.cms-date-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cms-date-title:hover { background: var(--bg-hover); }
+
+.cms-date-week,
+.cms-date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.cms-date-week { margin-bottom: 2px; }
+
+/* 表头与日期格共用同一套列宽 / 间隙，否则两边会错开一两像素 */
+.cms-date-week,
+.cms-date-grid { gap: 2px; }
+
+.cms-date-week span {
+  padding: 2px 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.cms-date-day {
+  position: relative;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.cms-date-day:hover { background: var(--bg-hover); }
+
+.cms-date-day.is-outside { color: var(--text-sub); opacity: 0.55; }
+
+.cms-date-day.is-today { color: var(--accent); font-weight: 600; }
+
+.cms-date-day.is-today::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.cms-date-day.is-selected,
+.cms-date-day.is-selected:hover {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cms-date-day.is-active { box-shadow: inset 0 0 0 1px var(--accent); }
+
+.cms-date-day.is-selected.is-active { box-shadow: inset 0 0 0 1px var(--accent-hover); }
+
+.cms-date-months,
+.cms-date-years {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.cms-date-months { grid-template-columns: repeat(3, 1fr); }
+
+.cms-date-years { grid-template-columns: repeat(4, 1fr); }
+
+.cms-date-month,
+.cms-date-year {
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.cms-date-month:hover,
+.cms-date-year:hover { background: var(--bg-hover); }
+
+.cms-date-month.is-selected,
+.cms-date-year.is-selected {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.cms-date-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.cms-date-today {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cms-date-today:hover { background: var(--bg-hover); border-color: var(--text-sub); }
+
+.cms-date-foot-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-sub);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .mono { font-family: var(--mono); }

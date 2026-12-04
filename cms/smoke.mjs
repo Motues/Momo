@@ -173,9 +173,34 @@ privateBox.click() // 取消私密：清空密码并重新禁用
 if (!pwdField.disabled || pwdField.value !== '') {
   throw new Error('FAIL: 取消私密文章后密码框应清空并禁用')
 }
+
+// 发布日期同样换成了自研日历（原生 date 输入已替换）
+const pubdateField = document.getElementById('f-pubdate')
+const pubdateBox = pubdateField?.closest('.cms-date')
+if (!pubdateField || !pubdateBox || !/^\d{4}-\d{2}-\d{2}$/.test(pubdateField.value)) {
+  throw new Error('FAIL: 文章信息弹窗的发布日期不是 YYYY-MM-DD 的日历控件: ' + pubdateField?.value)
+}
+pubdateBox.querySelector('.cms-date-toggle').click()
+const infoPanel = await waitFor(() => document.querySelector('.cms-date-panel:not([hidden])'), 3000)
+if (!infoPanel) throw new Error('FAIL: 文章信息弹窗里日历面板未展开')
+const infoDay = [...infoPanel.querySelectorAll('.cms-date-day')].find(
+  (cell) => cell.dataset.date && cell.dataset.date !== pubdateField.value,
+)
+if (!infoDay) throw new Error('FAIL: 文章信息弹窗的日历没有可点选的日期')
+infoDay.click()
+if (pubdateField.value !== infoDay.dataset.date) {
+  throw new Error(`FAIL: 文章信息弹窗里点选日期未写回（${pubdateField.value} ≠ ${infoDay.dataset.date}）`)
+}
+if (document.querySelector('.cms-date-panel')) throw new Error('FAIL: 选完日期后日历面板未收起')
+// 点选日期要真的驱动编辑器 state（input 事件 → state.data.pubDate → 脏标记）
+const dirtyAfterDate = document.getElementById('dirty-badge')
+if (!dirtyAfterDate || dirtyAfterDate.hidden) {
+  throw new Error('FAIL: 点选发布日期后编辑器未标记为已修改')
+}
+
 document.getElementById('info-done').click()
 await sleep(80)
-console.log('PASS: 文章信息弹窗：分类为自研下拉，私密开关联动密码框')
+console.log('PASS: 文章信息弹窗：分类为自研下拉，私密开关联动密码框，发布日期为自研日历')
 
 // 等待首次预览渲染
 const previewOk = await waitFor(() => frame.srcdoc && frame.srcdoc.length > 200, 15000)

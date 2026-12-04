@@ -6,6 +6,7 @@ import { toast } from '../ui'
 import { closeActiveOverlays, stripExt } from '../media-shared'
 import { reorderImageTokens } from '../image-order'
 import { createComboSelect, type ComboSelectControl } from '../select'
+import { createDatePicker, type DatePickerControl } from '../date-picker'
 import { openMediaPicker } from './media-picker'
 
 interface EditorState {
@@ -791,6 +792,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
     stopTips()
     infoCategory?.closePanel()
     infoCategory = null
+    infoDate?.closePanel()
+    infoDate = null
     offScrollSync()
     offImageReorder()
     offTrap()
@@ -814,6 +817,8 @@ function togglePreview() {
 
 // 分类下拉挂在文章信息弹窗里；syncForm / 切换语言要直接写它的值，所以记在模块级
 let infoCategory: ComboSelectControl | null = null
+// 发布日期用的是自研日历（src/date-picker.ts）：关闭弹窗 / 换页时要收起面板
+let infoDate: DatePickerControl | null = null
 
 function buildInfoModal(root: HTMLElement, state: EditorState) {
   // 分类：自研可输入下拉——点箭头选已有分类，也能直接输入新分类（不再用原生 datalist）
@@ -837,6 +842,10 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
     .then((m) => category.setOptions(m.categories.map((c) => ({ value: c.name, label: c.name }))))
     .catch(() => {})
 
+  // 发布日期：自研日历（原生 input[type=date] 的日期面板跟站点风格不搭，深色模式下尤其突兀）
+  const pubDate = createDatePicker({ id: 'f-pubdate', value: state.data.pubDate })
+  infoDate = pubDate
+
   const overlay = el('div', { class: 'cms-modal-overlay info-modal-overlay', id: 'info-modal', hidden: true })
   const panel = el(
     'div',
@@ -857,7 +866,7 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
           ]),
           el('label', { class: 'info-field' }, [
             el('span', {}, ['发布日期']),
-            el('input', { class: 'input', id: 'f-pubdate', type: 'date' }),
+            pubDate,
           ]),
           el('div', { class: 'info-field' }, [
             el('span', {}, ['分类']),
@@ -969,6 +978,7 @@ function closeInfo() {
   const overlay = document.querySelector('#info-modal') as HTMLElement | null
   if (!overlay || overlay.hidden) return
   overlay.hidden = true
+  infoDate?.closePanel()
   if (infoReturnFocus?.isConnected) infoReturnFocus.focus()
   infoReturnFocus = null
 }

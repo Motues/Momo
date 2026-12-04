@@ -32,9 +32,21 @@ export interface SelectControl extends HTMLButtonElement {
   setOptions(options: SelectOption[], value?: string): void
 }
 
-// 同一时刻只允许一个面板展开（点开 B 时 A 必须收起，也顺带收掉上个页面遗留的面板）
+// 同一时刻只允许一个面板展开（点开 B 时 A 必须收起，也顺带收掉上个页面遗留的面板）。
+// 日历面板（date-picker.ts）与下拉共用这一份状态，见 claimOpenPanel / releaseOpenPanel。
 let openCloser: (() => void) | null = null
 let uid = 0
+
+/** 登记即将展开的面板，并收起当前展开的那一个（下拉 / 日历互斥） */
+export function claimOpenPanel(close: () => void): void {
+  openCloser?.()
+  openCloser = close
+}
+
+/** 面板收起时归还登记（只清自己那一份，别人的面板不动） */
+export function releaseOpenPanel(close: () => void): void {
+  if (openCloser === close) openCloser = null
+}
 
 // 面板定位（createSelect / createComboSelect 共用）：默认贴着锚点下方，
 // 下面放不下且上面更宽裕时向上翻转；超出可用高度时面板内部滚动。
@@ -242,11 +254,10 @@ export function createSelect(config: SelectConfig = {}): SelectControl {
 
   function openPanel() {
     if (open || !trigger.isConnected) return
-    openCloser?.() // 关掉别的实例（含上个页面遗留的面板）
+    claimOpenPanel(close) // 关掉别的实例（含上个页面遗留的面板）
     document.body.append(panel)
     panel.hidden = false
     open = true
-    openCloser = close
     trigger.classList.add('is-open')
     trigger.setAttribute('aria-expanded', 'true')
     // 每次打开都从完整列表开始，避免上次的搜索词把当前值过滤掉
@@ -269,7 +280,7 @@ export function createSelect(config: SelectConfig = {}): SelectControl {
   function close() {
     if (!open) return
     open = false
-    if (openCloser === close) openCloser = null
+    releaseOpenPanel(close)
     // 搜索框在面板里：先记住焦点是否在里面，移除面板后把焦点还给触发器
     const focusInPanel = panel.contains(document.activeElement)
     trigger.classList.remove('is-open')
@@ -621,11 +632,10 @@ export function createComboSelect(config: ComboSelectConfig = {}): ComboSelectCo
 
   function openPanel() {
     if (open || !wrapper.isConnected) return
-    openCloser?.() // 关掉别的实例（含上个页面遗留的面板）
+    claimOpenPanel(close) // 关掉别的实例（含上个页面遗留的面板）
     document.body.append(panel)
     panel.hidden = false
     open = true
-    openCloser = close
     wrapper.classList.add('is-open')
     input.setAttribute('aria-expanded', 'true')
     renderRows()
@@ -641,7 +651,7 @@ export function createComboSelect(config: ComboSelectConfig = {}): ComboSelectCo
   function close() {
     if (!open) return
     open = false
-    if (openCloser === close) openCloser = null
+    releaseOpenPanel(close)
     wrapper.classList.remove('is-open')
     input.setAttribute('aria-expanded', 'false')
     input.removeAttribute('aria-activedescendant')
