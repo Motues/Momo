@@ -102,4 +102,4 @@ pnpm --filter cms smoke   # terminal 2: run the suite
 # non-default port: CMS_SMOKE_URL=http://localhost:5189/ pnpm --filter cms smoke
 ```
 
-jsdom never really loads `srcdoc`, so "did the preview update" assertions accept either a rebuilt `srcdoc` or a `cms-render` message. Autosave needs a full 60 seconds and is left out of the suite (lower `AUTOSAVE_INTERVAL` temporarily when verifying it).
+jsdom never really loads `srcdoc`, so "did the preview update" assertions accept either a rebuilt `srcdoc` or a `cms-render` message. Autosave needs a full 60 seconds and is left out of the suite (lower `AUTOSAVE_INTERVAL` temporarily when verifying it). The memos section only runs the full flow when `siteConfig.memos.enable` is on with `provider: local`; under the default config it asserts the "not editable" notice instead, so the suite passes either way.

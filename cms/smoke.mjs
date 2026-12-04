@@ -456,118 +456,132 @@ if (restored !== sampleBody) throw new Error('FAIL: 连续两次拖拽未能还�
 console.log('PASS: 拖拽排序可精确改写源码（含连续两次、非法输入拒绝）')
 
 // ---------- 13. 碎碎念：列表 / 新建 / 预览 / 编辑 / 删除 ----------
+// 只有 config 里 memos.enable 打开且 provider 为 local 时才可编辑；未启用时页面只显示
+// 启用提示，这一节退化为断言该提示（两种配置下都要通过）
 const { renderMemos } = await import('./src/pages/MemosPage.ts')
 await render(renderMemos)
+const memoStatus = await (await fetch('/api/memos/status')).json()
 const memoNew = await waitFor(() => document.getElementById('memo-new'), 10000)
 if (!memoNew) throw new Error('FAIL: 碎碎念页面未渲染「新建碎碎念」按钮')
-const memoFilesBefore = new Set(
-  (await (await fetch('/api/memos')).json()).memos.map((m) => m.file),
-)
 
-memoNew.click()
-const memoDate = await waitFor(() => document.getElementById('memo-date'), 5000)
-const memoEditor = document.getElementById('memo-editor')
-const memoFrame = document.getElementById('memo-preview-frame')
-if (!memoDate || !memoEditor || !memoFrame) {
-  throw new Error('FAIL: 碎碎念编辑器缺少日期 / 正文 / 预览 iframe')
-}
-if (!/^\d{4}-\d{2}-\d{2}$/.test(memoDate.value)) {
-  throw new Error('FAIL: 新建碎碎念的日期默认值不是 YYYY-MM-DD: ' + memoDate.value)
-}
-const memoPreview = await waitFor(() => memoFrame.srcdoc && memoFrame.srcdoc.length > 200, 15000)
-if (!memoPreview) throw new Error('FAIL: 碎碎念预览未渲染')
-
-// 增量预览同样走 postMessage，这里把消息搜集起来一起断言
-const memoFrameMessages = []
-memoFrame.contentWindow?.addEventListener('message', (e) => memoFrameMessages.push(e.data))
-const memoPreviewHtml = () =>
-  memoFrame.srcdoc +
-  memoFrameMessages
-    .filter((m) => m && m.type === 'cms-render' && typeof m.html === 'string')
-    .map((m) => m.html)
-    .join('')
-
-memoEditor.value = '碎碎念冒烟测试\n\n**加粗**'
-memoEditor.dispatchEvent(new window.Event('input', { bubbles: true }))
-const memoPreview2 = await waitFor(() => memoPreviewHtml().includes('碎碎念冒烟测试'), 15000)
-if (!memoPreview2) throw new Error('FAIL: 碎碎念正文修改后预览未更新')
-console.log('PASS: 碎碎念弹窗渲染，日期 / 正文 / 实时预览可用')
-
-// 日期选择：自研日历面板（原生 date 输入的浏览器默认样式已替换）
-const { normalizeDateText } = await import('./src/date-picker.ts')
-if (normalizeDateText('2026/1/2') !== '2026-01-02') {
-  throw new Error('FAIL: 日期归一化未处理 2026/1/2 → ' + normalizeDateText('2026/1/2'))
-}
-if (normalizeDateText('2026-02-31') !== '') {
-  throw new Error('FAIL: 不存在的日期（2026-02-31）应判为非法')
-}
-const dateField = memoDate.closest('.cms-date')
-const dateToggle = dateField?.querySelector('.cms-date-toggle')
-if (!dateToggle) throw new Error('FAIL: 碎碎念日期字段缺少日历按钮')
-dateToggle.click()
-const datePanel = await waitFor(() => document.querySelector('.cms-date-panel:not([hidden])'), 3000)
-if (!datePanel) throw new Error('FAIL: 点日历按钮后日历面板未展开')
-if (!datePanel.querySelector('.cms-date-day.is-today')) {
-  throw new Error('FAIL: 日历面板没有标出今天')
-}
-const otherDay = [...datePanel.querySelectorAll('.cms-date-day')].find(
-  (cell) => cell.dataset.date && cell.dataset.date !== memoDate.value,
-)
-if (!otherDay) throw new Error('FAIL: 日历面板没有可点选的日期')
-otherDay.click()
-if (memoDate.value !== otherDay.dataset.date) {
-  throw new Error(`FAIL: 点选日期未写回输入框（${memoDate.value} ≠ ${otherDay.dataset.date}）`)
-}
-if (document.querySelector('.cms-date-panel')) {
-  throw new Error('FAIL: 选中日期后日历面板未收起')
-}
-console.log('PASS: 日期选择使用自研日历面板，点选写回 YYYY-MM-DD')
-
-document.getElementById('memo-save').click()
-const memoCreated = await waitFor(async () => {
-  const list = await (await fetch('/api/memos')).json()
-  return list.memos.find(
-    (m) => !memoFilesBefore.has(m.file) && m.content.includes('碎碎念冒烟测试'),
-  )
-}, 10000)
-if (!memoCreated) throw new Error('FAIL: 新建碎碎念未写入 src/content/memos')
-console.log('PASS: 新建碎碎念并保存 →', memoCreated.file)
-
-const findMemoCard = (file) =>
-  [...app.querySelectorAll('.memo-admin-card')].find(
-    (card) => card.querySelector('.article-card-path')?.textContent === file,
+if (!memoStatus.editable) {
+  // 未启用 / provider 不是 local：新建与搜索禁用，列表换成启用提示
+  if (!memoNew.disabled) throw new Error('FAIL: 碎碎念不可编辑时新建按钮应禁用')
+  const notice = app.querySelector('.cms-empty')
+  if (!notice || !notice.textContent.includes('碎碎念当前不可编辑')) {
+    throw new Error('FAIL: 碎碎念不可编辑时未显示启用提示')
+  }
+  console.log('PASS: 碎碎念未启用时显示启用提示，新建按钮禁用')
+} else {
+  const memoFilesBefore = new Set(
+    (await (await fetch('/api/memos')).json()).memos.map((m) => m.file),
   )
 
-let memoCard = await waitFor(() => findMemoCard(memoCreated.file), 8000)
-if (!memoCard) throw new Error('FAIL: 保存后列表未刷新出新碎碎念卡片')
+  memoNew.click()
+  const memoDate = await waitFor(() => document.getElementById('memo-date'), 5000)
+  const memoEditor = document.getElementById('memo-editor')
+  const memoFrame = document.getElementById('memo-preview-frame')
+  if (!memoDate || !memoEditor || !memoFrame) {
+    throw new Error('FAIL: 碎碎念编辑器缺少日期 / 正文 / 预览 iframe')
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(memoDate.value)) {
+    throw new Error('FAIL: 新建碎碎念的日期默认值不是 YYYY-MM-DD: ' + memoDate.value)
+  }
+  const memoPreview = await waitFor(() => memoFrame.srcdoc && memoFrame.srcdoc.length > 200, 15000)
+  if (!memoPreview) throw new Error('FAIL: 碎碎念预览未渲染')
 
-// 编辑：卡片上的「编辑」按钮打开同一个弹窗，正文应已带入
-memoCard.querySelector('.memo-admin-actions .btn').click()
-await sleep(200)
-const memoEditor2 = document.getElementById('memo-editor')
-if (!memoEditor2 || !memoEditor2.value.includes('碎碎念冒烟测试')) {
-  throw new Error('FAIL: 编辑碎碎念时未带入原有正文: ' + JSON.stringify(memoEditor2?.value))
+  // 增量预览同样走 postMessage，这里把消息搜集起来一起断言
+  const memoFrameMessages = []
+  memoFrame.contentWindow?.addEventListener('message', (e) => memoFrameMessages.push(e.data))
+  const memoPreviewHtml = () =>
+    memoFrame.srcdoc +
+    memoFrameMessages
+      .filter((m) => m && m.type === 'cms-render' && typeof m.html === 'string')
+      .map((m) => m.html)
+      .join('')
+
+  memoEditor.value = '碎碎念冒烟测试\n\n**加粗**'
+  memoEditor.dispatchEvent(new window.Event('input', { bubbles: true }))
+  const memoPreview2 = await waitFor(() => memoPreviewHtml().includes('碎碎念冒烟测试'), 15000)
+  if (!memoPreview2) throw new Error('FAIL: 碎碎念正文修改后预览未更新')
+  console.log('PASS: 碎碎念弹窗渲染，日期 / 正文 / 实时预览可用')
+
+  // 日期选择：自研日历面板（原生 date 输入的浏览器默认样式已替换）
+  const { normalizeDateText } = await import('./src/date-picker.ts')
+  if (normalizeDateText('2026/1/2') !== '2026-01-02') {
+    throw new Error('FAIL: 日期归一化未处理 2026/1/2 → ' + normalizeDateText('2026/1/2'))
+  }
+  if (normalizeDateText('2026-02-31') !== '') {
+    throw new Error('FAIL: 不存在的日期（2026-02-31）应判为非法')
+  }
+  const dateField = memoDate.closest('.cms-date')
+  const dateToggle = dateField?.querySelector('.cms-date-toggle')
+  if (!dateToggle) throw new Error('FAIL: 碎碎念日期字段缺少日历按钮')
+  dateToggle.click()
+  const datePanel = await waitFor(() => document.querySelector('.cms-date-panel:not([hidden])'), 3000)
+  if (!datePanel) throw new Error('FAIL: 点日历按钮后日历面板未展开')
+  if (!datePanel.querySelector('.cms-date-day.is-today')) {
+    throw new Error('FAIL: 日历面板没有标出今天')
+  }
+  const otherDay = [...datePanel.querySelectorAll('.cms-date-day')].find(
+    (cell) => cell.dataset.date && cell.dataset.date !== memoDate.value,
+  )
+  if (!otherDay) throw new Error('FAIL: 日历面板没有可点选的日期')
+  otherDay.click()
+  if (memoDate.value !== otherDay.dataset.date) {
+    throw new Error(`FAIL: 点选日期未写回输入框（${memoDate.value} ≠ ${otherDay.dataset.date}）`)
+  }
+  if (document.querySelector('.cms-date-panel')) {
+    throw new Error('FAIL: 选中日期后日历面板未收起')
+  }
+  console.log('PASS: 日期选择使用自研日历面板，点选写回 YYYY-MM-DD')
+
+  document.getElementById('memo-save').click()
+  const memoCreated = await waitFor(async () => {
+    const list = await (await fetch('/api/memos')).json()
+    return list.memos.find(
+      (m) => !memoFilesBefore.has(m.file) && m.content.includes('碎碎念冒烟测试'),
+    )
+  }, 10000)
+  if (!memoCreated) throw new Error('FAIL: 新建碎碎念未写入 src/content/memos')
+  console.log('PASS: 新建碎碎念并保存 →', memoCreated.file)
+
+  const findMemoCard = (file) =>
+    [...app.querySelectorAll('.memo-admin-card')].find(
+      (card) => card.querySelector('.article-card-path')?.textContent === file,
+    )
+
+  let memoCard = await waitFor(() => findMemoCard(memoCreated.file), 8000)
+  if (!memoCard) throw new Error('FAIL: 保存后列表未刷新出新碎碎念卡片')
+
+  // 编辑：卡片上的「编辑」按钮打开同一个弹窗，正文应已带入
+  memoCard.querySelector('.memo-admin-actions .btn').click()
+  await sleep(200)
+  const memoEditor2 = document.getElementById('memo-editor')
+  if (!memoEditor2 || !memoEditor2.value.includes('碎碎念冒烟测试')) {
+    throw new Error('FAIL: 编辑碎碎念时未带入原有正文: ' + JSON.stringify(memoEditor2?.value))
+  }
+  memoEditor2.value = '碎碎念冒烟测试（已修改）'
+  memoEditor2.dispatchEvent(new window.Event('input', { bubbles: true }))
+  document.getElementById('memo-save').click()
+  const memoUpdated = await waitFor(async () => {
+    const list = await (await fetch('/api/memos')).json()
+    return list.memos.some((m) => m.file === memoCreated.file && m.content.includes('已修改'))
+  }, 10000)
+  if (!memoUpdated) throw new Error('FAIL: 编辑碎碎念未保存')
+  console.log('PASS: 编辑碎碎念并保存')
+
+  // 删除：列表卡片上的「删除」按钮（确认框已在测试环境里固定返回 true）
+  memoCard = await waitFor(() => findMemoCard(memoCreated.file), 8000)
+  if (!memoCard) throw new Error('FAIL: 编辑后列表里找不到该碎碎念')
+  memoCard.querySelector('.memo-admin-actions .btn-danger').click()
+  const memoDeleted = await waitFor(async () => {
+    const list = await (await fetch('/api/memos')).json()
+    return !list.memos.some((m) => m.file === memoCreated.file)
+  }, 10000)
+  if (!memoDeleted) throw new Error('FAIL: 删除碎碎念未完成: ' + memoCreated.file)
+  console.log('PASS: 删除碎碎念完成 (' + memoCreated.file + ')')
 }
-memoEditor2.value = '碎碎念冒烟测试（已修改）'
-memoEditor2.dispatchEvent(new window.Event('input', { bubbles: true }))
-document.getElementById('memo-save').click()
-const memoUpdated = await waitFor(async () => {
-  const list = await (await fetch('/api/memos')).json()
-  return list.memos.some((m) => m.file === memoCreated.file && m.content.includes('已修改'))
-}, 10000)
-if (!memoUpdated) throw new Error('FAIL: 编辑碎碎念未保存')
-console.log('PASS: 编辑碎碎念并保存')
-
-// 删除：列表卡片上的「删除」按钮（确认框已在测试环境里固定返回 true）
-memoCard = await waitFor(() => findMemoCard(memoCreated.file), 8000)
-if (!memoCard) throw new Error('FAIL: 编辑后列表里找不到该碎碎念')
-memoCard.querySelector('.memo-admin-actions .btn-danger').click()
-const memoDeleted = await waitFor(async () => {
-  const list = await (await fetch('/api/memos')).json()
-  return !list.memos.some((m) => m.file === memoCreated.file)
-}, 10000)
-if (!memoDeleted) throw new Error('FAIL: 删除碎碎念未完成: ' + memoCreated.file)
-console.log('PASS: 删除碎碎念完成 (' + memoCreated.file + ')')
 
 function closeDialog() {
   const btns = [...app.querySelectorAll('.media-upload-dialog .modal-actions .btn')]
