@@ -5,7 +5,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | `src/config.ts` | **主要配置入口**：站点信息、主题开关、个人资料、License、友链、多语言与各页面的 Cover 文案 |
-| `src/content.config.ts` | 文章 frontmatter 的 schema（只有在新增/修改字段时才需要改动） |
+| `src/content.config.ts` | 文章 frontmatter 与碎碎念日期的 schema（只有在新增/修改字段时才需要改动） |
 | `src/i18n/` | 界面文案翻译（除 Cover 之外的部分） |
 | `src/types/` | 上述配置的 TypeScript 类型定义 |
 
@@ -30,6 +30,10 @@
     * `enable`: 是否启用评论功能
     * `platform`: 评论平台，`default` 使用 Momo-backend，也支持 `twikoo`
     * `backendUrl`: 后端的地址
+* `memos`
+    * `enable`: 是否启用碎碎念，**默认关闭**；关闭时不生成 `/memos/` 页面，顶栏也没有入口，站点地图不收录
+    * `provider`: 数据源，`local`（构建期读取 `src/content/memos/`，可在 CMS 编辑）或 `memos-api`（浏览器运行时请求自建 Memos，只读）；接入其它平台时填新 provider 的 `name`，见下文「碎碎念（memos）」
+    * `options`: `memos-api` 的配置（`apiUrl` / `filter` / `pageSize` / `token` 等）；token 建议改用环境变量 `MEMOS_TOKEN`，详见下文「碎碎念（memos）」
 * `theme`
     * `AOS`: 是否启用入场动画（滚动显现，自研实现）
     * `LQIP`: 是否启用 LQIP 低质量图片占位
@@ -78,7 +82,7 @@
 * `supportedLanguages`: 支持的语言列表，同时决定 `astro.config.mjs` 的 `locales`
 * `translations`: 各语言的 **Cover 文案**
     * `translations["zh-cn"].Cover` / `translations["en"].Cover`
-    * `Cover.title`: 各页面的大标题，包含 `home`、`archive`、`about`、`friends`
+    * `Cover.title`: 各页面的大标题，包含 `home`、`archive`、`about`、`friends`、`memos`
     * `Cover.subTitle`: 各页面的副标题，同上；其中 `archive` 支持 `{count}` 占位符，会自动替换为文章总数
 
 ## 国际化（i18n）
@@ -89,7 +93,86 @@
 * `language/zh-cn.ts`、`language/en.ts`：各语言的界面文案，字段必须与 `Translation` 一一对应
 * `translation.ts`：`i18nit(lang)` 返回 `t(key, params)` 翻译函数，支持 `{name}` 形式的参数替换，缺失时回退默认语言
 
-**各个页面的 Cover 文案（`cover.title` / `cover.subTitle`）已经移动到 `src/config.ts` 的 `i18nConfig.translations` 中**，`src/i18n/language/*.ts` 会直接引用它，因此修改首页、归档、关于、友链页的大标题和副标题时，请改 `src/config.ts`，不需要再改语言文件。
+**各个页面的 Cover 文案（`cover.title` / `cover.subTitle`）已经移动到 `src/config.ts` 的 `i18nConfig.translations` 中**，`src/i18n/language/*.ts` 会直接引用它，因此修改首页、归档、关于、友链、碎碎念页的大标题和副标题时，请改 `src/config.ts`，不需要再改语言文件。
+
+## 碎碎念（memos）
+
+碎碎念默认关闭。把 `siteConfig.memos.enable` 改成 `true` 后，构建时才会生成 `/memos/` 与 `/en/memos/` 页面，顶栏出现「碎碎念」入口，站点地图也会收录；关闭时这些都不存在，直接访问该地址会得到 404。
+
+数据源由 `siteConfig.memos.provider` 决定：
+
+* `local`（默认）：构建期读取 `src/content/memos/`，可以用 CMS（`pnpm cms` → 顶栏「碎碎念」）新建 / 编辑 / 删除
+* `memos-api`：浏览器运行时请求自建 [Memos](https://usememos.com/) 实例，新增内容不需要重新构建，也不在 CMS 里显示（只读）
+
+### 本地 Markdown 数据源（`provider: "local"`）
+
+* 内容放在 `src/content/memos/`，**一个 Markdown 文件一条**，文件名 `YYYY-MM-DD.md` 就是发布时间；同一天有多条时依次用 `YYYY-MM-DD-2.md`、`YYYY-MM-DD-3.md`（CMS 会自动命名），也可以在 frontmatter 里写 `date` 覆盖；文件名以 `_` 开头的会被忽略
+* 列表按发布时间从新到旧排列，同一天按文件名后缀从大到小
+* 正文和文章一样支持全站 Markdown 语法（提示块、图片、音乐卡片、注音等）；图片放在 `src/content/memos/images/`，正文里写成 `./images/xxx.jpg`（CMS 的碎碎念编辑器可以直接上传图片）
+* 卡片显示日期、字数与阅读时间；正文超过约 240px 会自动折叠，可展开 / 收起，禁用 JavaScript 时完整显示
+* 两种语言共用同一批碎碎念（不按语言区分）；页面标题与副标题在 `i18nConfig` 的 `Cover.title.memos` / `Cover.subTitle.memos` 里改
+* 碎碎念暂不进入站内搜索：每条正文单独渲染，搜索锚点 id 会在同一页里重复
+
+### 接入自建 Memos（`provider: "memos-api"`）
+
+```ts
+memos: {
+    enable: true,
+    provider: "memos-api",
+    options: {
+        apiUrl: "https://memos.example.com", // 实例地址，也可以写成带 /api 的地址
+        filter: 'visibility == "PUBLIC"', // 默认值；新版 Memos 可以加 parent == null 排除评论
+        pageSize: 50, // 默认 50
+        // token: "...", // 不建议写进仓库，优先用环境变量 MEMOS_TOKEN
+    },
+},
+```
+
+* 页面打开时由浏览器请求 `GET {apiUrl}/api/v1/memos`，按 `nextPageToken` 自动翻页，适用于 Memos v0.22+ 的 API
+* 鉴权：优先读环境变量 `MEMOS_TOKEN`，没有时用 `options.token`。**运行时模式下 token 一定会随页面公开**，请使用只读 / 可随时撤销的专用 token；不填 token 则匿名请求（需要实例开启公开访问）。跨域请求还要求实例允许当前站点的来源
+* 隐私：默认只请求 `visibility == "PUBLIC"` 的碎碎念。如果服务器不支持 `filter`（旧版本返回 400），会自动退化为不带 filter 拉取，并在浏览器里只保留 PUBLIC 的条目
+* 远程正文在前端用 marked + DOMPurify 渲染，只支持基础 Markdown / GFM（标题、列表、链接、图片、代码块、行内代码等）；**KaTeX、Typst、Expressive Code、`::github`、`::music`、注音、折叠 / 彩虹等 Momo 扩展语法不支持**，会按普通文本显示。需要完整语法时请使用 `local`
+* 远程碎碎念是只读的，不在 CMS 的「碎碎念」页显示；新增 / 修改请到 Memos 实例里操作
+
+### 接入其它平台
+
+数据源被抽成了一层适配器（`src/utils/memos/provider.ts`）：
+
+* 构建期数据源：实现 `loader()`（返回 Astro 的 content loader），把它登记到 `MEMO_PROVIDERS`
+* 运行时数据源：把 `mode` 设为 `'runtime'`，在页面脚本里自行取数与渲染（参考 `src/utils/memos/runtime.ts`）
+* 最后把 `src/config.ts` 里的 `memos.provider` 改成它的 `name`，需要的话把 API 地址 / token 放进 `memos.options`
+
+构建期数据源的示例（远程 Markdown 用 `renderMarkdown()` 预渲染）：
+
+```ts
+const exampleProvider: MemoProvider = {
+    name: 'example-api',
+    mode: 'build',
+    loader: () => ({
+        name: 'example-api',
+        load: async ({ store, parseData, generateDigest, renderMarkdown }) => {
+            const { apiUrl, token } = (siteConfig.memos?.options ?? {}) as { apiUrl: string; token: string };
+            const response = await fetch(`${apiUrl}/api/v1/memos`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const { memos } = await response.json();
+            for (const memo of memos) {
+                const id = String(memo.name).split('/').pop() || String(Date.now());
+                const rendered = await renderMarkdown(memo.content);
+                store.set({
+                    id,
+                    data: await parseData({ id, data: { date: new Date(memo.createTime) } }),
+                    body: memo.content,
+                    rendered,
+                    digest: generateDigest(memo.content),
+                });
+            }
+        },
+    }),
+};
+```
+
+> 构建期数据源在**构建时**拉取：构建机需要能访问对应平台，平台不可用会直接导致构建失败。运行时数据源则要求访客的浏览器能访问实例。
 
 ## 文章 frontmatter
 

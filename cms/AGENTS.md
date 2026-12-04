@@ -21,6 +21,7 @@ Open **http://localhost:5188** (single port: Hono serves the API, Vite the SPA, 
 - **New post dialog**: title (required) / path (blank generates `yyyy/yyyy-mm-dd`) / language / category in one step, then straight into the editor; the category field is a combo select that both picks existing values and accepts new ones.
 - **Site config** (`#/config`): visual editor for `src/config.ts` (site info, reading & TOC, external links, comments, theme, profile, license, i18n, Cover copy, friend links), with a source view. A floating section index on the right scrolls and highlights along (collapsible; becomes a compact pill under 1280px). Saving rewrites only changed fields and keeps comments and formatting; **a removed friend link is commented out** in place, uncomment to restore.
 - **Post list** (`#/list`): search, category / draft filters, language badges, card and table views (remembered in localStorage), multiple sort orders (pinned + date by default, pinyin for Chinese), auto-sized table columns, and inline pin / publish / delete actions.
+- **Memos** (`#/memos`): list / create / edit / delete local memos (`src/content/memos/*.md`, one file per memo, same-day memos get a `-2` / `-3` suffix), with a date picker, a Markdown textarea, live preview and image upload into `src/content/memos/images/`. The page and the nav item only appear when `siteConfig.memos.enable` is on and `provider` is `local`; a `memos-api` source is fetched by the blog at runtime and is not editable here.
 - **Bulk actions** (list page): off by default; once enabled you can select all filtered posts, change category, pin, publish / draft, delete (with confirmation) or export Markdown (ZIP, every language version); failures are listed and stay selected.
 - **Media library** (`#/media`): browses images under `src/content/blog/**` and `public/**`, grouped by post folder or directory, with "blog order / id order" sorting. Upload is a drop-in dialog: pick a target post (files land in `<post folder>/images/`, referenced as `./images/xxx.png`) or a public directory, drag files in, and get copyable Markdown per image — with a 40–100 quality slider (default 82) that estimates compressed sizes live; uploads compress images whose long edge exceeds 2400px and dedupe by sha256. Card details offer copy Markdown / alt / path, replace in place, move, rename and delete, plus reference lookup and an unused-image scan.
 - **Editor**: source on the left, **live preview** on the right (500ms debounce, incremental), the page fixed to 100vh with each pane scrolling on its own. A single-row icon toolbar (bold / italic / underline / link / image / media / quote / code / math / alert) with a "more" menu for Typst / GitHub / music / ruby / collapsible / rainbow; link and alert are split buttons, and both wrap a selection or insert at the caret.
@@ -40,12 +41,12 @@ cms/
 │   ├── store.mjs         # single read/write layer for posts (CRUD / slugId / parse cache)
 │   ├── articles.mjs / config.mjs / config-file.mjs
 │   ├── preview.mjs / preview-sync.js / preview-drag.js / preview-images.mjs
-│   ├── media.mjs / batch.mjs / upload.mjs / meta.mjs / stats.mjs
+│   ├── media.mjs / batch.mjs / upload.mjs / meta.mjs / stats.mjs / memos.mjs
 │   └── fonts.mjs / blog-content.mjs / prose.css
 └── src/                  # front end (plain TypeScript SPA, hash router, no framework)
-    ├── main.ts / router.ts / api.ts / types.ts / styles.css
+    ├── main.ts / router.ts / api.ts / types.ts / styles.css / memo-status.ts
     ├── select.ts (dropdowns) / ui.ts (toasts) / media-shared.ts / image-order.ts
-    └── pages/ Overview · List · Media · Editor · Config · config-toc · header · new-article
+    └── pages/ Overview · List · Media · Memos · Editor · Config · config-toc · header · new-article
 ```
 
 - **Preview pipeline** reuses `../src/plugins/*.ts` with the blog's plugin order (skipping the build-only reading-time and LQIP plugins) plus KaTeX. `server/` is externalized in `vite.config.ts` and **loaded natively by Node**, which needs type stripping (Node >= 24), explicit `.ts` import extensions and no `enum`.
@@ -59,7 +60,7 @@ cms/
 | --- | --- | --- |
 | GET / POST | `/api/articles` | List with `?q=&category=&draft=` / create `{ path, lang?, title?, category? }` |
 | GET / PUT / DELETE | `/api/articles/:path`, `/:path/:lang` | Read every language / save `{ data, body }` / delete the post; the folder only moves when the slugId matches the path and was edited |
-| POST | `/api/preview` | `{ data, body, base, lang }` → `{ doc, html, style, imageGroups }`: `doc` for first render / rebuild, `html` for incremental patches, `style` as the shell fingerprint, `imageGroups` for drag-to-reorder rewrites |
+| POST | `/api/preview` | `{ data, body, base, lang, scope? }` → `{ doc, html, style, imageGroups }`: `doc` for first render / rebuild, `html` for incremental patches, `style` as the shell fingerprint, `imageGroups` for drag-to-reorder rewrites; `scope: 'memos'` resolves memo images through `/memo-content/` |
 | POST | `/api/upload`, `/api/reveal` | Cover upload (multipart) / open the post folder in the system file manager |
 | GET | `/api/meta`, `/api/stats` | Category stats / overview stats (words, languages, recent posts) |
 | GET / PUT | `/api/config` | Read `{ path, source, values }` / save `{ values, removedFriendLinks? }`, rewriting changed fields only; `removedFriendLinks` holds the original array indexes of removed links |
@@ -69,6 +70,9 @@ cms/
 | GET | `/api/media/refs`, `/api/media/unused` | Which Markdown references an image / images nothing references |
 | POST | `/api/batch/update` | Bulk frontmatter `{ paths, action, value? }` (category / pin / unpin / draft / publish) |
 | GET | `/api/batch/export?paths=` | Export the selected posts as `momo-export-YYYYMMDD-HHmm.zip` |
+| GET | `/api/memos/status`, `/api/memos` | Memo gate `{ enabled, provider, editable }` / local memo list (body included; empty when not editable) |
+| POST / PUT | `/api/memos` | Create `{ date, content }` / save `{ file, date, content }`; a date change renames date-based files |
+| POST | `/api/memos/delete`, `/api/memos/upload` | Delete `{ file }` / memo image upload (`src/content/memos/images/`). **File names stay out of the URL** — Vite's dev server intercepts `.md` paths |
 
 ## Config write-back (`server/config-file.mjs`)
 
@@ -86,11 +90,11 @@ cms/
 - **Drag to reorder**: `preview-images.mjs` tags images with `data-cms-gid` / `data-cms-idx` and returns their source ranges; `preview-drag.js` only paints an insertion marker while dragging (no other image moves), and on drop the parent rewrites the group's tokens with `reorderImageTokens()` (keeping blank lines between images) and writes them back with `execCommand('insertText')` so the browser undo stack works. Preconditions: LF-only body, `state.body === state.previewBody`, at least two consecutive images.
 - **Scroll sync**: a cross-origin iframe only allows `postMessage`; sends are rAF-throttled, echoes are detected via each side's last user scroll timestamp, and the preview's position is never written back into the textarea.
 - **Autosave**: the timer is created with the view and cleared in `__cleanup`; `doSave` freezes its payload before the request and snapshots against it, keeps `state.detail.files[lang]` in sync on success, and autosave never calls `navigate` (which would rebuild the editor and lose the caret and undo stack).
-- The ids `#md-editor` / `#btn-save` / `#btn-delete` / `#dirty-badge` / `#f-*` are used by `smoke.mjs` — do not rename them; icon hints go through `data-tip` + `setupTooltip()` (the same text is written to `aria-label`), popovers through `createPopover()`, and every dropdown uses `createSelect()` / `createComboSelect()` from `select.ts`, never a native `<select>`.
+- The ids `#md-editor` / `#btn-save` / `#btn-delete` / `#dirty-badge` / `#f-*` are used by `smoke.mjs` — do not rename them; icon hints go through `data-tip` + `setupTooltip()` (the same text is written to `aria-label`), popovers through `createPopover()`, every dropdown uses `createSelect()` / `createComboSelect()` from `select.ts` and every date field `createDatePicker()` from `date-picker.ts`, never a native `<select>` / `<input type="date">`.
 
 ## Tests
 
-`smoke.mjs` is a jsdom end-to-end smoke suite: it really clicks "new post" → fills title / path / custom category → edits → previews → saves → deletes, and also covers the bulk-mode toggle, media library rendering and upload dialog, the editor's media picker and post info dialog (private toggle / password, category combo), and the preview image-group metadata plus the pure reorder rewrite functions. Start the server first:
+`smoke.mjs` is a jsdom end-to-end smoke suite: it really clicks "new post" → fills title / path / custom category → edits → previews → saves → deletes, and also covers the bulk-mode toggle, media library rendering and upload dialog, the editor's media picker and post info dialog (private toggle / password, category combo), the memos page (create → preview → edit → delete), and the preview image-group metadata plus the pure reorder rewrite functions. Start the server first:
 
 ```bash
 pnpm cms --no-blog        # terminal 1: start the server

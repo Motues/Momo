@@ -5,7 +5,7 @@
 | File | Purpose |
 | --- | --- |
 | `src/config.ts` | **Main entry point**: site information, theme switches, profile, license, friend links, languages and the Cover text of every page |
-| `src/content.config.ts` | Schema of the article frontmatter (only needs changes when fields are added or modified) |
+| `src/content.config.ts` | Schema of the article frontmatter and memo dates (only needs changes when fields are added or modified) |
 | `src/i18n/` | UI translations (everything except the Cover text) |
 | `src/types/` | TypeScript types for the configuration above |
 
@@ -30,6 +30,10 @@
     * `enable`: Enable comment feature
     * `platform`: Comment platform, `default` uses Momo-backend, `twikoo` is also supported
     * `backendUrl`: Url of the backend
+* `memos`
+    * `enable`: Enable memos, **off by default**; when off there is no `/memos/` page, no header link and no sitemap entry
+    * `provider`: Data source: `local` (reads `src/content/memos/` at build time, editable in the CMS) or `memos-api` (fetches a self-hosted Memos instance in the browser, read-only); use another provider's `name` to plug in a platform, see "Memos" below
+    * `options`: Settings for `memos-api` (`apiUrl` / `filter` / `pageSize` / `token`, ...); prefer the `MEMOS_TOKEN` environment variable, see "Memos" below
 * `theme`
     * `AOS`: Enable entrance animations (scroll reveal, built in)
     * `LQIP`: Enable LQIP (low-quality image placeholder)
@@ -80,7 +84,7 @@ For the backend project, refer to [Momo-backend](https://github.com/Motues/Momo-
 * `supportedLanguages`: List of supported languages, also used as `locales` in `astro.config.mjs`
 * `translations`: **Cover text** for each language
     * `translations["zh-cn"].Cover` / `translations["en"].Cover`
-    * `Cover.title`: Large title of each page — `home`, `archive`, `about`, `friends`
+    * `Cover.title`: Large title of each page — `home`, `archive`, `about`, `friends`, `memos`
     * `Cover.subTitle`: Subtitle of each page, same keys as above; `archive` supports the `{count}` placeholder, which is replaced with the total number of articles
 
 ## Internationalization (i18n)
@@ -91,7 +95,86 @@ The i18n files live in `src/i18n/`:
 * `language/zh-cn.ts`, `language/en.ts`: UI copy for each language; fields must match `Translation` one to one
 * `translation.ts`: `i18nit(lang)` returns a `t(key, params)` function with `{name}` style parameter substitution and a fallback to the default language
 
-**The Cover text of each page (`cover.title` / `cover.subTitle`) has moved into `i18nConfig.translations` in `src/config.ts`.** The files under `src/i18n/language/` simply reference it, so to change the title or subtitle of the home, archive, about or friends page, edit `src/config.ts` instead of the language files.
+**The Cover text of each page (`cover.title` / `cover.subTitle`) has moved into `i18nConfig.translations` in `src/config.ts`.** The files under `src/i18n/language/` simply reference it, so to change the title or subtitle of the home, archive, about, friends or memos page, edit `src/config.ts` instead of the language files.
+
+## Memos
+
+Memos are off by default. After setting `siteConfig.memos.enable` to `true`, the build emits `/memos/` and `/en/memos/`, the header gains a "Memos" link and the sitemap includes the page; while it is off none of these exist and the URL returns 404.
+
+`siteConfig.memos.provider` picks the data source:
+
+* `local` (default): reads `src/content/memos/` at build time, and can be created / edited / deleted from the CMS (`pnpm cms` → "碎碎念")
+* `memos-api`: fetches a self-hosted [Memos](https://usememos.com/) instance in the browser at runtime, so new memos need no rebuild; it is read-only and does not appear in the CMS
+
+### Local Markdown source (`provider: "local"`)
+
+* Content lives in `src/content/memos/`, **one Markdown file per memo**, and the file name `YYYY-MM-DD.md` is the publish time. For a second memo on the same day use `YYYY-MM-DD-2.md`, `YYYY-MM-DD-3.md`, ... (the CMS names them automatically); a `date` field in the frontmatter overrides it, and files starting with `_` are ignored
+* Memos are listed newest first; within one day the higher file-name suffix comes first
+* The body supports the whole Markdown pipeline (alerts, images, music cards, ruby, ...). Images live in `src/content/memos/images/` and are written as `./images/xxx.jpg`; the CMS memo editor can upload them directly
+* Each card shows the date, word count and reading time; bodies taller than roughly 240px collapse automatically and can be expanded / collapsed, and stay fully visible without JavaScript
+* Both languages share the same memos (there is no per-language version); the page title and subtitle are `Cover.title.memos` / `Cover.subTitle.memos` in `i18nConfig`
+* Memos are not part of the local search index yet: each body is rendered on its own, so the search anchor ids would repeat on one page
+
+### Connecting a self-hosted Memos instance (`provider: "memos-api"`)
+
+```ts
+memos: {
+    enable: true,
+    provider: "memos-api",
+    options: {
+        apiUrl: "https://memos.example.com", // the instance URL; a URL ending in /api also works
+        filter: 'visibility == "PUBLIC"', // default; add parent == null on newer Memos to skip comments
+        pageSize: 50, // default 50
+        // token: "...", // prefer the MEMOS_TOKEN environment variable over committing a token
+    },
+},
+```
+
+* When the page opens, the browser requests `GET {apiUrl}/api/v1/memos` and follows `nextPageToken` until the list ends; this targets the Memos v0.22+ API
+* Auth: `MEMOS_TOKEN` from the environment wins, then `options.token`. **In runtime mode the token is always exposed in the page**, so use a read-only, revocable, dedicated token. Without a token the request is anonymous (the instance must allow public access). Cross-origin requests also require the instance to allow this site's origin
+* Privacy: only `visibility == "PUBLIC"` memos are requested. If the server does not support `filter` (older versions return 400), the request is retried without it and only PUBLIC entries are kept in the browser
+* Remote bodies are rendered in the browser with marked + DOMPurify and support basic Markdown / GFM only (headings, lists, links, images, code blocks, inline code, ...). **KaTeX, Typst, Expressive Code, `::github`, `::music`, ruby, collapsible / rainbow text and the other Momo extensions are not supported** and show up as plain text. Use `local` when you need the full pipeline
+* Remote memos are read-only and do not appear in the CMS; add or edit them in your Memos instance
+
+### Plugging in another platform
+
+The data source is an adapter layer (`src/utils/memos/provider.ts`):
+
+* Build-time source: implement `loader()` (returns an Astro content loader) and register it in `MEMO_PROVIDERS`
+* Runtime source: set `mode` to `'runtime'` and fetch / render in a page script (see `src/utils/memos/runtime.ts`)
+* Finally point `memos.provider` in `src/config.ts` at its `name`, and put the API URL / token into `memos.options` when needed
+
+Example of a build-time source (pre-render remote Markdown with `renderMarkdown()`):
+
+```ts
+const exampleProvider: MemoProvider = {
+    name: 'example-api',
+    mode: 'build',
+    loader: () => ({
+        name: 'example-api',
+        load: async ({ store, parseData, generateDigest, renderMarkdown }) => {
+            const { apiUrl, token } = (siteConfig.memos?.options ?? {}) as { apiUrl: string; token: string };
+            const response = await fetch(`${apiUrl}/api/v1/memos`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const { memos } = await response.json();
+            for (const memo of memos) {
+                const id = String(memo.name).split('/').pop() || String(Date.now());
+                const rendered = await renderMarkdown(memo.content);
+                store.set({
+                    id,
+                    data: await parseData({ id, data: { date: new Date(memo.createTime) } }),
+                    body: memo.content,
+                    rendered,
+                    digest: generateDigest(memo.content),
+                });
+            }
+        },
+    }),
+};
+```
+
+> Build-time sources are fetched **during the build**: the build machine must be able to reach the platform, otherwise the build fails. Runtime sources instead require the visitor's browser to reach the instance.
 
 ## Post frontmatter
 

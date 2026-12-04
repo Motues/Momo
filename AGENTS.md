@@ -44,6 +44,7 @@ See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-exp
 
 - **Posts** live in `src/content/blog/<path>/<lang>.md`: one folder per post, the file name is the language (`zh-cn` / `en`), translations sit side by side; files starting with `_` are ignored.
 - **Standalone pages** live in `src/content/spec/<name>/<lang>.md` (`about`, `friends`) and are read by `getSpec` from `@utils/contentUtils`, without the blog schema.
+- **Memos** live in `src/content/memos/<YYYY-MM-DD>.md` (a second memo that day is `<YYYY-MM-DD>-2.md`), one file per memo, images in `src/content/memos/images/`; the page exists only when `siteConfig.memos.enable` is on, and `provider` picks `local` (build-time, editable in the CMS) or `memos-api` (browser runtime, read-only).
 - **Frontmatter**: `title`, `pubDate`, `slugId` (post identity, matches the comment system's `postSlug`, independent of the folder path) are required; `draft`, `description`, `image` (relative to the post folder like `./cover.jpg`, or a `/`-prefixed public path), `category`, `pinTop`, `password` are optional. **New fields must be mirrored in the types and the docs.**
 - A post's images live in its folder (CMS uploads land in `images/` and are referenced as `./images/xxx.png`); assets in `public/` are referenced as `/xxx`.
 
