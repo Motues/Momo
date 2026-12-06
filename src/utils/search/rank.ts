@@ -26,6 +26,22 @@ export interface PreparedPage {
     category: string;
     /** 发布日期 YYYY-MM-DD（只有文章页有） */
     published: string;
+    /** 标题拼音（索引里没有中文时为 null） */
+    pyTitle: PreparedPinyin | null;
+    /** 描述拼音 */
+    pyDesc: PreparedPinyin | null;
+}
+
+/** 拼音文本：索引里存空格分隔的音节，查询时用压缩串 + 音节起点 */
+export interface PreparedPinyin {
+    /** 全部音节拼在一起，如 `zhongguo` */
+    full: string;
+    /** 首字母拼在一起，如 `zg` */
+    initials: string;
+    /** full 里每个音节的起始下标，避免 `an` 命中 `zhang` 这种跨音节误伤 */
+    starts: number[];
+    /** 每个音节对应的原文字符下标（音节与汉字的个数一一对应）；对不上时为空，只匹配不定位 */
+    chars: number[];
 }
 
 interface PreparedDoc {
@@ -44,12 +60,53 @@ interface PreparedDoc {
     allNorm: string;
     /** 去掉空白的 allNorm，用于多词整串匹配 */
     compactNorm: string;
+    /** 标题路径拼音 */
+    pyTrail: PreparedPinyin | null;
+    /** 正文拼音 */
+    pyBody: PreparedPinyin | null;
 }
 
 export interface PreparedIndex {
     lang: string;
     pages: PreparedPage[];
     docs: PreparedDoc[];
+}
+
+/** 汉字连续段：与构建索引时的 HAN_RUN 保持一致，用来把音节映射回原文字符 */
+const HAN_RUN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
+
+/**
+ * 把索引里的拼音还原成可定位的结构。
+ * 音节按汉字顺序一一对应，因此用原文里的汉字连续段重新数一遍，就能得到「第 n 个音节 = 第几个字符」。
+ */
+function preparePinyin(full?: string, initials?: string, text = ''): PreparedPinyin | null {
+    if (!full) return null;
+
+    const starts: number[] = [];
+    const tokens: string[] = [];
+    let compact = '';
+    for (const token of full.split(' ')) {
+        if (!token) continue;
+        starts.push(compact.length);
+        tokens.push(token);
+        compact += token;
+    }
+    if (!compact) return null;
+
+    // 原文里每个汉字的位置（按出现顺序）；数量与音节数不符时（生僻字被丢弃等）放弃定位
+    const chars: number[] = [];
+    for (const match of text.matchAll(HAN_RUN)) {
+        const offset = match.index ?? 0;
+        for (let i = 0; i < match[0].length; i += 1) chars.push(offset + i);
+    }
+    if (chars.length !== tokens.length) chars.length = 0;
+
+    return {
+        full: compact,
+        initials: (initials || '').replace(/\s+/g, ''),
+        starts,
+        chars,
+    };
 }
 
 /** 把索引文件预处理成查询时直接扫的结构（每页加载只做一次） */
@@ -66,6 +123,8 @@ export function prepareIndex(file: SearchIndexFile): PreparedIndex {
             descNorm,
             category: page.c || '',
             published: page.p || '',
+            pyTitle: preparePinyin(page.pt, page.pi, page.t),
+            pyDesc: preparePinyin(page.pd, page.di, page.d || ''),
         };
     });
 
@@ -86,6 +145,8 @@ export function prepareIndex(file: SearchIndexFile): PreparedIndex {
             titleCompact: page.titleCompact,
             allNorm,
             compactNorm: allNorm.replace(/\s+/g, ''),
+            pyTrail: null,
+            pyBody: null,
         });
     });
 
@@ -111,6 +172,8 @@ export function prepareIndex(file: SearchIndexFile): PreparedIndex {
             titleCompact: page.titleCompact,
             allNorm,
             compactNorm: allNorm.replace(/\s+/g, ''),
+            pyTrail: preparePinyin(block.ph, block.hi, trail),
+            pyBody: preparePinyin(block.px, block.xi, block.x || ''),
         });
     }
 
@@ -179,6 +242,7 @@ interface ScoredDoc {
 
 /**
  * 搜索：先按严格条件（英文全中 + 中文至少 60% 的二元词）筛，一条都没有时自动放宽。
+ * 纯拉丁查询在普通匹配也没结果时，再按「全拼 / 首字母」搜一次中文内容。
  * `categories` 非空时只在这些分类的页面里搜（搜索弹窗的分类胶囊）。
  */
 export function search(
@@ -195,6 +259,10 @@ export function search(
     if (hits.length === 0 && !options.prefix && analysis.latin.some((term) => term.length >= 3)) {
         hits = run(index, analysis, true, categories);
     }
+    if (hits.length === 0) {
+        const pinyinQuery = pinyinQueryOf(analysis);
+        if (pinyinQuery) hits = runPinyin(index, pinyinQuery, categories);
+    }
     return hits;
 }
 
@@ -209,6 +277,316 @@ export function recentPages(index: PreparedIndex, limit = 4): PreparedPage[] {
         .filter((page) => page.title)
         .sort((a, b) => (b.published || '').localeCompare(a.published || ''))
         .slice(0, limit);
+}
+
+/** 纯拉丁查询转成拼音串：中英混排时走普通搜索，不参与拼音回退 */
+function pinyinQueryOf(analysis: QueryAnalysis): string | null {
+    if (analysis.cjk.length > 0 || analysis.latin.length === 0) return null;
+    // ü 统一成 v（和索引一致）；顺带剥掉声调，guān 也能按 guan 查
+    const terms = analysis.latin.map((term) =>
+        term
+            .normalize('NFC')
+            .replace(/ü/g, 'v')
+            .normalize('NFD')
+            .replace(/\p{M}/gu, ''),
+    );
+    if (terms.some((term) => !/^[a-z]+$/.test(term))) return null;
+    const query = terms.join('');
+    return query.length >= 2 ? query : null;
+}
+
+/** 全拼匹配：必须从某个音节开头匹配，`an` 不会命中 `zhang` */
+function pinyinFullMatch(text: PreparedPinyin, query: string): boolean {
+    for (const start of text.starts) {
+        if (text.full.startsWith(query, start)) return true;
+    }
+    return false;
+}
+
+/** 合并重叠 / 相邻的字符区间（左闭右开） */
+function mergeRanges(ranges: Array<[number, number]>): Array<[number, number]> {
+    if (ranges.length < 2) return ranges;
+    ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged: Array<[number, number]> = [ranges[0]];
+    for (let i = 1; i < ranges.length; i += 1) {
+        const last = merged[merged.length - 1];
+        const range = ranges[i];
+        if (range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+        else merged.push(range);
+    }
+    return merged;
+}
+
+/**
+ * 拼音 / 首字母命中在原文字符上的区间。
+ * 全拼从音节开头锚定、按音节吃满查询，首字母一个字符对应一个音节；
+ * 索引里的音节与汉字对不上（chars 为空）时只能匹配、无法定位。
+ */
+function pinyinRanges(text: PreparedPinyin, query: string): Array<[number, number]> {
+    const { chars } = text;
+    if (!query || chars.length < text.starts.length) return [];
+
+    const ranges: Array<[number, number]> = [];
+
+    for (let syllable = 0; syllable < text.starts.length; syllable += 1) {
+        const start = text.starts[syllable];
+        if (!text.full.startsWith(query, start)) continue;
+        // 查询可能停在音节中间，但它覆盖到的汉字整个高亮
+        let end = syllable;
+        while (end < text.starts.length - 1 && text.starts[end + 1] - start < query.length) end += 1;
+        // 逐字标记再合并：中间隔着标点 / 英文时不会被连成一整段
+        for (let i = syllable; i <= end; i += 1) {
+            const char = chars[i];
+            if (char !== undefined) ranges.push([char, char + 1]);
+        }
+    }
+
+    let cursor = 0;
+    let index = 0;
+    while ((index = text.initials.indexOf(query, cursor)) !== -1) {
+        for (let i = index; i < index + query.length; i += 1) {
+            const char = chars[i];
+            if (char !== undefined) ranges.push([char, char + 1]);
+        }
+        cursor = index + 1;
+    }
+
+    return mergeRanges(ranges);
+}
+
+function pinyinStrength(
+    text: PreparedPinyin | null,
+    query: string,
+    fullWeight: number,
+    initialsWeight: number,
+): number {
+    if (!text) return 0;
+    let score = 0;
+    if (pinyinFullMatch(text, query)) score = fullWeight;
+    if (text.initials.includes(query)) score = Math.max(score, initialsWeight);
+    return score;
+}
+
+/** 正文没有可定位的命中时，截一段作为上下文 */
+function excerpt(text: string, max = 140): string {
+    const clean = text.replace(/\s+/g, ' ').trim();
+    return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+}
+
+interface PinyinGroup {
+    pageIndex: number;
+    page: PreparedPage;
+    pageScore: number;
+    blocks: Array<{ doc: PreparedDoc; score: number }>;
+}
+
+/** 拼音 / 首字母搜索：页面标题、描述、标题路径与正文分别加权 */
+function runPinyin(index: PreparedIndex, query: string, categories?: string[]): SearchHit[] {
+    const { pages } = index;
+    const allowedPages = categories
+        ? new Set(pages.map((page, i) => (categories.includes(page.category) ? i : -1)).filter((i) => i >= 0))
+        : null;
+
+    const blocksByPage = new Map<number, PreparedDoc[]>();
+    for (const doc of index.docs) {
+        if (doc.kind !== 'block' || !doc.anchor) continue;
+        if (allowedPages && !allowedPages.has(doc.page)) continue;
+        const list = blocksByPage.get(doc.page);
+        if (list) list.push(doc);
+        else blocksByPage.set(doc.page, [doc]);
+    }
+
+    const groups: PinyinGroup[] = [];
+    pages.forEach((page, pageIndex) => {
+        if (allowedPages && !allowedPages.has(pageIndex)) return;
+
+        const pageScore =
+            pinyinStrength(page.pyTitle, query, 12, 8.5) +
+            pinyinStrength(page.pyDesc, query, 5, 3.5);
+
+        const blocks = (blocksByPage.get(pageIndex) || [])
+            .map((doc) => ({
+                doc,
+                score:
+                    pinyinStrength(doc.pyTrail, query, 7, 5.5) +
+                    pinyinStrength(doc.pyBody, query, 3, 2),
+            }))
+            .filter((item) => item.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 2);
+
+        if (pageScore <= 0 && blocks.length === 0) return;
+        groups.push({ pageIndex, page, pageScore, blocks });
+    });
+
+    const groupScore = (group: PinyinGroup) => Math.max(group.pageScore, group.blocks[0]?.score || 0);
+    groups.sort((a, b) => groupScore(b) - groupScore(a) || a.pageIndex - b.pageIndex);
+
+    const hits: SearchHit[] = [];
+    const lengthBoost = 1 + Math.min(query.length, 12) * 0.04;
+
+    for (const group of groups) {
+        // 标题是分组头共用的，每个命中都带上同一份切片，渲染时直接把命中字标出来
+        const titleParts = pinyinSnippet(group.page.title, group.page.pyTitle, query, false);
+
+        // 有正文命中时不再单独返回页面级命中：组头已经是标题，避免重复一行
+        if (group.blocks.length === 0) {
+            hits.push({
+                url: group.page.url,
+                page: group.pageIndex,
+                pageUrl: group.page.url,
+                title: group.page.title,
+                trail: '',
+                parts: pinyinSnippet(group.page.description, group.page.pyDesc, query),
+                titleParts,
+                score: group.pageScore * lengthBoost,
+                anchor: '',
+            });
+        } else {
+            for (const { doc, score } of group.blocks) {
+                const bodyParts = pinyinSnippet(doc.text, doc.pyBody, query);
+                const text = excerpt(doc.text || doc.trail);
+                hits.push({
+                    url: group.page.url + `#${doc.anchor}`,
+                    page: group.pageIndex,
+                    pageUrl: group.page.url,
+                    title: group.page.title,
+                    trail: doc.trail,
+                    // 正文没有命中（只是标题路径命中）时仍给一段上下文，命中位置由路径高亮指出
+                    parts: bodyParts.length > 0 ? bodyParts : text ? [{ text, hit: false }] : [],
+                    titleParts,
+                    trailParts: pinyinSnippet(doc.trail, doc.pyTrail, query, false),
+                    score: score * lengthBoost,
+                    anchor: doc.anchor,
+                });
+            }
+        }
+        if (hits.length >= TOTAL_LIMIT) break;
+    }
+
+    return hits.slice(0, TOTAL_LIMIT);
+}
+
+interface RecommendationFields {
+    page: PreparedPage;
+    title: string;
+    desc: string;
+    category: string;
+    trails: string;
+    intro: string;
+}
+
+/** 推荐用的加权词频：标题 > 分类 > 描述 / 小标题 > 正文开头 */
+function recommendationTf(fields: RecommendationFields, term: string): number {
+    const prefix = !isCjkChar(term[0] || '') && term.length >= 3;
+    return (
+        countTerm(fields.title, term, prefix) * 3 +
+        countTerm(fields.desc, term, prefix) * 1.5 +
+        countTerm(fields.category, term, prefix) * 2 +
+        countTerm(fields.trails, term, prefix) * 1.5 +
+        countTerm(fields.intro, term, prefix) * 0.5
+    );
+}
+
+/**
+ * 没有搜索结果时的推荐：按查询词与每篇页面（标题 / 分类 / 小标题 / 正文开头）的
+ * TF-IDF 相似度排序，纯前端、零网络请求。完全不重叠时回退到最近发布的文章。
+ */
+export function recommendPages(index: PreparedIndex, rawQuery: string, limit = 4): PreparedPage[] {
+    const analysis = analyzeQuery(rawQuery);
+    if (!analysis) return recentPages(index, limit);
+
+    const blocksByPage = new Map<number, PreparedDoc[]>();
+    for (const doc of index.docs) {
+        if (doc.kind !== 'block') continue;
+        const list = blocksByPage.get(doc.page);
+        if (list) list.push(doc);
+        else blocksByPage.set(doc.page, [doc]);
+    }
+
+    const fields: RecommendationFields[] = index.pages.map((page, pageIndex) => {
+        const docs = blocksByPage.get(pageIndex) || [];
+
+        let trails = '';
+        const seenTrails = new Set<string>();
+        for (const doc of docs) {
+            if (!doc.trailNorm || seenTrails.has(doc.trailNorm)) continue;
+            seenTrails.add(doc.trailNorm);
+            trails += ` ${doc.trailNorm}`;
+            if (trails.length >= 800) break;
+        }
+
+        let intro = '';
+        for (const doc of docs) {
+            if (intro.length >= 1600) break;
+            intro += ` ${doc.bodyNorm}`;
+        }
+
+        return {
+            page,
+            title: page.titleNorm,
+            desc: page.descNorm,
+            category: normalizeText(page.category),
+            trails,
+            intro: intro.slice(0, 1800),
+        };
+    });
+
+    const terms = analysis.terms.slice(0, 24);
+    const total = fields.length;
+    const df = new Map<string, number>();
+    for (const term of terms) {
+        let count = 0;
+        for (const field of fields) {
+            if (recommendationTf(field, term) > 0) count++;
+        }
+        df.set(term, count);
+    }
+
+    const phrase = analysis.phrase;
+    const scored: Array<{ page: PreparedPage; score: number }> = [];
+
+    for (const field of fields) {
+        if (!field.page.title) continue;
+
+        let score = 0;
+        for (const term of terms) {
+            const tf = recommendationTf(field, term);
+            if (tf <= 0) continue;
+            score += idf(df.get(term) || 0, total) * saturation(tf);
+        }
+        if (score <= 0) continue;
+
+        if (phrase.length >= 2) {
+            const compact = `${field.title} ${field.desc} ${field.trails} ${field.intro}`.replace(/\s+/g, '');
+            if (compact.includes(phrase)) score *= 1.5;
+            if (field.category && (field.category.includes(phrase) || phrase.includes(field.category))) {
+                score *= 1.4;
+            }
+        }
+
+        // 长文天然会有更多词命中，按正文长度做一次温和归一化
+        score /= Math.sqrt(1 + (field.intro.length + field.trails.length) / 1200);
+        scored.push({ page: field.page, score });
+    }
+
+    scored.sort(
+        (a, b) =>
+            b.score - a.score ||
+            (b.page.published || '').localeCompare(a.page.published || ''),
+    );
+
+    const result = scored.slice(0, limit).map((item) => item.page);
+    // 相关文章不足时用最近发布补齐，保证空结果页不至于只剩一句话
+    if (result.length < limit) {
+        for (const page of recentPages(index, limit)) {
+            if (result.includes(page)) continue;
+            result.push(page);
+            if (result.length >= limit) break;
+        }
+    }
+
+    return result;
 }
 
 function run(
@@ -333,6 +711,55 @@ function run(
 }
 
 /**
+ * 拼音命中时的摘要：拼音已经映射回原文汉字，直接在原文上截取并高亮，
+ * 不再退回「一段没有标记的上下文」。
+ */
+function pinyinSnippet(source: string, py: PreparedPinyin | null, query: string, clamp = true): SnippetPart[] {
+    if (!source || !py) return [];
+    const ranges = pinyinRanges(py, query);
+    if (ranges.length === 0) return [];
+
+    const [first] = ranges;
+    const radius = 34;
+    let start = clamp ? Math.max(0, first[0] - radius) : 0;
+    let end = clamp ? Math.min(source.length, first[1] + radius) : source.length;
+
+    // 去掉首尾空白，区间跟着平移
+    while (start < end && /\s/.test(source[start])) start += 1;
+    while (end > start && /\s/.test(source[end - 1])) end -= 1;
+
+    // 别把英文 / 路径从中间截断：切点两侧都是拉丁字符时退到最近的空白
+    if (clamp && start > 0) {
+        while (start < end && /[a-z0-9_./-]/i.test(source[start]) && /[a-z0-9_./-]/i.test(source[start - 1])) start += 1;
+    }
+    if (clamp && end < source.length) {
+        while (end > start && /[a-z0-9_./-]/i.test(source[end - 1]) && /[a-z0-9_./-]/i.test(source[end])) end -= 1;
+    }
+    while (start < end && /\s/.test(source[start])) start += 1;
+    if (start >= end) return [];
+
+    const parts: SnippetPart[] = [];
+    let cursor = start;
+    let marks = 0;
+    for (const [rawFrom, rawTo] of ranges) {
+        if (marks >= MAX_MARKS) break;
+        const from = Math.max(rawFrom, start);
+        const to = Math.min(rawTo, end);
+        if (to <= from) continue;
+        if (from > cursor) parts.push({ text: source.slice(cursor, from), hit: false });
+        parts.push({ text: source.slice(from, to), hit: true });
+        cursor = to;
+        marks += 1;
+    }
+    if (cursor < end) parts.push({ text: source.slice(cursor, end), hit: false });
+    if (parts.length === 0) return [];
+
+    if (clamp && start > 0) parts.unshift({ text: '…', hit: false });
+    if (clamp && end < source.length) parts.push({ text: '…', hit: false });
+    return parts;
+}
+
+/**
  * 生成摘要：以最早命中的 term 为中心截一段，命中处切成 hit 片段。
  * 中文上下文窄一点（34），英文宽一点（90）并把边界推到空格，避免从半个单词开始。
  */
@@ -395,16 +822,7 @@ function buildSnippet(doc: PreparedDoc, terms: string[]): SnippetPart[] {
         }
     }
 
-    ranges.sort((a, b) => a[0] - b[0]);
-    const merged: Array<[number, number]> = [];
-    for (const range of ranges) {
-        const last = merged[merged.length - 1];
-        if (last && range[0] <= last[1]) {
-            last[1] = Math.max(last[1], range[1]);
-        } else {
-            merged.push([range[0], range[1]]);
-        }
-    }
+    const merged = mergeRanges(ranges);
 
     const parts: SnippetPart[] = [];
     let cursor = 0;

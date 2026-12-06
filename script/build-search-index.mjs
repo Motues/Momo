@@ -3,12 +3,14 @@
  * 构建后扫描 dist 里的 HTML，生成站内搜索索引：dist/search-index/<lang>.json + manifest.json。
  * 锚点以构建产物为准，依赖 `src/plugins/rehype-search-anchor.ts` 输出的标记：
  * `data-search-content`（正文容器）/ `data-search-anchor`（可跳转块）/ `data-search-heading`（标题）/ `data-search-ignore`（整棵跳过）。
+ * v2 起为中文内容额外写入全拼 / 首字母字段（pt / pi / pd / di / ph / hi / px / xi），供客户端拼音检索。
  */
 
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
+import { pinyin } from 'pinyin-pro';
 import { c, log } from './momo/lib.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -159,6 +161,48 @@ function pageMeta(doc, filePath) {
     return { lang, title, description, url, category, published };
 }
 
+/** 只处理汉字连续段：英文 / 数字留在原索引字段里，拼音字段只为中文服务 */
+const HAN_RUN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
+
+/** 同一个标题路径会被同一年的每个块重复引用，缓存一下拼音结果 */
+const pinyinCache = new Map();
+
+/**
+ * 生成「全拼 + 首字母」：音节之间用空格分隔，首字母同样用空格分隔（查询时再去空格）。
+ * 含中文才返回；没有中文的页面不写这两个字段，避免索引白白变大。
+ */
+function pinyinFields(text) {
+    if (!text) return null;
+    const cached = pinyinCache.get(text);
+    if (cached !== undefined) return cached;
+
+    const runs = text.match(HAN_RUN);
+    if (!runs) {
+        pinyinCache.set(text, null);
+        return null;
+    }
+
+    const tokens = [];
+    for (const run of runs) {
+        for (const token of pinyin(run, { toneType: 'none', type: 'array' })) {
+            // ü 统一写成 v（拼音输入法的习惯写法）；带声调的罕见音节直接丢弃
+            const clean = String(token).toLowerCase().replace(/ü/g, 'v');
+            if (/^[a-z]+$/.test(clean)) tokens.push(clean);
+        }
+    }
+    if (tokens.length === 0) {
+        pinyinCache.set(text, null);
+        return null;
+    }
+
+    const fields = {
+        full: tokens.join(' '),
+        initials: tokens.map((token) => token[0]).join(' '),
+    };
+    pinyinCache.set(text, fields);
+    return fields;
+}
+
 /** 长块切分：优先在空格处切；中文没有空格就按固定长度硬切 */
 function chunkText(text) {
     if (text.length <= BLOCK_MAX) return [text];
@@ -283,6 +327,8 @@ async function main() {
         const outputBlocks = [];
 
         pages.forEach((page, index) => {
+            const titlePy = pinyinFields(page.t);
+            const descPy = pinyinFields(page.d);
             // c / p 只有文章页才有（分类与发布日期），别的页面省略字段以省体积
             outputPages.push({
                 u: page.u,
@@ -290,13 +336,24 @@ async function main() {
                 d: page.d,
                 ...(page.c ? { c: page.c } : {}),
                 ...(page.p ? { p: page.p } : {}),
+                ...(titlePy ? { pt: titlePy.full, pi: titlePy.initials } : {}),
+                ...(descPy ? { pd: descPy.full, di: descPy.initials } : {}),
             });
             for (const block of page.blocks) {
-                outputBlocks.push({ p: index, a: block.a, h: block.h, x: block.x });
+                const trailPy = pinyinFields(block.h);
+                const bodyPy = pinyinFields(block.x);
+                outputBlocks.push({
+                    p: index,
+                    a: block.a,
+                    h: block.h,
+                    x: block.x,
+                    ...(trailPy ? { ph: trailPy.full, hi: trailPy.initials } : {}),
+                    ...(bodyPy ? { px: bodyPy.full, xi: bodyPy.initials } : {}),
+                });
             }
         });
 
-        const payload = { v: 1, lang, pages: outputPages, blocks: outputBlocks };
+        const payload = { v: 2, lang, pages: outputPages, blocks: outputBlocks };
         const json = JSON.stringify(payload);
         await writeFile(join(OUT_DIR, `${lang}.json`), json, 'utf8');
         locales.push(lang);

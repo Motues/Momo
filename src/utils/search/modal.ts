@@ -5,9 +5,9 @@ import { registerPageInit } from '@utils/client/pageInit';
 import { currentLangFromUrl } from '@utils/site/locale';
 import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock';
 import { loadSearchIndex, SearchIndexError } from '@utils/search/load';
-import { recentPages, search } from '@utils/search/rank';
+import { recommendPages, search } from '@utils/search/rank';
 import type { PreparedIndex, PreparedPage } from '@utils/search/rank';
-import type { SearchHit } from '@/types/search';
+import type { SearchHit, SnippetPart } from '@/types/search';
 
 interface SearchTranslations {
   placeholder: string;
@@ -283,7 +283,7 @@ async function runSearch(query: string) {
 
   hits = search(prepared, query);
   activeIndex = hits.length > 0 ? 0 : -1;
-  renderResults();
+  renderResults(query);
 }
 
 /** 结果渲染：按文章聚合，组头是文章标题（链接到文章顶部），下面是各段落的命中行 */
@@ -292,6 +292,8 @@ interface HitGroup {
   title: string;
   url: string;
   hits: SearchHit[];
+  /** 组头标题的高亮切片（拼音命中时由命中的行带上来） */
+  titleParts?: SnippetPart[];
 }
 
 function groupHits(): HitGroup[] {
@@ -300,28 +302,38 @@ function groupHits(): HitGroup[] {
   for (const hit of hits) {
     let group = byPage.get(hit.page);
     if (!group) {
-      group = { page: hit.page, title: hit.title, url: hit.pageUrl, hits: [] };
+      group = { page: hit.page, title: hit.title, url: hit.pageUrl, hits: [], titleParts: hit.titleParts };
       byPage.set(hit.page, group);
       groups.push(group);
     }
+    if (!group.titleParts?.length && hit.titleParts?.length) group.titleParts = hit.titleParts;
     group.hits.push(hit);
   }
   return groups;
+}
+
+/** 把带高亮切片的文本写进节点；没有切片时退回纯文本 */
+function setPartsText(container: HTMLElement, text: string, parts?: SnippetPart[]) {
+  if (!parts || parts.length === 0) {
+    container.textContent = text;
+    return;
+  }
+  for (const part of parts) {
+    if (part.hit) {
+      const mark = document.createElement('mark');
+      mark.textContent = part.text;
+      container.append(mark);
+    } else {
+      container.append(document.createTextNode(part.text));
+    }
+  }
 }
 
 function snippetNode(hit: SearchHit): HTMLElement | null {
   if (hit.parts.length === 0) return null;
   const snippet = document.createElement('p');
   snippet.className = 'search-hit-snippet';
-  for (const part of hit.parts) {
-    if (part.hit) {
-      const mark = document.createElement('mark');
-      mark.textContent = part.text;
-      snippet.append(mark);
-    } else {
-      snippet.append(document.createTextNode(part.text));
-    }
-  }
+  setPartsText(snippet, '', hit.parts);
   return snippet;
 }
 
@@ -340,7 +352,7 @@ function hitLink(hit: SearchHit, index: number, variant: 'head' | 'child'): HTML
     head.className = 'search-hit-head';
     const title = document.createElement('span');
     title.className = 'search-hit-title';
-    title.textContent = hit.title;
+    setPartsText(title, hit.title, hit.titleParts);
     head.append(title);
     if (!hit.anchor) {
       const trail = document.createElement('span');
@@ -354,7 +366,7 @@ function hitLink(hit: SearchHit, index: number, variant: 'head' | 'child'): HTML
     head.className = 'search-hit-head';
     const trail = document.createElement('span');
     trail.className = 'search-hit-trail search-hit-trail--path';
-    trail.textContent = hit.trail || translations.page;
+    setPartsText(trail, hit.trail || translations.page, hit.trailParts);
     head.append(trail);
     link.append(head);
   }
@@ -378,7 +390,7 @@ function groupHead(group: HitGroup, index: number): HTMLAnchorElement {
   head.className = 'search-hit-head';
   const title = document.createElement('span');
   title.className = 'search-hit-title';
-  title.textContent = group.title;
+  setPartsText(title, group.title, group.titleParts);
   head.append(title);
   const count = document.createElement('span');
   count.className = 'search-group-count';
@@ -388,12 +400,12 @@ function groupHead(group: HitGroup, index: number): HTMLAnchorElement {
   return link;
 }
 
-function renderResults() {
+function renderResults(query: string) {
   const list = el<HTMLElement>('search-results-list');
   if (!list) return;
 
   if (hits.length === 0) {
-    renderEmpty();
+    renderEmpty(query);
     return;
   }
 
@@ -416,8 +428,8 @@ function renderResults() {
   setActive(0);
 }
 
-/** 没有结果：给出「试试这些文章」（索引里最新的几篇） */
-function renderEmpty() {
+/** 没有结果：按语义相似度推荐相关文章，完全无关时回退到最近发布 */
+function renderEmpty(query: string) {
   const list = el<HTMLElement>('search-results-list');
   if (!list) return;
 
@@ -429,7 +441,7 @@ function renderEmpty() {
   message.textContent = translations.noresult;
   wrap.append(message);
 
-  const suggestions: PreparedPage[] = prepared ? recentPages(prepared, 4) : [];
+  const suggestions: PreparedPage[] = prepared ? recommendPages(prepared, query, 4) : [];
   if (suggestions.length > 0) {
     const title = document.createElement('p');
     title.className = 'search-section-title';

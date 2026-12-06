@@ -60,7 +60,7 @@ async function fetchIndex(lang: string): Promise<PreparedIndex> {
 
     if (
         !data ||
-        data.v !== 1 ||
+        (data.v !== 1 && data.v !== 2) ||
         typeof data.lang !== 'string' ||
         !Array.isArray(data.pages) ||
         !Array.isArray(data.blocks)
