@@ -18,9 +18,10 @@ Momo comes from the default initial nickname given to every new Xiaohongshu user
 * **Internationalization (i18n)**: Supports language switching; currently supports Simplified Chinese and English.
 * **Comments**: Supports local deployment and Cloudflare deployment; see [Backend](https://github.com/Motues/Momo-Backend) for details; supports invisible verification, custom emojis, etc.
 * **Private posts**: The post body is encrypted with AES-GCM; titles and summaries are uniformly displayed as “Password required”; excluded from search, RSS, and sitemap; restored after unlocking.
+* **Memos**: An optional `/memos/` page for short day-to-day notes; the data source can switch from local Markdown (editable in the CMS) to a self-hosted Memos instance, and cards show the date, word count and reading time with long bodies collapsing automatically.
 * **Local CMS admin panel**: Start with `pnpm cms`; visually edit posts, preview in real time, and configure the site; includes a media library (image hosting upload, adjustable compression quality, content-based deduplication, reference lookup) and batch operations for lists.
 * **Command-line tool**: `pnpm momo` provides configuration backup/restore, one-click updates, new post creation, environment checks, etc.
-* Other basic features: post categories, image lightbox, table of contents, RSS subscription, word count, reading time, reading progress bar on post pages, archive page collapsible by year, Memos, etc.
+* Other basic features: post categories, image lightbox, table of contents, RSS subscription, word count, reading time, reading progress bar on post pages, archive page collapsible by year, etc.
 
 ## 🚀 Quick Start
 
