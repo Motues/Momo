@@ -8,30 +8,30 @@ draft: false
 slugId: momo/test/special
 ---
 
-## Tets Quote
+## Quote Test
 
-### Normal Quote
+### Plain Text
 
 :::quote
 
-The universe is a dark forest. Every civilization is an armed hunter stalking through the trees like a ghost, gently pushing aside branches that block the path and trying to tread without sound. Even breathing is done with care. The hunter has to be careful, because everywhere in the forest are stealthy hunters like him. If he finds other life—another hunter, an angel or a demon, a delicate infant or a tottering old man, a fairy or a demigod—there’s only one thing he can do: open fire and eliminate them.
+The universe is a dark forest. Every civilization is an armed hunter stalking through the trees like a ghost, gently pushing aside branches that block the path, trying to make no sound with every step, and even holding its breath carefully. It must be careful, because there are hunters like itself stalking everywhere in the forest. If it discovers another life, there is only one thing it can do: open fire and eliminate it.
 
-<br><right>——*The Dark Forest*</right>
+<br><right>— *The Dark Forest*</right>
 :::
 
-### Math Quote
+### Math Formula
 
 :::quote
 $E = mc^2$
 :::
 
-## Card Testing
+## Card Test
 
 ### Music Card
 
 ::music{id="30431366"}
 
-### Github Card
+### GitHub Card
 
 ::github{repo="Motues/Momo"}
 
@@ -39,57 +39,53 @@ $E = mc^2$
 
 ### Blur Effect
 
-Here is a !!blur!! effect. 
+This is a !!blurred!! effect.
 
-On desktop, hovering removes the blur, and clicking keeps it clear for 3 seconds. On mobile, clicking removes the blur, but it only becomes blurry again after 3 seconds have passed since the click and the page has been scrolled.
+On desktop, moving the mouse over it removes the blur effect, and clicking it keeps it clearly visible for 3 seconds; on mobile devices, clicking removes the blur effect, and it only becomes blurred again after more than 3 seconds have passed since the click and the page is scrolled.
 
 ### Pinyin
 
-Below words will show pinyin:
+The following words will display pinyin:
 
-{拼音}(pīn|yīn)，{君の名は}(きみ||な|)
+{拼音}(pīn|yīn), {君の名は}(きみ||な|)
 
 ### Rainbow Text
 
-This is an ==rainbow== text effect.
+This is a ==rainbow== text effect.
 
-### Nested Effect
+### Underline
 
-The above styles can be nested, such as:
+This text has a ++underline++ effect.
 
-!!==Do you like the movie {君の名は}(きみ||な|)==!!
+### Nested Effects
 
-### Link Jump
+The styles above can be nested, for example:
 
-Content links open in the current tab by default. Put an attribute block `{target="_blank"}` **immediately after** a link to open it in a new tab, with a small arrow icon appended after the link text:
+This is a !!==blurred {拼音}(pīn|yīn) and {rainbow}(cǎi|hóng) text==!!.
+
+### Link Opening
+
+Links in the body text open in the current tab by default. If you **immediately follow** a link with an attribute block `{target="_blank"}`, the link will open in a new tab, and an upper-right arrow icon will be appended after the text. Only `target`, `rel`, and `class` are recognized in the attribute block; if you write any other attribute, the whole block will be discarded and left in the body as ordinary text; `rel` will always retain `noopener` and `noreferrer`.
 
 ```markdown
 Welcome to Motues' [Blog](https://motues.top){target="_blank"}!
 ```
 
-Result:
+It displays as follows:
 
 Welcome to Motues' [Blog](https://motues.top){target="_blank"}!
-
-Only `target`, `rel` and `class` are recognised inside the attribute block; anything else makes the whole block stay in the text as-is. `rel` always keeps `noopener` and `noreferrer`. Links holding only an image get no icon, so the arrow never sits on top of the image:
-
-```markdown
-[![Cover](./cover.jpg)](https://motues.top "Click to enlarge"){target="_blank"}
-```
-
-> It works for in-site pages too, e.g. `[Markdown Basics](/en/blog/markdown){target="_blank"}`.
 
 ## Footnotes
 
-This is a sentence in the article; I need to add a superscript reference [^1] here.
+This is a sentence in the article, and I need to add a citation superscript here[^1].
 
-This is another sentence that cites a different source [^2].
+This is another sentence, citing another reference[^2].
 
-## Typst Testing
+## Typst Test
 
 Typst rendering based on [Typst.ts](https://myriad-dreamin.github.io/typst.ts/).
 
-Images may not display optimally in dark mode.
+The image may not look very good in dark mode.
 
 ```typst
 #set page(width: auto, height: auto, margin: 10pt)
@@ -144,9 +140,43 @@ Hello from *Typst*!
 })
 ```
 
-## Alert Component Testing
+## Mermaid Diagram Test
 
-### Single-Line Content Testing
+Just write ` ```mermaid ` directly in the body text. Diagrams are rendered on demand in the browser, and their colors follow the light/dark theme. They are automatically redrawn when the theme is switched; if the script has not loaded or rendering fails, it falls back to displaying the source code, so no blank space is left. Hold Ctrl/⌘ and scroll (or pinch on touch) to zoom in place, then drag to pan; hover the button in the top-right corner or click the diagram to open it in a floating viewer.
+
+````markdown
+```mermaid
+flowchart LR
+  A[Writing] --> B{Build}
+  B -->|Pass| C[Publish]
+  B -->|Fail| D[Troubleshoot]
+```
+````
+
+The effect is as follows:
+
+```mermaid
+flowchart LR
+  A[Writing] --> B{Build}
+  B -->|Pass| C[Publish]
+  B -->|Fail| D[Troubleshoot]
+```
+
+Other Mermaid diagram types are also available, such as sequence diagrams:
+
+```mermaid
+sequenceDiagram
+  participant U as Reader
+  participant S as Site
+  U->>S: Open article
+  S-->>U: Return page
+  U->>S: Switch theme
+  S-->>U: Redraw diagram
+```
+
+## Alert Component Test
+
+### Single-line Content Test
 
 :::note
 This is a note.
@@ -157,7 +187,7 @@ This is a tip.
 :::
 
 :::important
-This is an important note.
+This is an important matter.
 :::
 
 :::warning
@@ -165,108 +195,99 @@ This is a warning.
 :::
 
 :::caution
-This is a cautionary note.
+This is a danger.
 :::
 
+### Nested Content Test
 
-### Multi-Line Content Testing
-
-:::tip
-This is a tip box containing multiple lines of content.
+:::warning
+Alert boxes can contain lists, code blocks, and other elements.
 
 - Supports list items
 - Can contain multiple paragraphs
 
-**Key Feature**: Also supports bold text and other Markdown elements.
-:::
-
-### Nested Content Testing
-
-:::warning
-Tip boxes can contain other elements like code blocks.
+**Key content**: It can also contain bold text and other Markdown elements.
 
 ```javascript
-console.log(‘Hello World’);
+console.log('Hello World');
 ```
 :::
 
-### Custom Header Test
+### Custom Title Test
 
-:::important[Custom Header]
-This is a tip box with a custom header. The header displays as "Custom Header" instead of the default “IMPORTANT”.
+:::important[Custom Title]
+This is an alert box with a custom title. The title will display as “Custom Title” instead of the default “IMPORTANT”.
 :::
 
+## Encrypted Block Test
 
-## Encrypted Block Testing
-
-A post can embed one compact encrypted block: the algorithm matches password-protected posts (PBKDF2 + AES-GCM), only the unlock bar is smaller and stays on a single line. `pnpm dev` and the CMS preview show it as plaintext; `pnpm build` encrypts it.
+A small encrypted block can be embedded in the body text, using the same algorithm as private articles (PBKDF2 + AES-GCM). In `pnpm dev` and CMS preview, plaintext is displayed; it is actually encrypted only during `pnpm build`.
 
 Demo password: `momo123`
 
 :::encrypt{password="momo123"}
-### A heading that only appears after unlocking
+### A title that only appears after unlocking
 
-An encrypted block can hold any Markdown: paragraphs, lists, code, images…
+An encrypted block can contain any Markdown: paragraphs, lists, code, images...
 
-- Before unlocking you only see one compact bar
-- After unlocking the content expands in place, without leaving the page
-- Reloading the tab keeps it unlocked
+- Before unlocking, there is only a compact prompt bar
+- After unlocking, the content expands in place without navigating to another page
+- Refreshing the page in the same tab retains the unlocked state
 
 ```js
-console.log('this code is inside the encrypted block')
+console.log('This code is inside the encrypted block')
 ```
 :::
 
-> To nest another container such as `:::note` inside the block, the outer fence needs four colons (`::::encrypt` … `::::`); otherwise the fence closes early.
+> To nest a container such as `:::note` inside an encrypted block, the outer fence must use four colons (`::::encrypt` … `::::`), otherwise the fence will close early.
 
+## Expressive Code Test
 
-## Expressive Code Testing
-
-Code blocks are rendered by [Expressive Code](https://expressive-code.com/); append the options after the language (see the [Markdown Basics](/en/blog/markdown) article for the full list):
+Code blocks are rendered by [Expressive Code](https://expressive-code.com/). Options can be appended after the language (see [Markdown Basic Features](/blog/markdown) for the full syntax):
 
 ````
 ```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
 function greet(name) {
-  // Highlights line 3
+  // Highlight line 3
   console.log(`Hello, ${name}!`)
   return true // Added
-  return false // Removed
+  return false // Deleted
 }
 ```
 ````
 
-Result:
+The effect is as follows:
 
 ```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
 function greet(name) {
-  // Highlights line 3
+  // Highlight line 3
   console.log(`Hello, ${name}!`)
   return true // Added
-  return false // Removed
+  return false // Deleted
 }
 ```
 
-### Terminal Frame and Collapsed Lines
+### Terminal Window and Collapse
 
-`frame="terminal"` shows a terminal window (three dots), `collapse={3-6}` folds the given lines, and clicking the collapsed-lines summary expands them:
+`frame="terminal"` displays a terminal window (three dots), and `collapse={3-6}` collapses the specified lines. Click “N lines collapsed” to expand:
 
 ```bash frame="terminal" collapse={3-6}
 pnpm install
 pnpm build
-# The lines below are collapsed
+# The following content is collapsed
 echo "hello"
 echo "world"
 echo "again"
 echo "more"
 ```
 
-### Word Wrap and No Title Bar
+### Auto Wrap and No Title Bar
 
-`wrap` wraps long lines and `frame="none"` hides the title bar:
+`wrap` makes overly long code wrap automatically, and `frame="none"` hides the title bar:
 
 ```text wrap frame="none"
-The universe is a dark forest. Every civilization is an armed hunter stalking through the trees like a ghost, trying to tread without sound.
+In the dark forest, every civilization is an armed hunter, stalking through the trees like a ghost, trying to make no sound with every step, and even holding its breath carefully.
 ```
 
-[^1]: This is the text of the first reference; click the arrow before it to return to the main text.
-[^2]: This is the text of the second reference; [links](#) are supported.
+[^1]: This is the specific content of the first citation; click the arrow in front to jump back to the main text.
+[^2]: This is the content of the second citation, supporting [links](#).

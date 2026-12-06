@@ -65,7 +65,7 @@ $E = mc^2$
 
 ### 链接跳转
 
-正文里的链接默认在当前标签页打开。在链接后面**紧跟**一段属性块 `{target="_blank"}`，链接就会在新标签页打开，并在文字后面追加一个右上箭头图标：
+正文里的链接默认在当前标签页打开。在链接后面**紧跟**一段属性块 `{target="_blank"}`，链接就会在新标签页打开，并在文字后面追加一个右上箭头图标。属性块里只识别 `target`、`rel`、`class` 三个属性，写别的属性会整体放弃、按普通文字留在正文里；`rel` 始终会保留 `noopener` 与 `noreferrer`。
 
 ```markdown
 欢迎访问 Motues 的 [Blog](https://motues.top){target="_blank"}！
@@ -74,14 +74,6 @@ $E = mc^2$
 显示如下：
 
 欢迎访问 Motues 的 [Blog](https://motues.top){target="_blank"}！
-
-属性块里只识别 `target`、`rel`、`class` 三个属性，写别的属性会整体放弃、按普通文字留在正文里；`rel` 始终会保留 `noopener` 与 `noreferrer`。链接里只有图片时不追加图标，避免箭头压在图片上：
-
-```markdown
-[![封面](./cover.jpg)](https://motues.top "点击查看大图"){target="_blank"}
-```
-
-> 也可以用来跳转到站内页面，例如 `[Markdown 基本功能](/blog/markdown){target="_blank"}`，写法完全一样。
 
 ## 脚注
 
@@ -148,6 +140,40 @@ Hello from *Typst*!
 })
 ```
 
+## Mermaid 图表测试
+
+正文里直接写 ` ```mermaid ` 即可。图表在浏览器里按需渲染，配色跟随明暗主题，切换主题时会自动重绘；脚本未加载或渲染失败时，退回显示源码，不会留下空白。按住 Ctrl/⌘ 滚动滚轮（触屏双指捏合）可以就地缩放，放大后拖动平移；悬停右上角按钮或直接点击图表，会在浮窗里放大查看。
+
+````markdown
+```mermaid
+flowchart LR
+  A[写作] --> B{构建}
+  B -->|通过| C[发布]
+  B -->|失败| D[排查]
+```
+````
+
+效果如下：
+
+```mermaid
+flowchart LR
+  A[写作] --> B{构建}
+  B -->|通过| C[发布]
+  B -->|失败| D[排查]
+```
+
+Mermaid 的其它图表类型同样可用，比如时序图：
+
+```mermaid
+sequenceDiagram
+  participant U as 读者
+  participant S as 站点
+  U->>S: 打开文章
+  S-->>U: 返回页面
+  U->>S: 切换主题
+  S-->>U: 图表重新绘制
+```
+
 ## Alert 组件测试
 
 ### 单行内容测试
@@ -172,22 +198,15 @@ Hello from *Typst*!
 这是一个危险事项。
 :::
 
+### 嵌套内容测试
 
-### 多行内容测试
-
-:::tip
-这是一个包含多行内容的提示框。
+:::warning
+提示框内可以包含列表，代码块等其他元素。
 
 - 支持列表项
 - 可以包含多个段落
 
 **重点内容**：还可以包含粗体文字和其他 Markdown 元素。
-:::
-
-### 嵌套内容测试
-
-:::warning
-提示框内可以包含代码块等其他元素。
 
 ```javascript
 console.log('Hello World');
@@ -202,7 +221,7 @@ console.log('Hello World');
 
 ## 加密块测试
 
-正文里可以嵌一小块加密内容，算法和私密文章一致（PBKDF2 + AES-GCM），只是提示条换成了紧凑版，只占一行。`pnpm dev` 和 CMS 预览里显示明文，`pnpm build` 时才真正加密。
+正文里可以嵌一小块加密内容，算法和私密文章一致（PBKDF2 + AES-GCM）。`pnpm dev` 和 CMS 预览里显示明文，`pnpm build` 时才真正加密。
 
 演示密码：`momo123`
 
