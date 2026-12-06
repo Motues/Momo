@@ -26,20 +26,23 @@ const t = i18nit(currentLang);
 
   <div class="lightbox-bar">
     <span class="lightbox-counter" id="lb-counter">1 / 1</span>
-    <span class="lightbox-spacer"></span>
-    <button class="lightbox-btn" data-act="zoom-out" type="button" aria-label={t("a11y.zoomOut")} title={`${t("a11y.zoomOut")} (-)`}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
-    </button>
-    <span class="lightbox-zoom" id="lb-zoom">100%</span>
-    <button class="lightbox-btn" data-act="zoom-in" type="button" aria-label={t("a11y.zoomIn")} title={`${t("a11y.zoomIn")} (+)`}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line><line x1="8" y1="11" x2="14" y2="11"></line><line x1="11" y1="8" x2="11" y2="14"></line></svg>
-    </button>
-    <button class="lightbox-btn" data-act="reset" type="button" aria-label={t("a11y.resetZoom")} title={`${t("a11y.resetZoom")} (0)`}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V5a2 2 0 0 1 2-2h4"></path><path d="M21 9V5a2 2 0 0 0-2-2h-4"></path><path d="M3 15v4a2 2 0 0 0 2 2h4"></path><path d="M21 15v4a2 2 0 0 1-2 2h-4"></path></svg>
-    </button>
-    <button class="lightbox-btn lightbox-close" data-act="close" type="button" aria-label={t("a11y.closeImage")} title={`${t("a11y.closeImage")} (Esc)`}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-    </button>
+
+    <div class="lightbox-tools">
+      <button class="lightbox-btn" data-act="zoom-out" type="button" aria-label={t("a11y.zoomOut")} title={`${t("a11y.zoomOut")} (-)`}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+      </button>
+      <span class="lightbox-zoom" id="lb-zoom">100%</span>
+      <button class="lightbox-btn" data-act="zoom-in" type="button" aria-label={t("a11y.zoomIn")} title={`${t("a11y.zoomIn")} (+)`}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line><line x1="8" y1="11" x2="14" y2="11"></line><line x1="11" y1="8" x2="11" y2="14"></line></svg>
+      </button>
+      <button class="lightbox-btn" data-act="reset" type="button" aria-label={t("a11y.resetZoom")} title={`${t("a11y.resetZoom")} (0)`}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V5a2 2 0 0 1 2-2h4"></path><path d="M21 9V5a2 2 0 0 0-2-2h-4"></path><path d="M3 15v4a2 2 0 0 0 2 2h4"></path><path d="M21 15v4a2 2 0 0 1-2 2h-4"></path></svg>
+      </button>
+      <span class="lightbox-divider" aria-hidden="true"></span>
+      <button class="lightbox-btn lightbox-close" data-act="close" type="button" aria-label={t("a11y.closeImage")} title={`${t("a11y.closeImage")} (Esc)`}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
   </div>
 
   <p class="lightbox-caption" id="lb-caption"></p>
@@ -102,58 +105,111 @@ const t = i18nit(currentLang);
     left: 0;
     right: 0;
     display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 14px;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--momo-space-2);
+    padding: var(--momo-space-4);
+    pointer-events: none;
   }
-
-  .lightbox-spacer { flex: 1; }
 
   .lightbox-counter,
-  .lightbox-zoom {
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    color: rgba(255, 255, 255, 0.85);
-    min-width: 3.2em;
-    text-align: center;
+  .lightbox-tools {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border-color);
+    border-radius: var(--momo-radius-lg);
+    background: var(--surface-color);
+    box-shadow: var(--momo-shadow-md);
+    pointer-events: auto;
   }
 
-  .lightbox-btn,
-  .lightbox-nav {
+  .lightbox-counter {
+    height: 42px;
+    padding: 0 14px;
+    font-size: var(--momo-font-size-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-color-70);
+  }
+
+  .lightbox-tools {
+    gap: 2px;
+    padding: 5px;
+  }
+
+  .lightbox-zoom {
+    min-width: 3.4em;
+    text-align: center;
+    font-family: var(--momo-font-mono);
+    font-size: var(--momo-font-size-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-color-70);
+  }
+
+  .lightbox-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 30px;
+    height: 30px;
     border: none;
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-    border-radius: 8px;
+    border-radius: var(--momo-radius-md);
+    background: transparent;
+    color: var(--text-color-70);
     cursor: pointer;
-    transition: background var(--momo-t-fast) var(--momo-ease-out), transform var(--momo-t-fast) var(--momo-ease-out);
+    transition:
+      background var(--momo-t-fast) var(--momo-ease-out),
+      color var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .lightbox-btn { width: 34px; height: 34px; }
-  .lightbox-btn:not([disabled]):hover,
-  .lightbox-nav:not([disabled]):hover { background: rgba(255, 255, 255, 0.26); }
+  .lightbox-btn:not([disabled]):hover {
+    background: var(--surface-color-hover);
+    color: var(--text-color);
+  }
 
-  .lightbox-btn[disabled] { opacity: 0.3; cursor: default; }
+  .lightbox-btn[disabled] {
+    background: transparent;
+    color: var(--text-color-70);
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  .lightbox-divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 2px;
+    background: var(--border-color);
+  }
 
   .lightbox-btn svg { width: 18px; height: 18px; }
-  .lightbox-nav svg { width: 26px; height: 26px; }
 
   .lightbox-nav {
     position: absolute;
     top: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: 46px;
     height: 46px;
     transform: translateY(-50%);
+    border: none;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    cursor: pointer;
     opacity: 0.65;
+    transition:
+      background var(--momo-t-fast) var(--momo-ease-out),
+      opacity var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .lightbox-nav:not([disabled]):hover { opacity: 1; }
+  .lightbox-nav:not([disabled]):hover {
+    background: rgba(255, 255, 255, 0.26);
+    opacity: 1;
+  }
+
+  .lightbox-nav svg { width: 26px; height: 26px; }
   .lightbox-prev { left: 16px; }
   .lightbox-next { right: 16px; }
-
   .lightbox-nav[disabled] { opacity: 0.18; cursor: default; }
 
   .lightbox-caption {
@@ -173,10 +229,15 @@ const t = i18nit(currentLang);
   .lightbox-caption:empty { display: none; }
 
   @media (max-width: 776px) {
+    .lightbox-bar { padding: var(--momo-space-2); }
+    .lightbox-counter {
+      height: 38px;
+      padding: 0 10px;
+    }
+    .lightbox-btn { width: 26px; height: 26px; }
     .lightbox-nav { width: 38px; height: 38px; }
     .lightbox-prev { left: 8px; }
     .lightbox-next { right: 8px; }
-    .lightbox-bar { padding: 8px 10px; }
   }
 </style>
 
@@ -246,7 +307,6 @@ const t = i18nit(currentLang);
     const counter = root.querySelector('#lb-counter') as HTMLElement
     const zoomLabel = root.querySelector('#lb-zoom') as HTMLElement
     const caption = root.querySelector('#lb-caption') as HTMLElement
-    const bar = root.querySelector('.lightbox-bar') as HTMLElement
     const zoomOutBtn = root.querySelector('[data-act="zoom-out"]') as HTMLButtonElement | null
     const zoomInBtn = root.querySelector('[data-act="zoom-in"]') as HTMLButtonElement | null
     const resetBtn = root.querySelector('[data-act="reset"]') as HTMLButtonElement | null
@@ -453,7 +513,7 @@ const t = i18nit(currentLang);
       syncNav()
       preloadNeighbours()
 
-      cancelAnimations([img, root, bar, caption])
+      cancelAnimations([img, root, caption])
       await waitForImage()
       if (!open || seq !== transitionSeq) return
       playOpenAnimation(thumbRect)
@@ -463,8 +523,8 @@ const t = i18nit(currentLang);
 
     function playOpenAnimation(thumbRect: DOMRect | null) {
       const reduced = reducedMotion()
-      // 清掉上一次快速开关残留的动画（尤其是 fill: backwards 的工具栏动画）
-      cancelAnimations([img, root, bar, caption])
+      // 清掉上一次快速开关残留的动画（caption 用了 fill: backwards，不取消会一直停在透明）
+      cancelAnimations([img, root, caption])
       // 交回给动画驱动 opacity；没有动画时（reduced / 未知尺寸）要当场显示新图
       img.style.opacity = ''
       const to = baseRect()
@@ -484,13 +544,6 @@ const t = i18nit(currentLang);
         duration: reduced ? 0 : 220,
         easing: 'ease-out',
       })
-      bar.animate(
-        [
-          { opacity: 0, transform: 'translateY(-10px)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: reduced ? 0 : 260, delay: reduced ? 0 : 90, easing: 'ease-out', fill: 'backwards' },
-      )
       caption.animate([{ opacity: 0 }, { opacity: 1 }], {
         duration: reduced ? 0 : 260,
         delay: reduced ? 0 : 120,
@@ -525,7 +578,7 @@ const t = i18nit(currentLang);
         lastFocus?.focus?.({ preventScroll: true })
       }
 
-      cancelAnimations([img, root, bar, caption])
+      cancelAnimations([img, root, caption])
 
       if (reduced || !thumbRect || !img.clientWidth) {
         finish()

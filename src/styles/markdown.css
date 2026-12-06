@@ -216,8 +216,15 @@
   margin: 1.25rem 0;
 }
 
-/* 复制按钮：触摸设备（@media (hover: none)）上 EC 会放大到 2.5rem 并常显，这里收回到
-   桌面端同尺寸 2rem。选择器必须比 EC 的 `.expressive-code .copy button`(0,2,1) 更重。 */
+.markdown-content .expressive-code .copy button {
+  border-radius: var(--momo-radius-sm);
+}
+
+.markdown-content .expressive-code .frame:not(.has-title):not(.is-terminal) .copy {
+  inset-block-start: calc(var(--ec-brdWd) + var(--ec-uiPadInl) / 2);
+  inset-inline-end: calc(var(--ec-brdWd) + var(--ec-uiPadInl) / 2);
+}
+
 @media (max-width: 776px), (hover: none) {
   .markdown-content .expressive-code .copy button {
     width: 2rem;
