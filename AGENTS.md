@@ -60,6 +60,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | `::quote[text]` / `:::quote`…`:::` | Centered quote (both forms are equivalent) |
 | `$...$` / `$$...$$` | KaTeX math |
 | ` ```typst ` | Typst compiled to SVG at build time |
+| ` ```mermaid ` | Mermaid diagram: rendered in the browser on demand, follows the light/dark theme; Ctrl/⌘ + wheel or pinch zooms in place, clicking opens a floating viewer; source stays in the markup as fallback |
 | `{汉字}(han zi)` | Ruby annotation |
 | `!!text!!` / `==text==` / `++text++` | Collapsible (revealed on hover) / rainbow text / underline |
 | `![caption](./cover.jpg)` | Image, `title` becomes the figcaption |
@@ -90,7 +91,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 | Subsystem | Notes |
 | --- | --- |
-| Local search | `script/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; index and query share `normalizeText`; there is no index under `pnpm dev` |
+| Local search | `script/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed into the index, index and query share `normalizeText`; no result → TF-IDF similarity recommendations; there is no index under `pnpm dev` |
 | Scrollbars & TOC | OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers keep native styling and code blocks never use OS |
 | Images | Lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); collages from `rehype-image-collage.ts` group consecutive images with ratios from `image-size.ts`; photo cover `PhotoCover.astro` + `photo-cover.css` |
 | External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/content/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded`, plus `public/rss.css` for the in-browser view (XML + CSS) |

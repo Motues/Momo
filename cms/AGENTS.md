@@ -40,7 +40,7 @@ cms/
 │   ├── index.mjs         # /api/* routes + SPA fallback + static assets
 │   ├── store.mjs         # single read/write layer for posts (CRUD / slugId / parse cache)
 │   ├── articles.mjs / config.mjs / config-file.mjs
-│   ├── preview.mjs / preview-sync.js / preview-drag.js / preview-images.mjs
+│   ├── preview.mjs / preview-sync.js / preview-drag.js / preview-images.mjs / preview-mermaid.js
 │   ├── media.mjs / batch.mjs / upload.mjs / meta.mjs / stats.mjs / memos.mjs
 │   └── fonts.mjs / blog-content.mjs / prose.css
 └── src/                  # front end (plain TypeScript SPA, hash router, no framework)
