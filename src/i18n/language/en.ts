@@ -192,7 +192,10 @@ const translation: Translation = {
         zoomIn: "Zoom in",
         zoomOut: "Zoom out",
         resetZoom: "Reset zoom",
-        closeImage: "Close image viewer"
+        closeImage: "Close image viewer",
+        diagramViewer: "Diagram viewer",
+        expandDiagram: "Expand diagram",
+        closeDiagram: "Close diagram viewer"
     },
     memoCard: {
         words: "words",

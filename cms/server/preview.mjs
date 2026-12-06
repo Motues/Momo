@@ -34,6 +34,7 @@ import { QuoteComponent } from '../../src/plugins/rehype-component-quote.ts'
 import { rehypeSearchAnchor } from '../../src/plugins/rehype-search-anchor.ts'
 import { rehypePageFeatures } from '../../src/plugins/rehype-page-features.ts'
 import { rehypePrivateEncrypt } from '../../src/plugins/rehype-private-encrypt.ts'
+import { rehypeMermaid } from '../../src/plugins/rehype-mermaid.ts'
 import ecConfig, { ecThemeOptions } from '../../ec.config.mjs'
 import { normalizeData, BLOG_DIR } from './store.mjs'
 import { CONFIG_PATH, readConfig } from './config-file.mjs'
@@ -163,6 +164,12 @@ const previewSyncScript = await readFile(
   'utf-8',
 )
 
+// Mermaid 图表渲染（mermaid 的 ESM 由 /mermaid-dist/* 提供，见 cms/vite.config.ts）
+const previewMermaidScript = await readFile(
+  join(dirname(fileURLToPath(import.meta.url)), 'preview-mermaid.js'),
+  'utf-8',
+)
+
 // 博客的 public 目录：`/xxx.png` 这类绝对路径按它定位（与 astro.config.mjs 一致）
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 
@@ -188,6 +195,7 @@ function createProcessor(base, locale, ec, collage, imageMeta, layout = {}) {
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeKatex)
     .use(customFigurePlugin)
+    .use(rehypeMermaid)
     // [文字](url){target="_blank"}：新标签页打开 + 右上箭头图标（与博客同一插件）
     .use(rehypeLinkTarget)
     // 连续放置的多张图片自动拼图（与博客同一插件与配置）；预览没有真实文件路径，
@@ -277,6 +285,7 @@ preview.post('/', async (c) => {
     .update(tokensCss)
     .update(markdownCss)
     .update(proseCss)
+    .update(previewMermaidScript)
     .digest('hex')
     .slice(0, 12)
 
@@ -290,6 +299,7 @@ preview.post('/', async (c) => {
     `<body><article class="markdown-content">${html}</article>` +
     // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
     `<script>${previewDragScript}</script>` +
+    `<script>${previewMermaidScript}</script>` +
     `<script>${previewSyncScript}</script>` +
     '</body></html>'
 

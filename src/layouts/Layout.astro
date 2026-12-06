@@ -2,6 +2,7 @@
 import { siteConfig, profileConfig } from '@/config';
 import "@styles/global.css"
 import OverlayScrollbars from '@components/control/OverlayScrollbars.astro';
+import MermaidViewer from '@components/misc/MermaidViewer.astro';
 import "@styles/swup-transition.css"
 import '@fontsource/eb-garamond';
 import notoSerifSc400 from '@fontsource/noto-serif-sc/400.css?url';
@@ -666,7 +667,6 @@ const photoCoverOn = photoCoverEnabled();
 </head>
 <body class="h-full bg-[var(--bg-color)]" {...osAttrs}>
     
-    <!-- 键盘用户的第一个可聚焦元素；目标 main#swup-container 必须带 tabindex="-1"，焦点才会一起移过去 -->
     <a href="#swup-container" class="skip-link">{t("a11y.skipToContent")}</a>
 
     {osEnabled && <OverlayScrollbars />}
@@ -676,7 +676,9 @@ const photoCoverOn = photoCoverEnabled();
     </div>
 
     <slot />
-    
+
+    <MermaidViewer />
+
 </body>
 </html>
 
@@ -760,4 +762,13 @@ const photoCoverOn = photoCoverEnabled();
 
 <script>
   import '@utils/memos/boot';
+</script>
+
+<script>
+  import { registerPageInit } from '@utils/client/pageInit';
+
+  registerPageInit(() => {
+    if (!document.querySelector('[data-mermaid]')) return;
+    void import('@utils/client/mermaid').then(({ initMermaid }) => initMermaid());
+  });
 </script>

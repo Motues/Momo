@@ -284,6 +284,8 @@
     runScripts(scripts)
     // 拼图组可能是新加 / 换过的：拖拽脚本要重新扫一遍（它自己会跳过已绑定的节点）
     if (typeof window.__cmsPreviewDragScan === 'function') window.__cmsPreviewDragScan()
+    // Mermaid 容器同理：新加的图表要渲染，被换掉的画布要重画
+    if (typeof window.__cmsPreviewMermaidScan === 'function') window.__cmsPreviewMermaidScan()
     parent.postMessage({ type: 'cms-preview-applied' }, '*')
   }
 

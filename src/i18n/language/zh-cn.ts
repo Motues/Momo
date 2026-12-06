@@ -192,7 +192,10 @@ const translation: Translation = {
         zoomIn: "放大",
         zoomOut: "缩小",
         resetZoom: "恢复默认比例",
-        closeImage: "关闭图片查看器"
+        closeImage: "关闭图片查看器",
+        diagramViewer: "图表查看器",
+        expandDiagram: "放大图表",
+        closeDiagram: "关闭图表查看器"
     },
     memoCard: {
         words: "字",

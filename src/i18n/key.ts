@@ -217,6 +217,9 @@ export interface Translation {
         zoomOut: string;
         resetZoom: string;
         closeImage: string;
+        diagramViewer: string;
+        expandDiagram: string;
+        closeDiagram: string;
     },
 
     themeInfo: {

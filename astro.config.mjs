@@ -25,6 +25,7 @@ import { remarkReadingTime } from './src/plugins/remark-reading-time.ts';
 import { remarkLqip } from './src/plugins/remark-lqip.ts';
 import { rehypeSearchAnchor } from './src/plugins/rehype-search-anchor.ts';
 import { rehypePageFeatures } from './src/plugins/rehype-page-features.ts';
+import { rehypeMermaid } from './src/plugins/rehype-mermaid.ts';
 import { remarkHasMath } from './src/plugins/remark-has-math.ts';
 import { rehypePrivateEncrypt } from './src/plugins/rehype-private-encrypt.ts';
 
@@ -118,6 +119,7 @@ export default defineConfig({
       rehypePlugins: [
         rehypeKatex,
         customFigurePlugin,
+        rehypeMermaid,
         rehypeLinkTarget,
         [rehypeImageCollage, {
           enable: collageSettings.enable !== false,
@@ -155,6 +157,7 @@ export default defineConfig({
     })
   },
   vite: {
-    plugins: [tailwindcss()]
+    plugins: [tailwindcss()],
+    build: { chunkSizeWarningLimit: 800 }
   }
 });
