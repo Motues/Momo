@@ -54,7 +54,6 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
         {years.map((year) => (
             <section class="mb-4" data-year={year}>
                 <h2 data-reveal="pop" class="text-2xl font-bold py-4 text-[var(--text-color)] flex items-center">
-                    {/* 年份标题整块可点：折叠 / 展开该年的文章列表 */}
                     <button
                         type="button"
                         class="archive-year-toggle"
@@ -97,7 +96,6 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
                                 </span>
 
                                 <span class="text-lg group-hover:pl-2 group-hover:text-[var(--link-color)] group-hover:font-bold transition-[padding-left,color,font-weight] duration-200 flex-1 group-active:text-[var(--link-color)]">
-                                    {/* 私密文章：构建期只写占位文案，解锁后脚本写 textContent（连带移除锁图标） */}
                                     <span data-post-title>
                                         {post.private && (
                                             <svg
@@ -124,7 +122,6 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
                                 </span>
 
                                 <span class="hidden md:flex items-center font-mono text-sm text-[var(--text-color-70)]">
-                                    {/* fa6-solid:hashtag 的内联版本（path 取自 @iconify-json/fa6-solid，随 SSR 到达，无第三方请求） */}
                                     <svg
                                         class="mr-1"
                                         width="1em"
@@ -169,7 +166,6 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
 </aside>
 
 <style>
-    /* 年份标题整块可点：把色条 / 年份 / 箭头一起包进 button，视觉上与原来的 h2 一致 */
     .archive-year-toggle {
         display: inline-flex;
         align-items: center;
@@ -199,25 +195,22 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
         width: 1rem;
         height: 1rem;
         flex: none;
-        /* 默认可见：触屏 / 没有 hover 的设备只有这一种状态，箭头是「可折叠」的唯一提示。
-           桌面端由下面的 @media (hover: hover) 覆盖成「悬停 / 键盘聚焦才出现」。
-           ⚠️ 只动 opacity（不动 display / width）：显隐时标题宽度不跳，展开收起也仍然靠旋转表达。 */
         opacity: 0.8;
         transition:
             transform var(--momo-t-base) var(--momo-ease-out),
             opacity var(--momo-t-fast) var(--momo-ease-out);
     }
 
-    /* 折叠后箭头指向右侧，一眼能看出「还能展开」 */
     .archive-year-toggle[aria-expanded='false'] .archive-year-chevron {
         transform: rotate(-90deg);
     }
-
-    /* 有精确指针 + 支持悬停的桌面端：箭头平时藏起来，悬停整块年份标题才浮现。
-       :focus-visible 一并处理，否则纯键盘用户永远看不到这个提示（键盘激活也算桌面用法）。 */
     @media (hover: hover) and (pointer: fine) {
         .archive-year-chevron {
             opacity: 0;
+        }
+
+        .archive-year-toggle[aria-expanded='false'] .archive-year-chevron {
+            opacity: 1;
         }
 
         .archive-year-toggle:hover .archive-year-chevron,
