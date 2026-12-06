@@ -63,25 +63,24 @@ const initialOpacity = (index: number) =>
 </div>
 
 <style is:global>
-  /* 显隐：SSR 是 opacity-0 invisible，脚本切 is-visible 点亮。
-     id 选择器优先级高于工具类，所以模板里那串类名可以原样保留。
-     visibility 是离散插值：显示立刻可见，隐藏等 300ms 过渡跑完。 */
   #toc-sidebar.is-visible {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
   }
 
-  /* 隐藏滚动条但保留功能 */
   #toc-sidebar .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  #toc-list {
+    overscroll-behavior: contain;
   }
 
   #toc-sidebar {
     contain: layout paint;
   }
 
-  /* 每一项单行省略；颜色过渡沿用 300ms，opacity 由脚本按「与当前章节的距离」写内联值 */
   #toc-sidebar a {
     display: block;
     white-space: nowrap;
@@ -92,7 +91,6 @@ const initialOpacity = (index: number) =>
       opacity 260ms var(--momo-ease-out);
   }
 
-  /* 选中项字重由类承担，避免逐帧写 inline style 带动整列重排 */
   #toc-sidebar a.is-active {
     font-weight: 700;
   }

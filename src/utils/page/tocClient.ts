@@ -23,9 +23,10 @@ const OPACITY_WINDOW = 4;
 const OPACITY_FLOOR = 0.2;
 const OPACITY_STEP = 0.2;
 
-/** 目录内自动滚动：去抖时长与「中部安全区」的上下留白比例 */
-const AUTO_SCROLL_DELAY = 120;
-const AUTO_SCROLL_BAND = 0.2;
+/** 目录内自动滚动：选中项固定在列表高度的 1/3 处，用逐帧缓动追随 */
+const FOLLOW_ANCHOR = 1 / 3;
+/** 缓动时间常数（毫秒）：越大越慢、越「拖」，小于一帧的值接近直达 */
+const FOLLOW_TAU = 90;
 
 const ASIDE_CLASS =
   'fixed top-20 w-[var(--toc-width)] left-[var(--toc-offset-left)] z-10 hidden lg:block text-[var(--text-color)] transition-[opacity,visibility] duration-300 opacity-0 invisible pointer-events-none';
@@ -75,7 +76,9 @@ export function initToc(): void {
   let list = root.querySelector<HTMLUListElement>('#toc-list');
   let activeIndex = -1;
   let visible = false;
-  let autoScrollTimer = 0;
+  let followFrame = 0;
+  let followTarget = 0;
+  let followLast = 0;
 
   /** 当前目录源：解锁后采集到的优先，空时回落到构建期 props */
   function sourceHeadings(): TocHeading[] {
@@ -95,39 +98,72 @@ export function initToc(): void {
     return list ? list.querySelectorAll<HTMLAnchorElement>('a') : null;
   }
 
-  /** 只在激活项越出列表中部安全区时滚；连续切换不会把同一次平滑动画反复重启 */
-  function scrollIntoBand(index: number): void {
-    if (!list) return;
-    const item = links()?.[index];
-    if (!item) return;
+  function clampScroll(value: number): number {
+    if (!list) return 0;
+    const max = list.scrollHeight - list.clientHeight;
+    return Math.max(0, Math.min(max, value));
+  }
 
-    const height = list.clientHeight;
-    if (height === 0) return;
+  /** 让第 index 项的中心落在列表 1/3 高度处所需的 scrollTop */
+  function followTargetFor(index: number): number {
+    if (!list) return 0;
+    const item = links()?.[index];
+    if (!item) return 0;
 
     // 用 rect 换算「相对列表滚动内容的位置」：offsetParent 是谁都行（目录里有标题栏）
     const listRect = list.getBoundingClientRect();
     const itemRect = item.getBoundingClientRect();
     const top = itemRect.top - listRect.top + list.scrollTop;
-    const viewTop = list.scrollTop;
-    const bandTop = viewTop + height * AUTO_SCROLL_BAND;
-    const bandBottom = viewTop + height * (1 - AUTO_SCROLL_BAND);
-    const inView = itemRect.bottom > listRect.top && itemRect.top < listRect.bottom;
-
-    // 已经在安全区内：不动（避免每切一次就重启一次滑动）
-    if (inView && top >= bandTop && top + itemRect.height <= bandBottom) return;
-
-    const target = Math.max(0, top - height / 2 + itemRect.height / 2);
-    // 完全看不见时直接落位：快滚时目录要跟上，而不是拖出一段追不上的动画
-    list.scrollTo({
-      top: target,
-      behavior: !inView || prefersReducedMotion() ? 'auto' : 'smooth',
-    });
+    return clampScroll(top - list.clientHeight * FOLLOW_ANCHOR + itemRect.height / 2);
   }
 
-  function scheduleAutoScroll(index: number): void {
-    window.clearTimeout(autoScrollTimer);
-    if (index < 0) return;
-    autoScrollTimer = window.setTimeout(() => scrollIntoBand(index), AUTO_SCROLL_DELAY);
+  /** 逐帧指数趋近目标：目标中途变化只换终点，不会把平滑动画从头重启 */
+  function stepFollow(now: number): void {
+    followFrame = 0;
+    if (!list) return;
+
+    // scrollTop 是整数像素：目标先取整，单帧至少推进 1px，否则会在 .34px 处无限逼近、
+    // 每帧都重新写 scrollTop，把用户的滚轮滚动一直按回去（表现为「吸附滚不动」）。
+    const target = Math.round(clampScroll(followTarget));
+    const current = list.scrollTop;
+    const distance = target - current;
+    if (Math.abs(distance) <= 1) {
+      if (distance !== 0) list.scrollTop = target;
+      followLast = 0;
+      return;
+    }
+
+    // 用真实帧间隔换算系数，60Hz / 120Hz 观感一致
+    const dt = followLast ? Math.min(64, now - followLast) : 16;
+    followLast = now;
+    const next = current + distance * (1 - Math.exp(-dt / FOLLOW_TAU));
+    list.scrollTop = next > current ? Math.ceil(next) : Math.floor(next);
+    followFrame = requestAnimationFrame(stepFollow);
+  }
+
+  function cancelFollow(): void {
+    if (followFrame) cancelAnimationFrame(followFrame);
+    followFrame = 0;
+    followLast = 0;
+  }
+
+  function followActive(index: number): void {
+    if (!list || index < 0) {
+      cancelFollow();
+      return;
+    }
+
+    followTarget = followTargetFor(index);
+    if (prefersReducedMotion()) {
+      cancelFollow();
+      list.scrollTop = followTarget;
+      return;
+    }
+
+    if (!followFrame) {
+      followLast = 0;
+      followFrame = requestAnimationFrame(stepFollow);
+    }
   }
 
   function setActive(index: number): void {
@@ -150,7 +186,7 @@ export function initToc(): void {
     if (previous >= 0 && items[previous]) items[previous].classList.remove('is-active');
     if (activeIndex >= 0 && items[activeIndex]) items[activeIndex].classList.add('is-active');
 
-    scheduleAutoScroll(activeIndex);
+    followActive(activeIndex);
   }
 
   function applyVisibility(): void {
@@ -174,6 +210,11 @@ export function initToc(): void {
     const href = anchor.getAttribute('href');
     if (!href || !href.startsWith('#')) return;
     event.preventDefault();
+  }
+
+  /** 用户自己滚目录时立刻停掉自动跟随：否则逐帧写 scrollTop 会和滚轮打架 */
+  function handleListWheel(): void {
+    cancelFollow();
   }
 
   function ensureAside(): void {
@@ -243,6 +284,7 @@ export function initToc(): void {
 
     if (items.length === 0) {
       activeIndex = -1;
+      cancelFollow();
       if (aside) aside.remove();
       aside = null;
       list = null;
@@ -257,6 +299,7 @@ export function initToc(): void {
     else activeIndex = -1;
 
     list.onclick = handleListClick;
+    list.onwheel = handleListWheel;
     tracker.refresh();
     applyVisibility();
   }
@@ -297,10 +340,13 @@ export function initToc(): void {
   scope.__momoToc = {
     cleanup() {
       unsubscribeScroll();
-      window.clearTimeout(autoScrollTimer);
+      cancelFollow();
       tracker.destroy();
       document.removeEventListener('momo:content-injected', onContentInjected);
-      if (list) list.onclick = null;
+      if (list) {
+        list.onclick = null;
+        list.onwheel = null;
+      }
       aside?.classList.remove('is-visible');
     },
   };
