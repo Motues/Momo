@@ -1,5 +1,5 @@
 /**
- * 站内搜索的数据结构：索引由 `script/build-search-index.mjs` 在构建后生成，字段名刻意压短。
+ * 站内搜索的数据结构：索引由 `script/build/build-search-index.mjs` 在构建后生成，字段名刻意压短。
  */
 
 /** 索引里的一篇文章 / 一个正文页 */

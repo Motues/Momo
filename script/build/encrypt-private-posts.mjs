@@ -10,7 +10,7 @@
  *
  * 任何一步失败都直接退出非 0：宁可构建失败，也不能把明文部署出去。
  *
- * 用法：node script/encrypt-private-posts.mjs [--dist <dir>]
+ * 用法：node script/build/encrypt-private-posts.mjs [--dist <dir>]
  */
 
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -18,9 +18,9 @@ import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import matter from 'gray-matter';
-import { c, log } from './momo/lib.js';
+import { c, log } from '../momo/lib.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
 const DIST = distArg > -1 && process.argv[distArg + 1]
     ? resolve(process.argv[distArg + 1])
@@ -29,7 +29,7 @@ const DIST = distArg > -1 && process.argv[distArg + 1]
 const BLOG_DIR = join(ROOT, 'src', 'content', 'blog');
 const MANIFEST = join(ROOT, '.momo', 'private-assets.json');
 
-// 由 build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
+// 由 script/build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
 const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
 
 /**

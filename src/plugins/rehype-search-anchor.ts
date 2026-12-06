@@ -3,7 +3,7 @@ import type { VFile } from 'vfile';
 
 /**
  * 给正文顶层块注入稳定锚点（`s-1`…），供站内搜索深度链接；标题只加 `data-search-heading`，不改写 slug id。
- * ⚠️ 只处理顶层块与顶层列表的直接 li；id 只依赖文档顺序，`script/build-search-index.mjs` 按它切段落。
+ * ⚠️ 只处理顶层块与顶层列表的直接 li；id 只依赖文档顺序，`script/build/build-search-index.mjs` 按它切段落。
  */
 
 export interface RehypeSearchAnchorOptions {

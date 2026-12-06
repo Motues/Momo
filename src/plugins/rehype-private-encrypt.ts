@@ -8,7 +8,7 @@ import type { VFile } from 'vfile';
  * 这里拿到的是已经转成 <encrypt> 的元素，见 remark-directive-rehype.ts）。
  *
  * 构建（astro build）时输出「紧凑锁条 + 明文 <momo-encrypt-body hidden>」，再由
- * script/encrypt-private-posts.mjs 在构建后把占位元素换成密文，并把 data-private-block-key
+ * script/build/encrypt-private-posts.mjs 在构建后把占位元素换成密文，并把 data-private-block-key
  * 从 HTML 里删掉；算法与私密文章完全一致（PBKDF2 + AES-256-GCM）。
  * 开发服务器与 CMS 预览（encrypt: false）直接把内容展开，方便写作，见 AGENTS.md。
  *

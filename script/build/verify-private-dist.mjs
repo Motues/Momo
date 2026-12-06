@@ -6,7 +6,7 @@
  * 宁可构建失败，也不能把私密正文 / 密码 / 真实字数发布出去。
  *
  * 检查项：
- * - `<template data-private-body>`：私密正文没加密（常见原因：只跑了 `astro build`，没跑 build.mjs）
+ * - `<template data-private-body>`：私密正文没加密（常见原因：只跑了 `astro build`，没跑 script/build.mjs）
  * - `data-private-block-key` / `momo-encrypt-body`：正文内加密块的密码或明文占位还在
  * - `data-private-block-plain`：用开发模式构建的 `:::encrypt`（插件走了明文分支）
  * - `data-private-words="…"` / `data-private-minutes="…"`：真实字数与阅读时间没摘走
@@ -14,21 +14,21 @@
  * 密文载荷（`data-private-payload` / `data-private-block-payload`）与解锁脚本用的
  * `data-private-source` / `data-private-title` / `data-private-meta` 都是正常产物，不在此列。
  *
- * 用法：node script/verify-private-dist.mjs [--dist <dir>]
+ * 用法：node script/build/verify-private-dist.mjs [--dist <dir>]
  */
 
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { c, log } from './momo/lib.js';
+import { c, log } from '../momo/lib.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
 const DIST = distArg > -1 && process.argv[distArg + 1]
     ? resolve(process.argv[distArg + 1])
     : join(ROOT, 'dist');
 
-// 由 build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
+// 由 script/build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
 const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
 
 /** 必须一条都不出现的标记：出现即说明有明文 / 密码 / 真实数字漏进了产物 */
@@ -102,7 +102,7 @@ async function main() {
         leaks.map(({ page, reason }) => [c.gray(page), reason]),
         { indent: STEP_INDENT + 2, aligns: ['left', 'left'] },
     );
-    log.hint('dist/ 是半成品：必须用 pnpm build（astro build 之后还要跑 node build.mjs）', {
+    log.hint('dist/ 是半成品：必须用 pnpm build（astro build 之后还要跑 node script/build.mjs）', {
         indent: STEP_INDENT,
     });
     process.exit(1);

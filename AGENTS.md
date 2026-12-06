@@ -19,7 +19,7 @@ A minimal Astro blog template (Simplified Chinese / English) — monochrome pale
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Blog dev server → http://localhost:4321 |
-| `pnpm build` | `astro build` then `node build.mjs` → `dist/` |
+| `pnpm build` | `astro build` then `node script/build.mjs` → `dist/` |
 | `pnpm preview` | Preview the build (search works only after a build) |
 | `pnpm cms` | CMS → http://localhost:5188, starts the blog dev server too; normal logs go to `.momo/*.log`, only errors reach the terminal |
 | `pnpm momo <cmd>` | Repo CLI: `backup` / `restore` / `update` / `new` / `clean` / `doctor` / `audit` |
@@ -37,7 +37,7 @@ See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-exp
 | `src/utils/` | Grouped by domain: `client/` (page init / scroll / reveal / notify), `content/` (collections / RSS / markdown / time), `image/` (cover / LQIP / responsive / avatar), `page/` (archive / TOC), `private/`, `site/` (SEO / URL / locale) — plus `memos/` and `search/` |
 | `src/styles/` | `variables.css` (tokens), `components.css` (shared classes), `markdown.css` (prose), `design.css` (design page) |
 | `src/i18n/` | `key.ts` is the translation contract; language files live in `language/` |
-| `script/momo/`, `script/cms.mjs`, `build.mjs` | Zero-dependency CLI, the `pnpm cms` launcher, and the post-build step chain |
+| `script/` | Zero-dependency CLI, the `pnpm cms` launcher, and the post-build step chain (entry + its step scripts) |
 | `cms/` | Separate package: `server/` (Hono) + `src/` (TypeScript SPA) |
 
 ## Content conventions
@@ -91,7 +91,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 | Subsystem | Notes |
 | --- | --- |
-| Local search | `script/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed into the index, index and query share `normalizeText`; no result → TF-IDF similarity recommendations; there is no index under `pnpm dev` |
+| Local search | `script/build/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed into the index, index and query share `normalizeText`; no result → TF-IDF similarity recommendations; there is no index under `pnpm dev` |
 | Scrollbars & TOC | OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers keep native styling and code blocks never use OS |
 | Images | Lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); collages from `rehype-image-collage.ts` group consecutive images with ratios from `image-size.ts`; photo cover `PhotoCover.astro` + `photo-cover.css` |
 | External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/content/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded`, plus `public/rss.css` for the in-browser view (XML + CSS) |
@@ -102,7 +102,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 ## Build & deploy
 
-`pnpm build` runs `astro build`, then `node build.mjs`, which invokes `script/encrypt-private-posts.mjs` → `script/build-search-index.mjs` → `script/prune-unused-images.mjs` → `script/verify-private-dist.mjs`, in that order (the order lives in `build.mjs`). `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on pushes to `main`; `release.yml` handles releases. When deploying under a sub-path, update both `siteConfig.rootSiteUrl` and `site` in `astro.config.mjs`.
+`pnpm build` runs `astro build`, then `node script/build.mjs`, which invokes `script/build/xxx.mjs`. `.github/workflows/deploy.yml` builds and publishes to GitHub Pages on pushes to `main`; `release.yml` handles releases. When deploying under a sub-path, update both `siteConfig.rootSiteUrl` and `site` in `astro.config.mjs`.
 
 ## Versioning & updates
 

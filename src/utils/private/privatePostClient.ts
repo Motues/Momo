@@ -1,6 +1,6 @@
 /**
  * 私密文章的浏览器端解密工具（只依赖 Web Crypto，不要在这里 import node:*）。
- * 构建期加密见 script/encrypt-private-posts.mjs；两边的 KDF / 加密参数必须一致。
+ * 构建期加密见 script/build/encrypt-private-posts.mjs；两边的 KDF / 加密参数必须一致。
  */
 
 /** 构建期写入页面的密文载荷 */

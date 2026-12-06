@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node build.mjs",
+    "build": "astro build && node script/build.mjs",
     "preview": "astro preview",
     "astro": "astro",
     "momo": "node script/momo/index.js",

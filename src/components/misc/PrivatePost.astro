@@ -2,7 +2,7 @@
 /**
  * 私密文章：锁面板 + 加密正文占位。
  *
- * 正文在构建期被包进 <template data-private-body>，由 script/encrypt-private-posts.mjs
+ * 正文在构建期被包进 <template data-private-body>，由 script/build/encrypt-private-posts.mjs
  * 读出后加密，并把 template 换成 data-private-payload 的 JSON；访客输入密码后由本组件的
  * 客户端脚本解密、注入到 .markdown-content 里（替换整个锁面板）。
  *

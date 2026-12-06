@@ -11,16 +11,16 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
 import { pinyin } from 'pinyin-pro';
-import { c, log } from './momo/lib.js';
+import { c, log } from '../momo/lib.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
 const DIST = distArg > -1 && process.argv[distArg + 1]
     ? resolve(process.argv[distArg + 1])
     : join(ROOT, 'dist');
 const OUT_DIR = join(DIST, 'search-index');
 
-// 由 build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
+// 由 script/build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
 const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
 
 /** 这些子树里的文字不进索引（代码、公式、图标、按钮、模板、加密块的锁条） */
