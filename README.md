@@ -6,13 +6,13 @@
     <small><ins>简体中文</ins></small> <small><a href="./doc/README_en.md">English</a></small> 
 </div>
 
-## ✨ 特性
-
 Momo 取自小红书每个新用户最初的昵称，象征着初始新生。博客的设计理念也来自于此，从简约出发，在复杂功能与简约设计之间达到一种平衡。
+
+## ✨ 特性
 
 * **极简设计**：页面设计简约，黑白为主色调，蓝色进行点缀，支持深色模式
 * **移动端适配**：组件针对移动端进行优化，拥有和电脑浏览器一样的流畅体验
-* **丰富的 Markdown 语法**：KaTeX、Typst（构建期编译为 SVG）、Mermaid 图表、Alert 提示块、GitHub / 网易云音乐卡片、引用组件、注音（Ruby）、折叠、彩虹文字、下划线、新标签页链接，正文内加密块，Expressive Code 等
+* **丰富的 Markdown 语法**：KaTeX、Typst（构建期编译为 SVG）、Mermaid 图表、Alert 提示块、GitHub / 网易云音乐卡片、引用组件、注音（Ruby）、折叠、彩虹文字、下划线、新标签页链接、正文内加密块、Expressive Code 等
 * **本地搜索**：自研索引，构建期按语言生成，支持中文分词、拼音与首字母检索，无结果时按语义相似度推荐文章，直接跳转到命中的正文段落，无需外部服务
 * **国际化（i18n）**：支持多语言切换，目前支持简体中文、英文
 * **评论功能**：支持本地部署和 Cloudflare 部署，具体参考 [Backend](https://github.com/Motues/Momo-Backend)；支持无感验证、自定义表情等
