@@ -77,6 +77,54 @@ const images = Astro.props.images ?? true
   // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/client/pageInit）
   registerPageInit(setupSpoilers);
 
+  /* 复制成功反馈：EC 的复制脚本会在 [aria-live] 里插入 .feedback，
+     这里监听它，给按钮加 .is-copied（绿色对勾淡入），2.5s 后移除（淡出并换回复制图标）。 */
+  const copyCheckTimers = new WeakMap<HTMLButtonElement, number>();
+  let copyCheckObserver: MutationObserver | null = null;
+
+  function ensureCopyCheck(button: HTMLButtonElement) {
+    if (button.querySelector('.momo-copy-check')) return;
+
+    const check = document.createElement('span');
+    check.className = 'momo-copy-check';
+    check.setAttribute('aria-hidden', 'true');
+    check.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+    button.append(check);
+  }
+
+  function setupCopyCheck() {
+    if (copyCheckObserver) return;
+
+    copyCheckObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (!(node instanceof HTMLElement) || !node.classList.contains('feedback')) continue;
+
+          const button = node.closest('.copy')?.querySelector('button');
+          if (!(button instanceof HTMLButtonElement)) continue;
+
+          ensureCopyCheck(button);
+          // 先提交 opacity: 0 的初始态，再切到 .is-copied，淡入才会生效
+          void button.offsetWidth;
+          button.classList.add('is-copied');
+
+          const previous = copyCheckTimers.get(button);
+          if (previous) window.clearTimeout(previous);
+          copyCheckTimers.set(
+            button,
+            window.setTimeout(() => {
+              button.classList.remove('is-copied');
+              copyCheckTimers.delete(button);
+            }, 2500),
+          );
+        }
+      }
+    });
+    copyCheckObserver.observe(document.body, { childList: true, subtree: true });
+  }
+  registerPageInit(setupCopyCheck);
+
   // 私密文章解密后注入的新正文：只处理新容器，避免重复扫描整页
   document.addEventListener('momo:content-injected', (event) => {
     const container = (event as CustomEvent<{ container?: ParentNode }>).detail?.container;

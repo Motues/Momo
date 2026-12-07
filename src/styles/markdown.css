@@ -216,8 +216,80 @@
   margin: 1.25rem 0;
 }
 
+/* ---- 复制按钮：毛玻璃（保持上一版：单层半透明底，不做渐变/投影） ---- */
 .markdown-content .expressive-code .copy button {
   border-radius: var(--momo-radius-sm);
+  background: var(--momo-glass-code-bg);
+  -webkit-backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+}
+
+/* ⚠️ 标准 backdrop-filter 必须单独放进 @supports：压缩器会与 -webkit- 版合并、只留后写的 */
+@supports (backdrop-filter: blur(1px)) {
+  .markdown-content .expressive-code .copy button {
+    backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+  }
+}
+
+.markdown-content .expressive-code .copy button::before {
+  border-color: var(--momo-glass-code-border-color);
+  opacity: 1;
+}
+
+/* 降低透明效果时退回不透明代码底色 */
+@media (prefers-reduced-transparency: reduce) {
+  .markdown-content .expressive-code .copy button {
+    background: var(--code-background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ---- 复制成功：绿色对勾 ---- */
+.markdown-content .expressive-code .copy .feedback {
+  opacity: 0 !important;
+  transition: none !important;
+}
+
+.markdown-content .expressive-code .copy button > .momo-copy-check {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--success-color);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.72);
+  transition:
+    opacity 260ms var(--momo-ease-out),
+    transform 320ms var(--momo-ease-out);
+}
+
+.markdown-content .expressive-code .copy button > .momo-copy-check svg {
+  width: 18px;
+  height: 18px;
+  transform: translateY(0.5px);
+}
+
+.markdown-content .expressive-code .copy button.is-copied > .momo-copy-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.markdown-content .expressive-code .copy button::after {
+  transition: opacity 200ms var(--momo-ease-out);
+}
+
+.markdown-content .expressive-code .copy button.is-copied::after {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-content .expressive-code .copy button > .momo-copy-check,
+  .markdown-content .expressive-code .copy button::after {
+    transition: none;
+  }
 }
 
 .markdown-content .expressive-code .frame:not(.has-title):not(.is-terminal) .copy {
