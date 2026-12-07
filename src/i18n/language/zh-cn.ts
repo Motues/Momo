@@ -195,7 +195,11 @@ const translation: Translation = {
         closeImage: "关闭图片查看器",
         diagramViewer: "图表查看器",
         expandDiagram: "放大图表",
-        closeDiagram: "关闭图表查看器"
+        closeDiagram: "关闭图表查看器",
+        codeView: "代码",
+        diagramView: "图表",
+        showCode: "查看代码",
+        showDiagram: "查看图表"
     },
     memoCard: {
         words: "字",

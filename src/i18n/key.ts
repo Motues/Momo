@@ -220,6 +220,10 @@ export interface Translation {
         diagramViewer: string;
         expandDiagram: string;
         closeDiagram: string;
+        codeView: string;
+        diagramView: string;
+        showCode: string;
+        showDiagram: string;
     },
 
     themeInfo: {

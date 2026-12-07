@@ -195,7 +195,11 @@ const translation: Translation = {
         closeImage: "Close image viewer",
         diagramViewer: "Diagram viewer",
         expandDiagram: "Expand diagram",
-        closeDiagram: "Close diagram viewer"
+        closeDiagram: "Close diagram viewer",
+        codeView: "Code",
+        diagramView: "Diagram",
+        showCode: "View code",
+        showDiagram: "View diagram"
     },
     memoCard: {
         words: "words",

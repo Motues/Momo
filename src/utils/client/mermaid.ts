@@ -25,6 +25,10 @@ interface Labels {
     zoomIn: string;
     zoomOut: string;
     reset: string;
+    codeView: string;
+    diagramView: string;
+    showCode: string;
+    showDiagram: string;
 }
 
 const FALLBACK_LABELS: Labels = {
@@ -34,6 +38,10 @@ const FALLBACK_LABELS: Labels = {
     zoomIn: '放大',
     zoomOut: '缩小',
     reset: '恢复默认比例',
+    codeView: '代码',
+    diagramView: '图表',
+    showCode: '查看代码',
+    showDiagram: '查看图表',
 };
 
 let labels: Labels = FALLBACK_LABELS;
@@ -325,7 +333,7 @@ function ensureTools(figure: HTMLElement): void {
     if (figure.querySelector('[data-mermaid-tools]')) return;
 
     const tools = document.createElement('div');
-    tools.className = 'mermaid-diagram-tools';
+    tools.className = 'mermaid-diagram-tools mermaid-diagram-tools-right';
     tools.dataset.mermaidTools = '';
 
     const zoomOut = createToolButton(
@@ -365,6 +373,63 @@ function ensureTools(figure: HTMLElement): void {
         const button = (event.target as Element).closest<HTMLButtonElement>('button[data-mermaid-act]');
         if (!button || button.disabled) return;
         runInlineAction(figure, button.dataset.mermaidAct || '');
+    });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 代码 / 图表切换：源码本来就留在 DOM 里，切换只改显隐                          */
+/* -------------------------------------------------------------------------- */
+
+const MODE_SOURCE = 'source';
+const MODE_DIAGRAM = 'diagram';
+
+/** 两个按钮同时显示，当前视图高亮；图表态高亮「图表」，代码态高亮「代码」 */
+function syncCodeToggle(figure: HTMLElement): void {
+    const showingSource = figure.classList.contains('is-source');
+    figure.querySelectorAll<HTMLButtonElement>('[data-mermaid-mode]').forEach((button) => {
+        const active = (button.dataset.mermaidMode === MODE_SOURCE) === showingSource;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
+}
+
+function setSourceMode(figure: HTMLElement, showSource: boolean): void {
+    figure.classList.toggle('is-source', showSource);
+    syncCodeToggle(figure);
+}
+
+function createModeButton(mode: string, label: string, title: string): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mermaid-diagram-mode';
+    button.dataset.mermaidMode = mode;
+    button.textContent = label;
+    button.setAttribute('aria-label', title);
+    button.title = title;
+    return button;
+}
+
+/** 左上角工具条：图表渲染成功后才出现，与右上角缩放工具一样悬停 / 聚焦淡入 */
+function ensureCodeToggle(figure: HTMLElement): void {
+    if (figure.querySelector('[data-mermaid-code-tools]')) return;
+
+    const tools = document.createElement('div');
+    tools.className = 'mermaid-diagram-tools mermaid-diagram-tools-left';
+    tools.dataset.mermaidCodeTools = '';
+
+    tools.append(
+        createModeButton(MODE_SOURCE, labels.codeView, labels.showCode),
+        createModeButton(MODE_DIAGRAM, labels.diagramView, labels.showDiagram),
+    );
+    figure.append(tools);
+    syncCodeToggle(figure);
+
+    tools.addEventListener('click', (event) => {
+        // 工具条在 figure 内部，别让点击冒泡成「打开浮窗」
+        event.stopPropagation();
+        const button = (event.target as Element).closest<HTMLButtonElement>('button[data-mermaid-mode]');
+        if (!button) return;
+        setSourceMode(figure, button.dataset.mermaidMode === MODE_SOURCE);
     });
 }
 
@@ -511,6 +576,7 @@ function bindInline(figure: HTMLElement): void {
 function enhanceFigure(figure: HTMLElement): void {
     if (!svgOf(figure)) return;
     ensureTools(figure);
+    ensureCodeToggle(figure);
     bindInline(figure);
     renderInline(figure, false);
 }

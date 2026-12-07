@@ -1261,13 +1261,34 @@ momo-encrypt-body {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--momo-glass-border-color);
   border-radius: var(--momo-radius-sm);
-  background: var(--surface-color);
+  background: var(--momo-glass-bg);
+  -webkit-backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
   box-shadow: var(--momo-shadow-sm);
   opacity: 0;
   transition: opacity var(--momo-t-base) var(--momo-ease-out);
   pointer-events: none;
+}
+
+/* 左上角的代码 / 图表切换：与右上角缩放工具同款外观，只换边 */
+.mermaid-diagram-tools-left {
+  left: calc(var(--ec-brdWd, 1.5px) + var(--ec-uiPadInl, 1rem) / 2 - 1px);
+  right: auto;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .mermaid-diagram-tools {
+    backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mermaid-diagram-tools {
+    background: var(--surface-color);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .mermaid-diagram:hover .mermaid-diagram-tools,
@@ -1294,9 +1315,15 @@ momo-encrypt-body {
     color var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.mermaid-diagram-tools button:hover {
+.mermaid-diagram-tools button:hover,
+.mermaid-diagram-tools button:active {
   background: var(--surface-color-hover);
   color: var(--text-color);
+}
+
+/* 按下只变色（颜色更快到位），不缩放 */
+.mermaid-diagram-tools button:active {
+  transition-duration: var(--momo-t-press);
 }
 
 .mermaid-diagram-tools button:disabled {
@@ -1323,6 +1350,19 @@ momo-encrypt-body {
   font-size: var(--momo-font-size-2xs);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+}
+
+/* 「代码 / 图表」两个文字按钮：正文字体，当前视图用主题色标出 */
+.mermaid-diagram-tools .mermaid-diagram-mode {
+  min-width: 0;
+  padding: 0 6px;
+  font-family: var(--momo-font-serif);
+  font-size: var(--momo-font-size-xs);
+}
+
+.mermaid-diagram-tools .mermaid-diagram-mode.is-active {
+  background: var(--accent-soft);
+  color: var(--link-color);
 }
 
 @media (hover: none) {
@@ -1365,6 +1405,21 @@ momo-encrypt-body {
 }
 
 .mermaid-diagram.is-rendered .mermaid-diagram-source {
+  display: none;
+}
+
+/* 代码视图：藏起画布、露出源码；代码态没有可缩放的内容，右上角缩放工具一并收起 */
+.mermaid-diagram.is-source .mermaid-diagram-canvas {
+  display: none;
+}
+
+.mermaid-diagram.is-rendered.is-source .mermaid-diagram-source {
+  display: block;
+  /* 切换只换内容、不换底色：代码视图沿用卡片背景，不再叠一层代码块底色 */
+  background: transparent;
+}
+
+.mermaid-diagram.is-source .mermaid-diagram-tools-right {
   display: none;
 }
 
@@ -1427,10 +1482,25 @@ momo-encrypt-body {
   align-items: center;
   gap: 2px;
   padding: 5px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--momo-glass-border-color);
   border-radius: var(--momo-radius-lg);
-  background: var(--surface-color);
+  background: var(--momo-glass-bg);
+  -webkit-backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
   box-shadow: var(--momo-shadow-md);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .mermaid-viewer-bar {
+    backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mermaid-viewer-bar {
+    background: var(--surface-color);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .mermaid-viewer-btn {
@@ -1449,9 +1519,15 @@ momo-encrypt-body {
     color var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.mermaid-viewer-btn:hover {
+.mermaid-viewer-btn:hover,
+.mermaid-viewer-btn:active {
   background: var(--surface-color-hover);
   color: var(--text-color);
+}
+
+/* 按下只变色（颜色更快到位），不缩放 */
+.mermaid-viewer-btn:active {
+  transition-duration: var(--momo-t-press);
 }
 
 .mermaid-viewer-btn:disabled {
