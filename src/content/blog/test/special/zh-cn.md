@@ -83,7 +83,7 @@ $E = mc^2$
 
 ## Typst 测试
 
-基于 [Typst.ts](https://myriad-dreamin.github.io/typst.ts/) 实现的 Typst 渲染。
+基于 [Typst.ts](https://myriad-dreamin.github.io/typst.ts/) 实现的 [Typst](https://typst.app/) 渲染。
 
 图片在黑暗模式情况的效果可能不是很好。
 
@@ -142,18 +142,7 @@ Hello from *Typst*!
 
 ## Mermaid 图表测试
 
-正文里直接写 ` ```mermaid ` 即可。图表在浏览器里按需渲染，配色跟随明暗主题，切换主题时会自动重绘；脚本未加载或渲染失败时，退回显示源码，不会留下空白。按住 Ctrl/⌘ 滚动滚轮（触屏双指捏合）可以就地缩放，放大后拖动平移；悬停右上角按钮或直接点击图表，会在浮窗里放大查看。
-
-````markdown
-```mermaid
-flowchart LR
-  A[写作] --> B{构建}
-  B -->|通过| C[发布]
-  B -->|失败| D[排查]
-```
-````
-
-效果如下：
+支持 [Mermaid](https://mermaid.js.org/) 渲染。配色跟随明暗主题，支持按住 Ctrl/⌘ 滚动滚轮（触屏双指捏合）缩放，平移和浮窗。
 
 ```mermaid
 flowchart LR
@@ -162,16 +151,37 @@ flowchart LR
   B -->|失败| D[排查]
 ```
 
-Mermaid 的其它图表类型同样可用，比如时序图：
-
 ```mermaid
-sequenceDiagram
-  participant U as 读者
-  participant S as 站点
-  U->>S: 打开文章
-  S-->>U: 返回页面
-  U->>S: 切换主题
-  S-->>U: 图表重新绘制
+gantt
+    title 网站改版项目演示甘特图（2025）
+    dateFormat YYYY-MM-DD
+    axisFormat %m-%d
+    excludes weekends
+
+    section 规划阶段
+    需求调研          :done, p1, 2025-03-03, 3d
+    方案评审          :done, p2, after p1, 2d
+    项目启动          :milestone, m1, after p2, 0d
+
+    section 设计阶段
+    交互原型设计      :active, d1, after m1, 5d
+    视觉稿设计        :d2, after d1, 4d
+    设计定稿          :milestone, m2, after d2, 0d
+
+    section 开发阶段
+    前端页面开发      :crit, active, dev1, after m2, 7d
+    后端接口开发      :crit, dev2, after m2, 8d
+    前后端联调        :dev3, after dev2, 3d
+
+    section 测试与上线
+    功能测试          :test1, after dev3, 4d
+    性能优化          :crit, test2, after test1, 2d
+    正式上线          :milestone, m3, after test2, 0d
+
+    section 运营迭代
+    编写使用文档      :doc1, after m3, 24h
+    数据监控          :ops1, after doc1, 5d
+    版本迭代          :ops2, after ops1, 4d
 ```
 
 ## Alert 组件测试
@@ -243,20 +253,7 @@ console.log('这段代码在加密块里')
 
 ## Expressive Code 测试
 
-代码块由 [Expressive Code](https://expressive-code.com/) 渲染，在语言后面追加选项即可（完整写法见 [Markdown 基本功能](/blog/markdown)）：
-
-````
-```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
-function greet(name) {
-  // 高亮第 3 行
-  console.log(`Hello, ${name}!`)
-  return true // 新增
-  return false // 删除
-}
-```
-````
-
-效果如下：
+代码块由 [Expressive Code](https://expressive-code.com/) 渲染，完整写法见 [Markdown 基本功能](/blog/markdown)。
 
 ```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
 function greet(name) {
@@ -265,28 +262,6 @@ function greet(name) {
   return true // 新增
   return false // 删除
 }
-```
-
-### 终端窗口与折叠
-
-`frame="terminal"` 显示终端窗口（三个圆点），`collapse={3-6}` 折叠指定行，点击「已折叠 N 行」可以展开：
-
-```bash frame="terminal" collapse={3-6}
-pnpm install
-pnpm build
-# 下面是折叠起来的内容
-echo "hello"
-echo "world"
-echo "again"
-echo "more"
-```
-
-### 自动换行与无标题栏
-
-`wrap` 让过长的代码自动换行，`frame="none"` 不显示标题栏：
-
-```text wrap frame="none"
-在黑暗森林中，每个文明都是带枪的猎人，像幽灵般潜行于林间，竭力不让脚步发出一点儿声音，连呼吸都必须小心翼翼。
 ```
 
 [^1]: 这里是第一个引用的具体内容，点击前面的箭头可以跳回正文。

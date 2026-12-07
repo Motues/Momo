@@ -83,7 +83,7 @@ This is another sentence, citing another reference[^2].
 
 ## Typst Test
 
-Typst rendering based on [Typst.ts](https://myriad-dreamin.github.io/typst.ts/).
+[Typst](https://typst.app/) rendering based on [Typst.ts](https://myriad-dreamin.github.io/typst.ts/).
 
 The image may not look very good in dark mode.
 
@@ -142,18 +142,7 @@ Hello from *Typst*!
 
 ## Mermaid Diagram Test
 
-Just write ` ```mermaid ` directly in the body text. Diagrams are rendered on demand in the browser, and their colors follow the light/dark theme. They are automatically redrawn when the theme is switched; if the script has not loaded or rendering fails, it falls back to displaying the source code, so no blank space is left. Hold Ctrl/⌘ and scroll (or pinch on touch) to zoom in place, then drag to pan; hover the button in the top-right corner or click the diagram to open it in a floating viewer.
-
-````markdown
-```mermaid
-flowchart LR
-  A[Writing] --> B{Build}
-  B -->|Pass| C[Publish]
-  B -->|Fail| D[Troubleshoot]
-```
-````
-
-The effect is as follows:
+Supports [Mermaid](https://mermaid.js.org/) rendering. The color scheme adapts to light and dark themes, and supports zooming by holding down Ctrl/⌘ and scrolling the mouse wheel (or pinching with two fingers on a touchscreen), as well as panning and floating windows.
 
 ```mermaid
 flowchart LR
@@ -162,16 +151,37 @@ flowchart LR
   B -->|Fail| D[Troubleshoot]
 ```
 
-Other Mermaid diagram types are also available, such as sequence diagrams:
-
 ```mermaid
-sequenceDiagram
-  participant U as Reader
-  participant S as Site
-  U->>S: Open article
-  S-->>U: Return page
-  U->>S: Switch theme
-  S-->>U: Redraw diagram
+gantt
+    title Website Redesign Project Demo Gantt (2025)
+    dateFormat YYYY-MM-DD
+    axisFormat %m-%d
+    excludes weekends
+
+    section Planning
+    Requirement Research    :done, p1, 2025-03-03, 3d
+    Solution Review         :done, p2, after p1, 2d
+    Project Kick-off        :milestone, m1, after p2, 0d
+
+    section Design
+    Interactive Prototype   :active, d1, after m1, 5d
+    Visual Design           :d2, after d1, 4d
+    Design Sign-off         :milestone, m2, after d2, 0d
+
+    section Development
+    Frontend Development    :crit, active, dev1, after m2, 7d
+    Backend API Development :crit, dev2, after m2, 8d
+    Integration Testing     :dev3, after dev2, 3d
+
+    section Testing & Launch
+    Functional Testing      :test1, after dev3, 4d
+    Performance Tuning      :crit, test2, after test1, 2d
+    Go Live                 :milestone, m3, after test2, 0d
+
+    section Operations
+    Write User Docs         :doc1, after m3, 24h
+    Data Monitoring         :ops1, after doc1, 5d
+    Version Iteration       :ops2, after ops1, 4d
 ```
 
 ## Alert Component Test
@@ -243,20 +253,7 @@ console.log('This code is inside the encrypted block')
 
 ## Expressive Code Test
 
-Code blocks are rendered by [Expressive Code](https://expressive-code.com/). Options can be appended after the language (see [Markdown Basic Features](/blog/markdown) for the full syntax):
-
-````
-```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
-function greet(name) {
-  // Highlight line 3
-  console.log(`Hello, ${name}!`)
-  return true // Added
-  return false // Deleted
-}
-```
-````
-
-The effect is as follows:
+Code blocks are rendered by [Expressive Code](https://expressive-code.com/), see [Markdown Basic Features](/blog/markdown) for the full syntax.
 
 ```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
 function greet(name) {
@@ -265,28 +262,6 @@ function greet(name) {
   return true // Added
   return false // Deleted
 }
-```
-
-### Terminal Window and Collapse
-
-`frame="terminal"` displays a terminal window (three dots), and `collapse={3-6}` collapses the specified lines. Click “N lines collapsed” to expand:
-
-```bash frame="terminal" collapse={3-6}
-pnpm install
-pnpm build
-# The following content is collapsed
-echo "hello"
-echo "world"
-echo "again"
-echo "more"
-```
-
-### Auto Wrap and No Title Bar
-
-`wrap` makes overly long code wrap automatically, and `frame="none"` hides the title bar:
-
-```text wrap frame="none"
-In the dark forest, every civilization is an armed hunter, stalking through the trees like a ghost, trying to make no sound with every step, and even holding its breath carefully.
 ```
 
 [^1]: This is the specific content of the first citation; click the arrow in front to jump back to the main text.

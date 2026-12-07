@@ -208,6 +208,12 @@ echo "again"
 echo "more"
 ```
 
+`wrap` makes overly long code wrap automatically, and `frame="none"` hides the title bar:
+
+```text wrap frame="none"
+In the dark forest, every civilization is an armed hunter, stalking through the trees like a ghost, trying to make no sound with every step, and even holding its breath carefully.
+```
+
 ## Lists
 
 ### Ordered Lists
