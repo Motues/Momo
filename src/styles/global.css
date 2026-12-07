@@ -35,13 +35,9 @@
 
 }
 
-/* ---------------- 动效：通用按压反馈 ----------------
- * 按下 90ms 缩到 0.96，松手用 --momo-ease-pop 弹回。
- * 写在 @layer 外，才能稳定压过 Tailwind 的 active:scale-* 工具类。
- */
+/* ---------------- 动效：通用按压反馈 ----------------*/
 .press {
   transition:
-    transform var(--momo-t-base) var(--momo-ease-pop),
     background-color var(--momo-t-fast) var(--momo-ease-out),
     color var(--momo-t-fast) var(--momo-ease-out),
     border-color var(--momo-t-fast) var(--momo-ease-out),
@@ -49,7 +45,6 @@
 }
 
 .press:active {
-  transform: scale(0.96);
   transition-duration: var(--momo-t-press);
 }
 

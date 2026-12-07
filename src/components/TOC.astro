@@ -49,7 +49,7 @@ const initialOpacity = (index: number) =>
             <li>
               <a
                 href={`#${heading.slug}`}
-                class="block py-1 text-sm transition-colors duration-300 hover:text-[var(--link-color)]"
+                class="block py-1 text-sm transition-colors duration-300 hover:text-[var(--link-color)] active:text-[var(--link-color)]"
                 style={`padding-left: ${(heading.depth - minDepth) * 1.2}rem; opacity: ${initialOpacity(index)};`}
               >
                 {heading.text}

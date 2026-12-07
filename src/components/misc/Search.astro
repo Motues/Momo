@@ -283,6 +283,7 @@ registerPageInit(initSearchBoot);
   }
 
   .search-hit:hover,
+  .search-hit:active,
   .search-hit.is-active {
     background-color: var(--button-hover-color);
   }
@@ -405,7 +406,8 @@ registerPageInit(initSearchBoot);
     text-decoration: none;
   }
 
-  .search-suggestion:hover {
+  .search-suggestion:hover,
+  .search-suggestion:active {
     text-decoration: underline;
   }
 

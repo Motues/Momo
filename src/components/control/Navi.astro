@@ -46,9 +46,8 @@ const getPageUrl = (p: number) => {
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
 const t = i18nit(currentLang);
 
-// 按压反馈统一交给 .press（见 styles/global.css），不要再用 active:scale-90
 const btnBaseClass = "press p-2 md:px-4 md:py-2 flex items-center border rounded-lg";
-const btnActiveProps = "text-[var(--text-color)] hover:bg-[var(--button-hover-color)] border-[var(--button-border-color)]";
+const btnActiveProps = "text-[var(--text-color)] hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] border-[var(--button-border-color)]";
 const btnDisabledProps = "text-[var(--text-color-30)] border-[var(--button-border-color)] opacity-40 cursor-not-allowed pointer-events-none";
 ---
 
@@ -105,7 +104,7 @@ const btnDisabledProps = "text-[var(--text-color-30)] border-[var(--button-borde
       return (
         <a
           href={getRelativeLocaleUrl(currentLang, getPageUrl(p as number))}
-          class="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-lg border border-transparent text-[var(--text-color-70)] transition duration-200 hover:border-[var(--button-border-color)] hover:text-[var(--text-color)] active:bg-[var(--button-hover-color)] active:scale-90"
+          class="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-lg border border-transparent text-[var(--text-color-70)] transition duration-200 hover:border-[var(--button-border-color)] hover:text-[var(--text-color)] active:border-[var(--button-border-color)] active:text-[var(--text-color)] active:bg-[var(--button-hover-color)]"
           aria-label={t("pageNavigation.goToPage", { page: p })}
         >
           {p}

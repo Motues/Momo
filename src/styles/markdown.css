@@ -100,6 +100,12 @@
   opacity: 0.8;
 }
 
+/* 触摸端：按下走与 hover 同一套反馈；:where 不抬高特异性，卡片等自定义链接仍可覆盖 */
+.markdown-content :where(p, li, blockquote, h1, h2, h3, h4, h5, h6, table, figcaption, .quote, .admonition-title) a:active {
+  color: var(--link-color);
+  opacity: 0.8;
+}
+
 /* 彩虹文字里的链接：文字保持透明露出渐变，下划线单独给主题蓝；须排在上面的链接规则之后 */
 .markdown-content .rainbow-text a {
   text-decoration-color: var(--link-color);
@@ -122,7 +128,8 @@
   transition: color var(--momo-t-fast) var(--momo-ease-out), opacity var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.markdown-content a:hover + .newtab-icon {
+.markdown-content a:hover + .newtab-icon,
+.markdown-content a:active + .newtab-icon {
   color: var(--link-color);
   opacity: 0.8;
 }
@@ -301,6 +308,16 @@
   .markdown-content .expressive-code .copy button {
     width: 2rem;
     height: 2rem;
+  }
+}
+
+@media (max-width: 776px), (hover: none) {
+  .markdown-content .expressive-code pre {
+    scrollbar-width: none;
+  }
+
+  .markdown-content .expressive-code pre::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -527,7 +544,8 @@
     position: relative;
 }
 
-.card-music:hover {
+.card-music:hover,
+.card-music:active {
     box-shadow: var(--momo-shadow-lg);
     border-color: var(--link-color);
 }
@@ -627,7 +645,8 @@
     width: 100%;
 }
 
-.card-github:hover {
+.card-github:hover,
+.card-github:active {
     box-shadow: var(--momo-shadow-lg);
     border-color: var(--link-color);
 }
@@ -1020,6 +1039,11 @@ rt {
   transform: translateX(-2px);
 }
 
+/* 按下只变色：位移只留给 hover */
+.markdown-content section[data-footnotes] a[data-footnote-backref]:active {
+  color: var(--link-color) !important;
+}
+
 /* 脚注跳回时 :target 那一行闪一下。
    ⚠️ 0% 必须是淡蓝底，满色会让正文黑字只有 1.85:1、内嵌回跳链接与底色同色。 */
 @keyframes highlight-fade {
@@ -1069,7 +1093,8 @@ rt {
   margin-left: 1px;
 }
 
-.markdown-content sup a[data-footnote-ref]:hover {
+.markdown-content sup a[data-footnote-ref]:hover,
+.markdown-content sup a[data-footnote-ref]:active {
   filter: brightness(0.8) !important;
 }
 
@@ -1147,7 +1172,8 @@ momo-encrypt-body {
   color: var(--text-color-30);
 }
 
-.markdown-content .private-block-field:hover {
+.markdown-content .private-block-field:hover,
+.markdown-content .private-block-field:active {
   border-color: var(--border-color-strong);
 }
 

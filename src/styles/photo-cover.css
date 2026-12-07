@@ -139,10 +139,6 @@
         filter: drop-shadow(0 0 8px rgb(255 255 255 / 0.7));
     }
 
-    .photo-cover-arrow:active {
-        scale: 0.94;
-    }
-
     .photo-cover-arrow:focus-visible {
         /* 圆角只为把焦点圈画成圆形（按钮本体已经看不见了） */
         border-radius: 999px;
@@ -215,8 +211,9 @@
         border-color: color-mix(in srgb, rgb(255 255 255 / 0.4) calc(var(--photo-ink) * 100%), var(--button-border-color));
     }
 
-    /* 照片上悬停给一点白色底，滚回主题色后自动落回普通的 surface-hover */
-    html:has(.photo-cover-copy) #header-bar button:hover {
+    /* 照片上悬停 / 按下给一点白色底，滚回主题色后自动落回普通的 surface-hover */
+    html:has(.photo-cover-copy) #header-bar button:hover,
+    html:has(.photo-cover-copy) #header-bar button:active {
         background-color: color-mix(in srgb, #fff calc(var(--photo-ink) * 18%), var(--surface-color-hover));
     }
 

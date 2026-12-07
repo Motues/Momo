@@ -115,7 +115,8 @@
   line-height: 1.6;
 }
 
-.ds-toc a:hover {
+.ds-toc a:hover,
+.ds-toc a:active {
   background-color: var(--surface-color-hover);
   color: var(--text-color);
 }
@@ -452,7 +453,8 @@
   transition: border-color var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.ds-motion-demo:hover {
+.ds-motion-demo:hover,
+.ds-motion-demo:active {
   border-color: var(--border-color-strong);
 }
 
@@ -509,6 +511,11 @@
 .ds-lift-card:hover {
   transform: translateY(var(--momo-lift-card));
   box-shadow: var(--momo-shadow-md);
+}
+
+.ds-lift-card:active {
+  box-shadow: var(--momo-shadow-sm);
+  transition-duration: var(--momo-t-press);
 }
 
 /* ---------- 表单 / 按钮 ---------- */

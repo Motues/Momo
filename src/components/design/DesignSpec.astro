@@ -953,7 +953,7 @@ const structureRows = t.structure.rows as unknown as string[][];
                   viewBox="0 0 24 24"
                   stroke-width="2"
                   stroke="currentColor"
-                  class="w-5 h-5 text-[var(--link-color)] opacity-0 transform translate-x-[-10px] group-hover:opacity-100 group-hover:translate-x-0 group-active:opacity-100 group-active:translate-x-0 transition duration-300 ml-2 flex-shrink-0"
+                  class="w-5 h-5 text-[var(--link-color)] opacity-0 transform translate-x-[-10px] group-hover:opacity-100 group-hover:translate-x-0 transition duration-300 ml-2 flex-shrink-0"
                 >
                   <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                 </svg>
@@ -1106,7 +1106,7 @@ const structureRows = t.structure.rows as unknown as string[][];
                 >
                 </div>
                 <div class="mt-1 flex items-center gap-4 text-sm text-[var(--text-color-70)]">
-                  <button type="button" class="hover:text-[var(--link-color)]">{t.comments.reply}</button>
+                  <button type="button" class="hover:text-[var(--link-color)] active:text-[var(--link-color)]">{t.comments.reply}</button>
                 </div>
               </div>
             </div>
@@ -1156,13 +1156,13 @@ const structureRows = t.structure.rows as unknown as string[][];
               <div class="flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
-                  class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)]"
+                  class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)]"
                 >
                   {t.comments.preview}
                 </button>
                 <button
                   type="button"
-                  class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)]"
+                  class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)]"
                 >
                   {t.comments.submit}
                 </button>

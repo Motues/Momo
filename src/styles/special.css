@@ -18,10 +18,11 @@
     transform: scaleX(1);
 }
     
-.link-line:hover {
+.link-line:hover,
+.link-line:active {
     color: var(--link-color);
 }
-    
+
 .link-line:hover::before {
     transform-origin: right;
     transform: scaleX(0);
@@ -41,7 +42,8 @@
 }
 
 .footer-link:hover,
-.footer-link:focus-visible {
+.footer-link:focus-visible,
+.footer-link:active {
     color: var(--link-color);
     background-size: 100% 1px;
 }

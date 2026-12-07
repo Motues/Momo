@@ -340,7 +340,8 @@
     color: var(--verify-error-color, #a85757);
     border-color: var(--verify-error-border-color, rgba(168, 87, 87, 0.55));
   }
-  .verify-error.verify-retryable:hover {
+  .verify-error.verify-retryable:hover,
+  .verify-error.verify-retryable:active {
     background-color: color-mix(in srgb, var(--verify-error-color, #a85757) 6%, transparent);
   }
 </style>

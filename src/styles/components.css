@@ -33,6 +33,12 @@
     }
   }
 
+  .momo-card--interactive:active {
+    box-shadow: var(--momo-shadow-sm);
+    border-color: var(--border-color-strong);
+    transition-duration: var(--momo-t-press);
+  }
+
   /* ---------------- 按钮 ---------------- */
   .momo-btn {
     display: inline-flex;
@@ -55,17 +61,16 @@
       background-color var(--momo-t-fast) var(--momo-ease-out),
       color var(--momo-t-fast) var(--momo-ease-out),
       border-color var(--momo-t-fast) var(--momo-ease-out),
-      box-shadow var(--momo-t-fast) var(--momo-ease-out),
-      transform var(--momo-t-base) var(--momo-ease-pop);
+      box-shadow var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .momo-btn:hover {
+  .momo-btn:hover,
+  .momo-btn:active {
     background-color: var(--surface-color-hover);
     border-color: var(--border-color-strong);
   }
 
   .momo-btn:active {
-    transform: scale(0.97);
     transition-duration: var(--momo-t-press);
   }
 
@@ -80,7 +85,8 @@
     color: var(--accent-fg);
   }
 
-  .momo-btn--primary:hover {
+  .momo-btn--primary:hover,
+  .momo-btn--primary:active {
     /* 压深混 --text-color 而不是 #000：浅色下变暗、深色下变亮，两种主题都更醒目 */
     background-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
     border-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
@@ -91,7 +97,8 @@
     border-color: transparent;
   }
 
-  .momo-btn--ghost:hover {
+  .momo-btn--ghost:hover,
+  .momo-btn--ghost:active {
     background-color: var(--surface-color-hover);
     border-color: transparent;
   }
@@ -134,7 +141,8 @@
     transition: background-color var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .momo-row:hover {
+  .momo-row:hover,
+  .momo-row:active {
     background-color: var(--surface-color-hover);
   }
 
@@ -158,7 +166,8 @@
       border-color var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .momo-chip:hover {
+  .momo-chip:hover,
+  .momo-chip:active {
     border-color: var(--link-color);
     background-color: var(--surface-color-hover);
   }
@@ -171,7 +180,9 @@
   }
 
   .momo-chip[aria-current="true"]:hover,
-  .momo-chip.is-active:hover {
+  .momo-chip[aria-current="true"]:active,
+  .momo-chip.is-active:hover,
+  .momo-chip.is-active:active {
     background-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
     border-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
   }
@@ -211,7 +222,8 @@
     color: var(--text-color-30);
   }
 
-  .momo-field:hover {
+  .momo-field:hover,
+  .momo-field:active {
     border-color: var(--border-color-strong);
   }
 

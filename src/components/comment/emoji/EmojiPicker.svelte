@@ -297,7 +297,7 @@
   <button
     type="button"
     bind:this={buttonEl}
-    class="emoji-trigger rounded-[var(--momo-radius-sm)] p-2 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] disabled:cursor-not-allowed"
+    class="emoji-trigger rounded-[var(--momo-radius-sm)] p-2 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] active:text-[var(--link-color)] disabled:cursor-not-allowed"
     title={t('comments.emoji')}
     aria-label={t('comments.emoji')}
     aria-expanded={open}
@@ -339,7 +339,7 @@
         </div>
         <!-- 手动刷新：后台校验间隔（默认 6 小时）内用户想立刻拿最新表情时的出口 -->
         <button type="button"
-          class="emoji-hoverable ml-auto shrink-0 rounded-[var(--momo-radius-sm)] p-1 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] disabled:cursor-not-allowed"
+          class="emoji-hoverable ml-auto shrink-0 rounded-[var(--momo-radius-sm)] p-1 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] active:text-[var(--link-color)] disabled:cursor-not-allowed"
           title={t('comments.emojiRefresh')}
           aria-label={t('comments.emojiRefresh')}
           disabled={loading || refreshing}
@@ -428,7 +428,8 @@
     background: color-mix(in srgb, var(--link-color) 12%, transparent);
     color: var(--link-color);
   }
-  .emoji-hoverable:hover {
+  .emoji-hoverable:hover,
+  .emoji-hoverable:active {
     background-color: color-mix(in srgb, var(--text-color) 12%, transparent);
   }
   /*

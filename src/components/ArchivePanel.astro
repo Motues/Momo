@@ -95,7 +95,7 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
                                     {formatMonthDay(post.data.pubDate, currentLang)}
                                 </span>
 
-                                <span class="text-lg group-hover:pl-2 group-hover:text-[var(--link-color)] group-hover:font-bold transition-[padding-left,color,font-weight] duration-200 flex-1 group-active:text-[var(--link-color)]">
+                                <span class="text-lg group-hover:pl-2 group-hover:text-[var(--link-color)] group-hover:font-bold group-active:text-[var(--link-color)] transition-[padding-left,color,font-weight] duration-200 flex-1">
                                     <span data-post-title>
                                         {post.private && (
                                             <svg
@@ -182,7 +182,8 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
         transition: color var(--momo-t-fast) var(--momo-ease-out);
     }
 
-    .archive-year-toggle:hover {
+    .archive-year-toggle:hover,
+    .archive-year-toggle:active {
         color: var(--link-color);
     }
 
