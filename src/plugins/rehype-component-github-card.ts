@@ -42,6 +42,8 @@ export function GithubCardComponent(
     h('div', { class: 'github-logo' }),
   ]);
 
+  const nMeta = h('div', { class: 'gc-meta' }, [nLicense, nLanguage]);
+
   const nScript = h(
     `script#${cardUuid}-script`,
     { type: 'text/javascript' },
@@ -104,7 +106,7 @@ export function GithubCardComponent(
     [
       nTitle,
       nDescription,
-      h('div', { class: 'gc-infobar' }, [nStars, nForks, nLicense, nLanguage]),
+      h('div', { class: 'gc-infobar' }, [nStars, nForks, nMeta]),
       nScript,
     ],
   );
