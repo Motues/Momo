@@ -116,11 +116,28 @@ const t = i18nit(currentLang);
   .lightbox-tools {
     display: inline-flex;
     align-items: center;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--momo-glass-border-color);
     border-radius: var(--momo-radius-lg);
-    background: var(--surface-color);
+    background: var(--momo-glass-bg-strong);
+    -webkit-backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
     box-shadow: var(--momo-shadow-md);
     pointer-events: auto;
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    .lightbox-counter,
+    .lightbox-tools {
+      backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .lightbox-counter,
+    .lightbox-tools {
+      background: var(--surface-color);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 
   .lightbox-counter {
@@ -161,7 +178,8 @@ const t = i18nit(currentLang);
       color var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .lightbox-btn:not([disabled]):hover {
+  .lightbox-btn:not([disabled]):hover,
+  .lightbox-btn:not([disabled]):active {
     background: var(--surface-color-hover);
     color: var(--text-color);
   }
@@ -202,7 +220,8 @@ const t = i18nit(currentLang);
       opacity var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .lightbox-nav:not([disabled]):hover {
+  .lightbox-nav:not([disabled]):hover,
+  .lightbox-nav:not([disabled]):active {
     background: rgba(255, 255, 255, 0.26);
     opacity: 1;
   }

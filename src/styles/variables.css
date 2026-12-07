@@ -139,6 +139,14 @@
   --momo-radius-xl: 16px; /* 弹窗、抽屉、大容器 */
   --momo-radius-pill: 999px;
 
+  /* ---------- 毛玻璃 ---------- */
+   --momo-glass-bg: rgba(255, 255, 255, 0.55);
+  --momo-glass-bg-strong: rgba(255, 255, 255, 0.82);
+  --momo-glass-border-color: rgba(0, 0, 0, 0.12);
+  --momo-glass-code-bg: rgba(255, 255, 255, 0.14);
+  --momo-glass-code-border-color: rgba(255, 255, 255, 0.24);
+  --momo-glass-blur: 12px;
+
   /* ---------- 阴影 ---------- */
   --momo-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
   --momo-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04),
@@ -213,6 +221,13 @@
 
   /* 深色下阴影靠黑色叠加，不能用白色 */
   --shadow-color: rgba(0, 0, 0, 0.55);
+
+  /* 毛玻璃：表面色随主题翻转，代码块上的白色叠加保持不变 */
+  --momo-glass-bg: rgba(20, 20, 20, 0.55);
+  --momo-glass-bg-strong: rgba(20, 20, 20, 0.72);
+  --momo-glass-border-color: rgba(255, 255, 255, 0.16);
+  --momo-glass-code-bg: rgba(255, 255, 255, 0.14);
+  --momo-glass-code-border-color: rgba(255, 255, 255, 0.24);
 
   --link-color: #57ace7;
   /* 深色下链接文字用亮蓝（#0a0a0a 上 7.98:1），底色必须压暗：--accent-bg 上压白字 7.22:1 */

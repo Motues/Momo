@@ -190,13 +190,13 @@ if (typeof window !== 'undefined') {
     left: 50%;
     transform: translateX(-50%) translateY(20px);
     
-    background-color: rgba(255, 255, 255, 0.7);
-    -webkit-backdrop-filter: blur(10px);
+    background-color: var(--momo-glass-bg-strong);
+    -webkit-backdrop-filter: blur(var(--momo-glass-blur));
     
-    color: #1a1a1a;
+    color: var(--text-color);
     padding: 10px 20px;
     border-radius: 12px;
-    border: 1px solid var(--button-border-color);
+    border: 1px solid var(--momo-glass-border-color);
     font-size: 0.9rem;
     font-weight: 500;
     z-index: 10000;
@@ -207,7 +207,7 @@ if (typeof window !== 'undefined') {
     transition: opacity var(--momo-t-slow) var(--momo-ease-out),
                 transform var(--momo-t-slow) var(--momo-ease-out),
                 visibility var(--momo-t-slow);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--momo-shadow-lg);
     white-space: nowrap;
     pointer-events: none;
   }
@@ -216,7 +216,15 @@ if (typeof window !== 'undefined') {
      构建压缩器会把两者当同一属性合并、只保留后写的，标准版会被删掉 */
   @supports (backdrop-filter: blur(1px)) {
     :global(#theme-toast) {
-      backdrop-filter: blur(10px);
+      backdrop-filter: blur(var(--momo-glass-blur));
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :global(#theme-toast) {
+      background-color: var(--surface-color);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
   }
 
@@ -224,13 +232,6 @@ if (typeof window !== 'undefined') {
     opacity: 1;
     visibility: visible;
     transform: translateX(-50%) translateY(0);
-  }
-
-  :global(html[data-theme="dark"] #theme-toast) {
-    background-color: rgba(30, 30, 30, 0.7);
-    border: 1px solid var(--button-border-color);
-    color: #eeeeee;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   }
     
 </style>

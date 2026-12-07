@@ -82,11 +82,10 @@ if (profileConfig.indexPage) {
 ---
 
 <div id="main-header" class="fixed top-0 left-0 right-0 z-50 transition-transform duration-300 ease-in-out md:relative md:translate-y-0">
-<!-- id="header-bar"：logo + 工具按钮这一条；照片封面时由 PhotoCover.astro 整条切白，是稳定钩子 -->
 <div id="header-bar" class="flex items-center pt-2 md:py-4 text-[var(--text-color)] max-w-[var(--header-width)] mx-auto">
     <div class="pr-4 py-2 z-30 header-logo">
         <a href={ indexPage } >
-            <span class="text-3xl font-bold hover:opacity-60 transition-opacity">{ siteConfig.title }</span>
+            <span class="text-3xl font-bold hover:opacity-60 active:opacity-60 transition-opacity">{ siteConfig.title }</span>
         </a>
     </div>
     
@@ -102,12 +101,12 @@ if (profileConfig.indexPage) {
             
           <div id="language-menu" data-default-locale={i18n?.defaultLocale || 'zh-cn'} class="momo-menu hidden absolute right-0 mt-2 w-30 z-50">
               <div class="py-1 text-right">
-                  <a data-lang="zh-cn" href={getLocalePath("/", "zh-cn")} class={`lang-option block mx-2 my-1 p-2 text-sm rounded ${
+                  <a data-lang="zh-cn" href={getLocalePath("/", "zh-cn")} class={`lang-option block mx-2 my-1 p-2 text-sm rounded active:bg-[var(--button-hover-color)] ${
                     currentLang === "zh-cn" ? "bg-[var(--button-hover-color)]" : "hover:bg-[var(--button-hover-color)]"}`}>
                     <span class={`lang-dot mr-2 ${currentLang === "zh-cn" ? "" : "hidden"}`}><Icon name="fa6-solid:circle" class="w-2 h-2 inline" /></span>
                     简体中文
                   </a>
-                  <a data-lang="en" href={getLocalePath("/", "en")} class={`lang-option block mx-2 my-1 p-2 text-sm rounded ${
+                  <a data-lang="en" href={getLocalePath("/", "en")} class={`lang-option block mx-2 my-1 p-2 text-sm rounded active:bg-[var(--button-hover-color)] ${
                     currentLang === "en" ? "bg-[var(--button-hover-color)]" : "hover:bg-[var(--button-hover-color)]"}`}>
                     <span class={`lang-dot mr-2 ${currentLang === "en" ? "" : "hidden"}`}><Icon name="fa6-solid:circle" class="w-2 h-2 inline" /></span>
                     English
@@ -126,9 +125,7 @@ if (profileConfig.indexPage) {
 </div>
 
     <div id="nav-bar" class="hidden md:flex absolute left-1/2 top-0 transform -translate-x-1/2  justify-center items-center text-lg font-bold my-5 z-100">
-        <!-- 顶部没有描边、没有底色，只有文字与当前页色块；border 宽度一直保留 1px，只把颜色设透明 -->
         <div id="nav-bar-list" class="transition relative z-10 flex max-w-max flex-1 items-center justify-center rounded-xl p-2 border">
-          <!-- 当前页底色块：纯装饰（aria-hidden），位置与尺寸由 moveNavIndicator 写入 -->
           <div id="nav-indicator" aria-hidden="true"></div>
           <a href={ indexPage } data-i18n-path="/" data-i18n-labels={JSON.stringify(i18nLabels("header.home"))} aria-current={isCurrentPage(indexPage) ? 'page' : undefined} class={navLinkClass}>
               <span data-i18n-text>{t("header.home")}</span>
@@ -191,7 +188,7 @@ if (profileConfig.indexPage) {
         <div class="mt-2">
         <div class="w-[90%] mx-auto border-t border-[var(--button-border-color)]"></div>
         <div class="px-2 pt-1 pb-3">
-            <button id="mobile-category-toggle" aria-expanded="false" data-i18n-labels={JSON.stringify(i18nLabels("category"))} class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg hover:bg-[var(--button-hover-color)] transition-colors">
+            <button id="mobile-category-toggle" aria-expanded="false" data-i18n-labels={JSON.stringify(i18nLabels("category"))} class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors">
                 <span class="flex items-center gap-3 text-[var(--text-color)]">
                     <Icon name="fa6-solid:tags" class="w-4 h-4 opacity-70" />
                     <span data-i18n-text>{t("category")}</span>
@@ -199,7 +196,6 @@ if (profileConfig.indexPage) {
                 <Icon id="mobile-category-chevron" name="fa6-solid:chevron-down" class="w-4 h-4 opacity-70 transition-transform duration-300" />
             </button>
 
-            <!-- data-archives：同步脚本用它拼「取消筛选」的链接（带当前语言前缀） -->
             <div id="mobile-category-list" data-archives={archivesPage} class="overflow-hidden transition-[max-height] duration-300 ease-in-out" style="max-height: 0px">
                 <ul class="flex flex-wrap gap-2 px-3 pt-3 pb-1">
                     {categories.map(cat => {
@@ -255,12 +251,12 @@ if (profileConfig.indexPage) {
     #main-header {
       background-color: color-mix(in srgb, var(--bg-color) 40%, transparent);
       /* ⚠️ 标准 backdrop-filter 必须单独放进 @supports：压缩器会与 -webkit- 版合并、只留后写的 */
-      -webkit-backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(var(--momo-glass-blur));
       border-bottom: 1px solid color-mix(in srgb, var(--button-border-color) 10%, transparent);
     }
     @supports (backdrop-filter: blur(1px)) {
       #main-header {
-        backdrop-filter: blur(12px);
+        backdrop-filter: blur(var(--momo-glass-blur));
       }
     }
 
@@ -291,11 +287,11 @@ if (profileConfig.indexPage) {
     background-color: color-mix(in srgb, var(--bg-color) calc(var(--nav-chrome, 1) * 15%), transparent);
     box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow-color) calc(var(--nav-chrome, 1) * 100%), transparent);
     /* ⚠️ 同 #main-header：标准属性必须单独放进 @supports */
-    -webkit-backdrop-filter: blur(calc(12px * var(--nav-chrome, 1)));
+    -webkit-backdrop-filter: blur(calc(var(--momo-glass-blur) * var(--nav-chrome, 1)));
   }
   @supports (backdrop-filter: blur(1px)) {
     #nav-bar-list {
-      backdrop-filter: blur(calc(12px * var(--nav-chrome, 1)));
+      backdrop-filter: blur(calc(var(--momo-glass-blur) * var(--nav-chrome, 1)));
     }
   }
 
@@ -334,12 +330,14 @@ if (profileConfig.indexPage) {
     }
   }
 
-  /* 悬停只变色：底色归色块，当前页不再跳色 */
-  #nav-bar-list a[data-i18n-path]:hover {
+  /* 悬停 / 按下只变色：底色归色块，当前页不再跳色 */
+  #nav-bar-list a[data-i18n-path]:hover,
+  #nav-bar-list a[data-i18n-path]:active {
     color: var(--link-color);
   }
 
-  #nav-bar-list a[aria-current="page"]:hover {
+  #nav-bar-list a[aria-current="page"]:hover,
+  #nav-bar-list a[aria-current="page"]:active {
     color: inherit;
   }
 
