@@ -67,6 +67,17 @@ Momo 的视觉说明书。站内版本在 [`/design`](https://momo.motues.top/de
 
 选中文字与滚动条：`--selection-bg-color` / `--selection-text-color`、`--scrollbar-thumb` / `--scrollbar-thumb-hover` / `--scrollbar-track`。
 
+### 2.5 毛玻璃
+
+| Token | 浅色 | 深色 | 用途 |
+| --- | --- | --- | --- |
+| `--momo-glass-bg` | `rgba(255, 255, 255, .55)` | `rgba(20, 20, 20, .55)` | 悬浮工具层底色（Mermaid 工具条 / 浮窗顶栏 / Fab 按钮） |
+| `--momo-glass-bg-strong` | `rgba(255, 255, 255, .82)` | `rgba(20, 20, 20, .72)` | 需要更高可读性的面板（灯箱工具条、主题提示） |
+| `--momo-glass-border-color` | `rgba(0, 0, 0, .12)` | `rgba(255, 255, 255, .16)` | 毛玻璃描边 |
+| `--momo-glass-code-bg` | `rgba(255, 255, 255, .14)` | 同左 | 代码块复制按钮底色（代码块默认是深色主题） |
+| `--momo-glass-code-border-color` | `rgba(255, 255, 255, .24)` | 同左 | 复制按钮描边 |
+| `--momo-glass-blur` | `12px` | 同左 | 毛玻璃模糊半径 |
+
 ## 3. 排版
 
 ### 3.1 字体栈
@@ -130,7 +141,7 @@ Tailwind 的 `p-4` / `gap-6` 与这把尺子同源（1 单位 = 4px），可以�
 | `--momo-radius-md` | 8px | 按钮（含小号 `--sm`）、输入框、代码块、页码、列表行（`.momo-row`） |
 | `--momo-radius-lg` | 12px | 卡片、目录面板、下拉菜单 |
 | `--momo-radius-xl` | 16px | 弹窗、抽屉、大容器 |
-| `--momo-radius-pill` | 999px | 胶囊、头像、GitHub 卡片的语言 / 协议标记 |
+| `--momo-radius-pill` | 999px | 胶囊、头像 |
 
 规则：同一类元素只允许一种圆角。卡片不再混用 `rounded` / `rounded-xl` / `rounded-2xl`；按钮不再出现 `rounded-md` 与 `rounded-full` 并存。评论区的输入框 / 文本域 / 按钮（含预览框、回复表单与表情面板）统一用 `--momo-radius-sm`（6px），不再沿用原博客的 4px 圆角。
 
@@ -155,7 +166,7 @@ Tailwind 的 `p-4` / `gap-6` 与这把尺子同源（1 单位 = 4px），可以�
 | `--momo-t-fast` | 140ms | 颜色、hover、focus |
 | `--momo-t-base` | 220ms | 位移、卡片、下拉、入场 |
 | `--momo-t-slow` | 360ms | 长过渡、列表错峰 |
-| `--momo-t-press` | 90ms | 按下反馈（只在 `:active`） |
+| `--momo-t-press` | 90ms | 按下变色（只在 `:active`） |
 | `--momo-t-reveal` | 800ms | 入场：卡片 pop / 正文 rise |
 | `--momo-t-reveal-row` | 480ms | 入场：列表 / 拼图逐行 |
 
@@ -176,6 +187,8 @@ Tailwind 的 `p-4` / `gap-6` 与这把尺子同源（1 单位 = 4px），可以�
 - 入场动画是自研的（`src/utils/client/reveal.ts` + `src/styles/global.css`），不依赖第三方库：元素在 HTML 里声明 `data-reveal="pop" | "rise"`，脚本只在合适时机加 `.is-revealed`；正文块的直接子元素由 CSS 结构性隐藏后逐个显现，**不要再往正文里手写 `data-reveal`**（会先闪一下再藏起来）。列表与图片拼图按行入场（逐行等自己进入视口），评论区只让顶层评论整串入场、回复跟随根评论一起出现。
 - 换页（swup）后的显现必须等 `html.is-changing` / `is-animating` 消失：在那之前 `scrollTo(0)` 还没执行、整页也还在淡入，动画会播在看不见的地方。
 - 文字颜色只换色，不加回弹。
+- 所有可交互元素（链接、按钮、卡片、标签、目录、搜索、灯箱等）在 hover 之外必须同时写 `:active`，移动端按下才有反馈；纯装饰 hover（表格行、拼图缩放、剧透）除外。
+- **按下只变色**：`:active` 里不写 `transform` / `scale` / `translate`，也不改 padding、字重等任何几何。缩放会把按钮里的图标一起重栅格化，落定时抗锯齿对齐点变化，看起来就是「图标小位移」；颜色用 `--momo-t-press` 更快到位。
 - 关心 `backdrop-filter` 的元素，显隐动画不能靠祖先 `opacity`（会让毛玻璃整帧失效），要做在元素自己身上。
 - `prefers-reduced-motion: reduce` 时位移与循环动画停止，颜色变化保留。
 

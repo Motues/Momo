@@ -67,6 +67,17 @@ Four semantic families, each with a main color + soft surface (plus a title colo
 
 Selection and scrollbars: `--selection-bg-color` / `--selection-text-color`, `--scrollbar-thumb` / `--scrollbar-thumb-hover` / `--scrollbar-track`.
 
+### 2.5 Glass
+
+| Token | Light | Dark | Usage |
+| --- | --- | --- | --- |
+| `--momo-glass-bg` | `rgba(255, 255, 255, .55)` | `rgba(20, 20, 20, .55)` | Floating tool-layer fill (Mermaid toolbar / viewer bar / FAB buttons) |
+| `--momo-glass-bg-strong` | `rgba(255, 255, 255, .82)` | `rgba(20, 20, 20, .72)` | Panels needing higher legibility (lightbox toolbar, theme toast) |
+| `--momo-glass-border-color` | `rgba(0, 0, 0, .12)` | `rgba(255, 255, 255, .16)` | Glass border |
+| `--momo-glass-code-bg` | `rgba(255, 255, 255, .14)` | same | Code-block copy button fill (code blocks default to a dark theme) |
+| `--momo-glass-code-border-color` | `rgba(255, 255, 255, .24)` | same | Copy button border |
+| `--momo-glass-blur` | `12px` | same | Glass blur radius |
+
 ## 3. Typography
 
 ### 3.1 Stacks
@@ -130,7 +141,7 @@ Tailwind `p-4` / `gap-6` share the same base (1 unit = 4px) and can be mixed in.
 | `--momo-radius-md` | 8px | Buttons (including `--sm`), fields, code blocks, pagination, list rows (`.momo-row`) |
 | `--momo-radius-lg` | 12px | Cards, TOC panel, dropdown menus |
 | `--momo-radius-xl` | 16px | Modals, drawers, large containers |
-| `--momo-radius-pill` | 999px | Pills, avatars, GitHub card language / license marks |
+| `--momo-radius-pill` | 999px | Pills, avatars |
 
 One radius per class of element. Cards no longer mix `rounded` / `rounded-xl` / `rounded-2xl`; buttons no longer mix `rounded-md` and `rounded-full`. Comment inputs, textareas and buttons (including the preview box, reply form and emoji panel) all use `--momo-radius-sm` (6px); the original 4px radius is gone.
 
@@ -155,7 +166,7 @@ Shadow color always comes from `--shadow-color` (black 15% in light, black 55% i
 | `--momo-t-fast` | 140ms | Color, hover, focus |
 | `--momo-t-base` | 220ms | Movement, cards, dropdown, enter |
 | `--momo-t-slow` | 360ms | Long transitions, list stagger |
-| `--momo-t-press` | 90ms | Press feedback (`:active` only) |
+| `--momo-t-press` | 90ms | Press color (`:active` only) |
 | `--momo-t-reveal` | 800ms | Entrance: card pop / prose rise |
 | `--momo-t-reveal-row` | 480ms | Entrance: list / collage rows |
 
@@ -176,6 +187,8 @@ Rules:
 - Entrance animation is built in (`src/utils/client/reveal.ts` + `src/styles/global.css`), with no third-party dependency: HTML declares `data-reveal="pop" | "rise"` and the script only adds `.is-revealed` at the right time; prose children are hidden structurally by CSS and revealed one by one — **do not hand-write `data-reveal` inside prose** (it would flash visible before hiding). Lists and image collages reveal row by row (each row waits for its own turn in the viewport), and the comment area reveals each top-level thread as a whole, with replies following their root comment.
 - After a swup page change, reveal must wait until `html.is-changing` / `is-animating` is gone: before that `scrollTo(0)` has not run and the page is still fading in, so the animation would play where nobody sees it.
 - Text changes color only, never bounces.
+- Every interactive element (links, buttons, cards, chips, TOC, search, lightbox) must pair its hover style with `:active` so touch gets press feedback; decorative-only hover (table rows, collage zoom, spoilers) is exempt.
+- **Press only changes color**: no `transform` / `scale` / `translate` in `:active`, and no padding, font-weight or any other geometry change. Scaling re-rasterizes the icon inside the button and shifts its antialiasing when it settles, which reads as a small icon displacement; press colors use `--momo-t-press` so they land faster.
 - Elements with `backdrop-filter` must not animate via an ancestor's `opacity` (the blur drops for the whole frame); animate the element itself.
 - Under `prefers-reduced-motion: reduce`, movement and looping animations stop; color changes remain.
 
