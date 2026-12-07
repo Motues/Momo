@@ -35,6 +35,7 @@
   export let parentAuthorName: string = ''; // 记录它在回复谁（移动端拍平后使用）
   export let parentCommentId: string | number | null = null; // 用于锚点跳转的父评论 ID
   export let replySubmittingId: number | null = null;
+  export let verifyReady: boolean = true;
 
   let isMobile = false;
  
@@ -214,6 +215,13 @@
     return chars <= 2000 && words <= 1000;
   }
 
+  $: canSubmitReply =
+    replyAuthor.trim() !== '' &&
+    replyEmail.trim() !== '' &&
+    replyContent.trim() !== '' &&
+    isContentWithinLimit(replyContent) &&
+    verifyReady;
+
   const apiUrl = siteConfig.comments.backendUrl;
 
    function isValidHtml(str: string): boolean {
@@ -277,13 +285,13 @@
     <div class="flex items-center flex-wrap gap-x-2 gap-y-1">
       {#if isDormantUrl}
         <button type="button" data-test="link-dormant-author" data-dormant-trigger
-          class="font-semibold text-[var(--text-color)] hover:text-[var(--link-color)] transition-colors"
+          class="font-semibold text-[var(--text-color)] hover:text-[var(--link-color)] active:text-[var(--link-color)] transition-colors"
           title={t('comments.linkDormantTip')} aria-expanded={showDormantTip}
           on:click={toggleDormantTip}>
           {c.author}
         </button>
       {:else if commentUrl}
-        <a href={commentUrl} target="_blank" rel="noopener noreferrer" class="font-semibold text-[var(--text-color)] hover:text-[var(--link-color)] transition-colors">
+        <a href={commentUrl} target="_blank" rel="noopener noreferrer" class="font-semibold text-[var(--text-color)] hover:text-[var(--link-color)] active:text-[var(--link-color)] transition-colors">
           {c.author}
         </a>
       {:else}
@@ -302,7 +310,7 @@
         <span class="text-sm text-[var(--text-color-70)]">{t('comments.replyTo') || '回复'}</span>
         <a 
           href="#comment-{parentCommentId}" 
-          class="text-sm font-semibold text-[var(--link-color)] hover:underline transition-colors"
+          class="text-sm font-semibold text-[var(--link-color)] hover:underline active:underline transition-colors"
           on:click|preventDefault={(e) => {
           const target = document.getElementById(`comment-${parentCommentId}`);
           if (target) {
@@ -347,7 +355,7 @@
         replyAuthor = author;
         replyEmail = email;
         replyUrl = url;
-      }} class="hover:text-[var(--link-color)]">
+      }} class="hover:text-[var(--link-color)] active:text-[var(--link-color)]">
         {t('comments.reply')}
       </button>
     </div>
@@ -446,15 +454,15 @@
             <div class="flex flex-wrap justify-end gap-2">
             <button type="button" on:click={toggleReplyPreview}
               disabled={!replyContent.trim()}
-              class="rounded-[var(--momo-radius-sm)] px-3 py-1 text-sm text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent">
+              class="rounded-[var(--momo-radius-sm)] px-3 py-1 text-sm text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent">
               {replyShowPreview ? (t('comments.write') || '撰写') : (t('comments.preview') || '预览')}
             </button>
             <button type="button" on:click={() => {
               dispatch('cancel');
-            }} class="rounded-[var(--momo-radius-sm)] px-3 py-1 text-sm text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)]">
+            }} class="rounded-[var(--momo-radius-sm)] px-3 py-1 text-sm text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)]">
               {t('comments.cancel')}
             </button>
-            <button type="submit" disabled={isReplySubmitting || !isContentWithinLimit(replyContent)} class="rounded-[var(--momo-radius-sm)] px-3 py-1 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50">
+            <button type="submit" disabled={isReplySubmitting || !canSubmitReply} class="rounded-[var(--momo-radius-sm)] px-3 py-1 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent">
               {isReplySubmitting ? t('comments.sending') : t('comments.reply')}
             </button>
             </div>
@@ -482,6 +490,7 @@
               {emojiImages}
               {emojiCdnUrls}
               {emojiEnabled}
+              {verifyReady}
               on:emojiSetChange={(e) => dispatch('emojiSetChange', e.detail)}
               depth={depth + 1}
               isFlattened={false}
@@ -521,6 +530,7 @@
               {emojiImages}
               {emojiCdnUrls}
               {emojiEnabled}
+              {verifyReady}
               on:emojiSetChange={(e) => dispatch('emojiSetChange', e.detail)}
               depth={1}
               isFlattened={true}

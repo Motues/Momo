@@ -174,6 +174,15 @@
     return chars <= 2000 && words <= 1000;
   }
 
+  $: verifyReady = !verifyEnabled || verifyTicket !== null;
+
+  $: canSubmit =
+    author.trim() !== '' &&
+    email.trim() !== '' &&
+    content.trim() !== '' &&
+    isContentWithinLimit(content) &&
+    verifyReady;
+
    /** 表情是否可用：后端关闭表情或地址列表为空都算不可用；必须用普通函数读取（`$:` 批量刷新） */
   function emojiUsable(enabled: boolean, cdnUrls: string[]): boolean {
     return enabled && cdnUrls.length > 0;
@@ -546,12 +555,12 @@
             type="button"
             on:click={togglePreview}
             disabled={!showPreview && !content.trim()}
-            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed"
+            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:bg-transparent"
           >
             {showPreview ? t('comments.write') : t('comments.preview')}
           </button>
-          <button type="submit" disabled={submitting || !isContentWithinLimit(content) || (verifyEnabled && verifyTicket === null)}
-            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] disabled:opacity-50">
+          <button type="submit" disabled={submitting || !canSubmit}
+            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:bg-transparent">
             {submitting ? t('comments.sending') : t('comments.send')}
           </button>
         </div>
@@ -582,7 +591,7 @@
           <!-- 入场交给 CommentItem 自己的 data-reveal，这里不要再套 in:fly（两段动画会叠加） -->
           <CommentItem {c} {postSlug} {author} {email} {url} {language} {apiUrl}
             {bloggerBadgeEnabled} {bloggerBadgeText} {adminCommentKeyConfigured} {adminEmailHashes}
-            emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled}
+            emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled} {verifyReady}
             on:emojiSetChange={(e) => (emojiSet = e.detail)}
             on:reply={(e) => setReplyingTo(e.detail)}
             on:cancel={() => setReplyingTo(null)}
