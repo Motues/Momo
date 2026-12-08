@@ -146,24 +146,6 @@ const revealAttrs = siteConfig.theme.AOS
   }
 }
 
-.category-tag {
-  /* ⚠️ 不要用 transition: all：会把 text-shadow 等一起插值 */
-  transition: color var(--momo-t-fast) var(--momo-ease-out),
-              background-color var(--momo-t-fast) var(--momo-ease-out),
-              text-shadow var(--momo-t-fast) var(--momo-ease-out);
-  background-color: transparent;
-  display: inline-block;
-  border-radius: var(--momo-radius-xs);
-  padding: 0.25rem 0.25rem;
-}
-
-.category-tag:hover,
-.category-tag:active {
-  color: var(--link-color);
-  background-color: var(--button-hover-color);
-  text-shadow: 0.5px 0 0 currentColor, -0.5px 0 0 currentColor;
-}
-
 /* ===== 背景图模式：图片作为卡片背景，从右向左非线性渐隐 ===== */
 .postcard-bg-mode {
   position: relative;

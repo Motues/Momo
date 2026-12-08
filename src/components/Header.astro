@@ -90,12 +90,12 @@ if (profileConfig.indexPage) {
     </div>
     
     <div class="ml-auto flex gap-2 pl-4 py-2 justify-end z-30">
-        <button id="search-button" class="press momo-btn momo-icon-btn" aria-label={t("search.label")} data-i18n-aria={JSON.stringify(i18nAria("search.label"))}>
+        <button id="search-button" class="press momo-btn momo-btn--icon" aria-label={t("search.label")} data-i18n-aria={JSON.stringify(i18nAria("search.label"))}>
             <Icon name="fa6-solid:magnifying-glass" class="w-4 h-4" />
         </button>
-        <ThemeIcon class="press momo-btn momo-icon-btn"/>
+        <ThemeIcon class="press momo-btn momo-btn--icon"/>
         {showLanguageSwitcher && <div class="relative">
-            <button id="language-button" class="press momo-btn momo-icon-btn" aria-label={t("a11y.languageSwitcher")} data-i18n-aria={JSON.stringify(i18nAria("a11y.languageSwitcher"))}>
+            <button id="language-button" class="press momo-btn momo-btn--icon" aria-label={t("a11y.languageSwitcher")} data-i18n-aria={JSON.stringify(i18nAria("a11y.languageSwitcher"))}>
                 <Icon name="fa6-solid:globe" class="w-4 h-4" />
             </button>
             
@@ -115,7 +115,7 @@ if (profileConfig.indexPage) {
           </div>
         </div>}
         <div class="relative md:hidden">
-          <button id="mobile-menu-button" class="press momo-btn momo-icon-btn" aria-label={t("a11y.mobileMenu")} aria-expanded="false" aria-controls="mobile-menu-drawer" data-i18n-aria={JSON.stringify(i18nAria("a11y.mobileMenu"))}>
+          <button id="mobile-menu-button" class="press momo-btn momo-btn--icon" aria-label={t("a11y.mobileMenu")} aria-expanded="false" aria-controls="mobile-menu-drawer" data-i18n-aria={JSON.stringify(i18nAria("a11y.mobileMenu"))}>
               <Icon name="fa6-solid:align-justify" class="w-5 h-5" />
           </button>
               
@@ -154,7 +154,7 @@ if (profileConfig.indexPage) {
         
         <div class="flex items-center justify-between p-5 border-b border-[var(--button-border-color)]">
             <span class="text-xl font-bold header-logo">{ siteConfig.title }</span>
-            <button id="mobile-menu-close" class="momo-btn momo-btn--ghost momo-icon-btn" aria-label={t("a11y.closeMenu")} data-i18n-aria={JSON.stringify(i18nAria("a11y.closeMenu"))}>
+            <button id="mobile-menu-close" class="momo-btn momo-btn--ghost momo-btn--icon" aria-label={t("a11y.closeMenu")} data-i18n-aria={JSON.stringify(i18nAria("a11y.closeMenu"))}>
                 <Icon name="fa6-solid:xmark" class="w-5 h-5" />
             </button>
         </div>

@@ -123,8 +123,8 @@
     pointer-events: none;
   }
 
-  /* 纯图标按钮：顶栏搜索 / 主题 / 语言、弹窗关闭等 */
-  .momo-icon-btn {
+  /* 纯图标按钮 */
+  .momo-btn--icon {
     width: 40px;
     height: 40px;
     padding: 0;
@@ -200,6 +200,26 @@
     font-family: inherit;
     font-size: var(--momo-font-size-xs);
     line-height: 1.5;
+  }
+
+  .category-tag {
+    display: inline-block;
+    padding: var(--momo-space-1);
+    border-radius: var(--momo-radius-xs);
+    background-color: transparent;
+    transition:
+      color var(--momo-t-fast) var(--momo-ease-out),
+      background-color var(--momo-t-fast) var(--momo-ease-out),
+      text-shadow var(--momo-t-fast) var(--momo-ease-out);
+  }
+
+  .category-tag:hover,
+  .category-tag:active {
+    color: var(--link-color);
+    background-color: var(--surface-color-hover);
+    /* 用 text-shadow 模拟加粗，字宽不跳 */
+    text-shadow: 0.5px 0 0 currentColor, -0.5px 0 0 currentColor;
+    transition-duration: var(--momo-t-press);
   }
 
   /* ---------------- 表单 ---------------- */
