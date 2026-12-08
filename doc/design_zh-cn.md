@@ -354,6 +354,7 @@ Markdown 插件生成的卡片与行内语法，样式都在 `markdown.css`：
 | `src/styles/components.css` | 公共组件类 |
 | `src/styles/global.css` | 基础规则、按压、入场动画、减少动效 |
 | `src/styles/markdown.css` | 正文排版（与 CMS 预览对应） |
+| `src/styles/mermaid-viewer.css` | Mermaid 放大浮窗（只有带图表的页面按需加载，CMS 预览内联同一份） |
 | `src/styles/design.css` | `/design` 规范页专用 |
 | `src/components/design/DesignSpec.astro` | 规范页结构与中英文文案 |
 | `src/pages/[...locale]/design.astro` | 规范页唯一入口（`/design` / `/en/design` 由 locale 路由生成） |

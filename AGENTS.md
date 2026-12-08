@@ -35,7 +35,7 @@ See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-exp
 | `src/plugins/` | All remark / rehype plugins (`image-size.ts` is collage-only) |
 | `src/layouts/`, `src/components/` | `Layout.astro` (head / SEO / global scripts) and page components (`Header.astro`, `Cover.astro`, `PhotoCover.astro`, `misc/`, `control/`) |
 | `src/utils/` | Grouped by domain: `client/` (page init / scroll / reveal / notify), `content/` (collections / RSS / markdown / time), `image/` (cover / LQIP / responsive / avatar), `page/` (archive / TOC), `private/`, `site/` (SEO / URL / locale) — plus `memos/` and `search/` |
-| `src/styles/` | `variables.css` (tokens), `components.css` (shared classes), `markdown.css` (prose), `design.css` (design page) |
+| `src/styles/` | `variables.css` (tokens), `components.css` (shared classes), `markdown.css` (prose), `mermaid-viewer.css` (Mermaid), `design.css` (design page) |
 | `src/i18n/` | `key.ts` is the translation contract; language files live in `language/` |
 | `script/` | Zero-dependency CLI, the `pnpm cms` launcher, and the post-build step chain (entry + its step scripts) |
 | `cms/` | Separate package: `server/` (Hono) + `src/` (TypeScript SPA) |
@@ -67,7 +67,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | ` ```js title="a.js" {3} ins={4} ` | Code block: `title` / line highlight / diff / line numbers / collapse / wrap |
 
 - The preview updates **incrementally** (new body HTML is patched into the live iframe document), so plugin output must be stable: components with random ids need a stable attribute on their root node (`data-repo` / `data-song-id`).
-- Preview styles come from the blog itself (`variables.css` + `markdown.css` are inlined); `cms/server/prose.css` only holds the preview document's own layout and the drag styles.
+- Preview styles come from the blog itself (`variables.css` + `markdown.css` + `mermaid-viewer.css` are inlined); `cms/server/prose.css` only holds the preview document's own layout and the drag styles.
 
 ## Configuration & i18n
 

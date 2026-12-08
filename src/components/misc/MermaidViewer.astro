@@ -5,19 +5,35 @@ import i18nit from '@i18n/translation';
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
 const t = i18nit(currentLang);
 
-// 正文里的内联工具条由客户端脚本动态生成，文案统一从这里读，避免在脚本里再维护一份翻译
-const labels = JSON.stringify({
-    viewer: t('a11y.diagramViewer'),
-    expand: t('a11y.expandDiagram'),
-    close: t('a11y.closeDiagram'),
-    zoomIn: t('a11y.zoomIn'),
-    zoomOut: t('a11y.zoomOut'),
-    reset: t('a11y.resetZoom'),
-    codeView: t('a11y.codeView'),
-    diagramView: t('a11y.diagramView'),
-    showCode: t('a11y.showCode'),
-    showDiagram: t('a11y.showDiagram'),
-});
+// 正文里的内联工具条由客户端脚本动态生成，文案统一从这里读，避免在脚本里再维护一份翻译。
+// 浮窗在 swup 容器外、换页与换语言都不重建：把每种语言的文案一起渲染进 data 属性，
+// 由 src/utils/client/mermaid.ts 按当前地址挑一份（与 Header / Search 的做法一致）。
+const localeCodes: string[] = (i18n?.locales ?? [currentLang]).map((locale) =>
+    typeof locale === 'string' ? locale : locale.path,
+);
+
+const labels = JSON.stringify(
+    Object.fromEntries(
+        localeCodes.map((code) => {
+            const tr = i18nit(code);
+            return [
+                code,
+                {
+                    viewer: tr('a11y.diagramViewer'),
+                    expand: tr('a11y.expandDiagram'),
+                    close: tr('a11y.closeDiagram'),
+                    zoomIn: tr('a11y.zoomIn'),
+                    zoomOut: tr('a11y.zoomOut'),
+                    reset: tr('a11y.resetZoom'),
+                    codeView: tr('a11y.codeView'),
+                    diagramView: tr('a11y.diagramView'),
+                    showCode: tr('a11y.showCode'),
+                    showDiagram: tr('a11y.showDiagram'),
+                },
+            ];
+        }),
+    ),
+);
 ---
 
 <div

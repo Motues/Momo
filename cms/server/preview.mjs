@@ -271,9 +271,10 @@ preview.post('/', async (c) => {
     return c.json({ error: e?.message || String(e) }, 400)
   }
 
-  const [tokensCss, markdownCss] = await Promise.all([
+  const [tokensCss, markdownCss, viewerCss] = await Promise.all([
     readBlogStyle('variables.css'),
     readBlogStyle('markdown.css'),
+    readBlogStyle('mermaid-viewer.css'),
   ])
 
   // 文档外壳的指纹：样式 / 字体 / 主题脚本变了，前端才需要重写 srcdoc 重建文档；
@@ -284,6 +285,7 @@ preview.post('/', async (c) => {
     .update(katexCss)
     .update(tokensCss)
     .update(markdownCss)
+    .update(viewerCss)
     .update(proseCss)
     .update(previewMermaidScript)
     .digest('hex')
@@ -295,7 +297,7 @@ preview.post('/', async (c) => {
     PREVIEW_THEME_SCRIPT +
     PREVIEW_FONT_LINKS +
     `<style>${katexCss}</style>` +
-    `<style>${tokensCss}\n${markdownCss}\n${proseCss}</style></head>` +
+    `<style>${tokensCss}\n${markdownCss}\n${viewerCss}\n${proseCss}</style></head>` +
     `<body><article class="markdown-content">${html}</article>` +
     // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
     `<script>${previewDragScript}</script>` +

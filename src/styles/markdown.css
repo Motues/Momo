@@ -1412,6 +1412,24 @@ momo-encrypt-body {
   }
 }
 
+@media (max-width: 776px) {
+  .mermaid-diagram.is-wide .mermaid-diagram-canvas {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    text-align: left;
+    scrollbar-width: none;
+  }
+
+  .mermaid-diagram.is-wide .mermaid-diagram-canvas::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mermaid-diagram.is-wide:not(.is-zoomed) .mermaid-diagram-canvas {
+    touch-action: pan-x pan-y;
+  }
+}
+
 .markdown-content .mermaid-diagram .mermaid-diagram-source {
   margin: 0;
   padding: var(--momo-space-4);
@@ -1449,163 +1467,10 @@ momo-encrypt-body {
   border-color: var(--error-color);
 }
 
-/* ----------------------------------------------------------------------------
- * Mermaid 放大浮窗（结构见 src/components/misc/MermaidViewer.astro）
- * 样式放在这里而不是组件里：CMS 预览内联的就是这个文件，两边必须同一份。
- * -------------------------------------------------------------------------- */
-.mermaid-viewer {
-  position: fixed;
-  inset: 0;
-  z-index: var(--momo-z-lightbox);
-  background: var(--bg-color);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.mermaid-viewer[hidden] {
-  display: none;
-}
-
-.mermaid-viewer-stage {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* 顶部留出工具条的位置 */
-  padding: 72px var(--momo-space-4) var(--momo-space-4);
-  overflow: hidden;
-  touch-action: none;
-  cursor: grab;
-}
-
-.mermaid-viewer-stage.is-dragging {
-  cursor: grabbing;
-}
-
-.mermaid-viewer-content {
-  flex: none;
-  transform-origin: center center;
-}
-
-.mermaid-viewer-content.is-animating {
-  transition: transform var(--momo-t-base) var(--momo-ease-out);
-}
-
-.mermaid-viewer-content svg {
-  display: block;
-}
-
-.mermaid-viewer-bar {
-  position: absolute;
-  top: var(--momo-space-4);
-  right: var(--momo-space-4);
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 5px;
-  border: 1px solid var(--momo-glass-border-color);
-  border-radius: var(--momo-radius-lg);
-  background: var(--momo-glass-bg);
-  -webkit-backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
-  box-shadow: var(--momo-shadow-md);
-}
-
-@supports (backdrop-filter: blur(1px)) {
-  .mermaid-viewer-bar {
-    backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .mermaid-viewer-bar {
-    background: var(--surface-color);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-.mermaid-viewer-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: var(--momo-radius-md);
-  background: transparent;
-  color: var(--text-color-70);
-  cursor: pointer;
-  transition:
-    background var(--momo-t-fast) var(--momo-ease-out),
-    color var(--momo-t-fast) var(--momo-ease-out);
-}
-
-.mermaid-viewer-btn:hover,
-.mermaid-viewer-btn:active {
-  background: var(--surface-color-hover);
-  color: var(--text-color);
-}
-
-/* 按下只变色（颜色更快到位），不缩放 */
-.mermaid-viewer-btn:active {
-  transition-duration: var(--momo-t-press);
-}
-
-.mermaid-viewer-btn:disabled {
-  background: transparent;
-  color: var(--text-color-70);
-  opacity: 0.3;
-  cursor: default;
-}
-
-.mermaid-viewer-btn:focus-visible {
-  outline: 2px solid var(--link-color);
-  outline-offset: 1px;
-}
-
-.mermaid-viewer-btn svg {
-  width: 18px;
-  height: 18px;
-  pointer-events: none;
-}
-
-.mermaid-viewer-zoom {
-  min-width: 3.4em;
-  text-align: center;
-  font-family: var(--momo-font-mono);
-  font-size: var(--momo-font-size-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-color-70);
-}
-
-.mermaid-viewer-divider {
-  width: 1px;
-  height: 18px;
-  margin: 0 2px;
-  background: var(--border-color);
-}
-
-@media (max-width: 776px) {
-  .mermaid-viewer-stage {
-    padding: 64px var(--momo-space-2) var(--momo-space-2);
-  }
-
-  .mermaid-viewer-bar {
-    top: var(--momo-space-2);
-    right: var(--momo-space-2);
-  }
-
-  .mermaid-viewer-btn {
-    width: 26px;
-    height: 26px;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .mermaid-diagram.is-zooming .mermaid-diagram-canvas svg,
-  .mermaid-diagram-tools,
-  .mermaid-viewer-content.is-animating {
+  .mermaid-diagram-tools {
     transition: none;
   }
 }

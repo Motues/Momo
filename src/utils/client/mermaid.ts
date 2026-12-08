@@ -2,6 +2,7 @@
  * 正文 Mermaid 图表的客户端渲染与缩放。
  */
 import type { MermaidConfig } from 'mermaid';
+import { currentLangFromUrl } from '@utils/site/locale';
 import { lockPageScroll, unlockPageScroll } from './scrollLock';
 
 type MermaidModule = typeof import('mermaid');
@@ -51,10 +52,33 @@ function readLabels(): Labels {
     const raw = root?.dataset.labels;
     if (!raw) return FALLBACK_LABELS;
     try {
-        return { ...FALLBACK_LABELS, ...(JSON.parse(raw) as Partial<Labels>) };
+        const parsed = JSON.parse(raw) as Labels | Record<string, Partial<Labels>>;
+        // 单份文案（旧格式）：直接合并
+        if (typeof (parsed as Labels).viewer === 'string') {
+            return { ...FALLBACK_LABELS, ...(parsed as Partial<Labels>) };
+        }
+        // 按语言分组：浮窗在 swup 容器外，换语言后必须按当前地址重新挑一份
+        const groups = parsed as Record<string, Partial<Labels>>;
+        const current = groups[currentLangFromUrl()] ?? groups[Object.keys(groups)[0]];
+        return { ...FALLBACK_LABELS, ...(current ?? {}) };
     } catch {
         return FALLBACK_LABELS;
     }
+}
+
+/** 浮窗顶栏是服务端渲染的，换语言后按当前文案重写 aria-label / title */
+function applyViewerLabels(root: HTMLElement): void {
+    root.setAttribute('aria-label', labels.viewer);
+    const apply = (action: string, label: string, suffix: string) => {
+        const button = root.querySelector<HTMLButtonElement>(`[data-act="${action}"]`);
+        if (!button) return;
+        button.setAttribute('aria-label', label);
+        button.title = `${label}${suffix}`;
+    };
+    apply('zoom-out', labels.zoomOut, ' (-)');
+    apply('zoom-in', labels.zoomIn, ' (+)');
+    apply('reset', labels.reset, ' (0)');
+    apply('close', labels.close, ' (Esc)');
 }
 
 /* -------------------------------------------------------------------------- */
@@ -75,6 +99,9 @@ const ICONS = {
 const INLINE_MIN_ZOOM = 1;
 const INLINE_MAX_ZOOM = 6;
 const INLINE_STEP = 1.5;
+/** 视口窄于这个值时，宽图不再缩到屏宽（见 syncDiagramWidth） */
+const WIDE_VIEWPORT = '(max-width: 776px)';
+const wideViewport = window.matchMedia(WIDE_VIEWPORT);
 /** 浮窗的缩放范围：1 = 适应屏幕（即开启时的比例） */
 const VIEWER_MIN_ZOOM = 0.5;
 const VIEWER_MAX_ZOOM = 8;
@@ -95,6 +122,27 @@ const prefersReducedMotion = () =>
 function loadMermaid(): Promise<MermaidApi> {
     mermaidPromise ??= import('mermaid').then((module) => module.default);
     return mermaidPromise;
+}
+
+/**
+ * 浮窗样式按需加载：浮窗 DOM 全站都在（要留在 swup 容器外），但只有带图表的页面才用得到，
+ * 首页 / 归档 / 404 不必为它多下一份 CSS。
+ * 用 `?inline` 把处理好的 CSS 当字符串异步取回来再插 <style>：直接动态 import CSS 文件会依赖
+ * Vite 生成异步 CSS 资源，Astro 的产物里那条链路不落地（chunk 里只剩一个 404 的引用）。
+ */
+let viewerStylesPromise: Promise<unknown> | null = null;
+function loadViewerStyles(): void {
+    viewerStylesPromise ??= import('@styles/mermaid-viewer.css?inline')
+        .then((module) => {
+            if (document.querySelector('style[data-mermaid-viewer-style]')) return;
+            const style = document.createElement('style');
+            style.dataset.mermaidViewerStyle = '';
+            style.textContent = module.default;
+            document.head.append(style);
+        })
+        .catch((error) => {
+            console.error('[mermaid] 浮窗样式加载失败', error);
+        });
 }
 
 function cssVar(name: string, fallback: string): string {
@@ -213,6 +261,29 @@ function canvasOf(figure: HTMLElement): HTMLElement | null {
 
 function svgOf(figure: HTMLElement): SVGSVGElement | null {
     return canvasOf(figure)?.querySelector<SVGSVGElement>('svg') ?? null;
+}
+
+/**
+ * 窄屏宽图：Mermaid 会把整张图缩到容器宽度，流程图 / 甘特图在手机上因此被压得看不清。
+ * 这里保留 Mermaid 算出的设计宽度（max-width），超出时在卡片内横向滑动，而不是继续等比缩小。
+ */
+function syncDiagramWidth(figure: HTMLElement): void {
+    const canvas = canvasOf(figure);
+    const svg = svgOf(figure);
+    if (!canvas || !svg) return;
+    const natural = parseFloat(svg.style.maxWidth) || svg.viewBox?.baseVal.width || 0;
+    if (!natural) return;
+    const style = getComputedStyle(canvas);
+    const available = Math.max(
+        1,
+        figure.clientWidth -
+            (parseFloat(style.paddingLeft) || 0) -
+            (parseFloat(style.paddingRight) || 0),
+    );
+    const wide = wideViewport.matches && natural > available + 1;
+    figure.classList.toggle('is-wide', wide);
+    // 锁住设计宽度；回到桌面或窄图时清掉内联宽度，交还给 width="100%" + max-width
+    svg.style.width = wide ? `${natural}px` : '';
 }
 
 /** 让工具条按钮的缩放动画走 CSS 过渡；滚轮 / 拖动时不能有延迟 */
@@ -578,6 +649,7 @@ function enhanceFigure(figure: HTMLElement): void {
     ensureTools(figure);
     ensureCodeToggle(figure);
     bindInline(figure);
+    syncDiagramWidth(figure);
     renderInline(figure, false);
 }
 
@@ -784,6 +856,7 @@ function returnSvg(svg: SVGSVGElement, figure: HTMLElement | null): void {
 function openViewer(figure: HTMLElement): void {
     const svg = svgOf(figure);
     if (!svg) return;
+    loadViewerStyles();
     const root = ensureViewer();
     if (!root || !viewerContent) return;
 
@@ -1182,17 +1255,20 @@ function observeResize(): void {
     if (observingResize) return;
     observingResize = true;
     window.addEventListener('resize', () => {
-        document.querySelectorAll<HTMLElement>('[data-mermaid].is-zoomed').forEach((figure) => {
-            renderInline(figure, false);
+        document.querySelectorAll<HTMLElement>('[data-mermaid]').forEach((figure) => {
+            syncDiagramWidth(figure);
+            if (figure.classList.contains('is-zoomed')) renderInline(figure, false);
         });
     });
 }
 
-/** 首屏与每次 swup 换页都会调用；没有图表时立即返回，不加载 mermaid */
+/** 首屏与每次 swup 换页都会调用；没有图表时立即返回，不加载 mermaid 与浮窗样式 */
 export function initMermaid(): void {
     if (!document.querySelector('[data-mermaid]')) return;
+    loadViewerStyles();
     labels = readLabels();
-    ensureViewer();
+    const root = ensureViewer();
+    if (root) applyViewerLabels(root);
     observeTheme();
     observeResize();
     schedule(true);

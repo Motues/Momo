@@ -354,6 +354,7 @@ Maintenance flow:
 | `src/styles/components.css` | Shared component classes |
 | `src/styles/global.css` | Base rules, press, entrance animation, reduced motion |
 | `src/styles/markdown.css` | Prose typography (mirrored in CMS preview) |
+| `src/styles/mermaid-viewer.css` | Mermaid zoom viewer (loaded on demand where diagrams exist; inlined by the CMS preview) |
 | `src/styles/design.css` | Styles for the `/design` page only |
 | `src/components/design/DesignSpec.astro` | Design page structure and zh / en copy |
 | `src/pages/[...locale]/design.astro` | Single entry point (`/design` and `/en/design` come from the locale route) |

@@ -50,7 +50,7 @@ cms/
 ```
 
 - **Preview pipeline** reuses `../src/plugins/*.ts` with the blog's plugin order (skipping the build-only reading-time and LQIP plugins) plus KaTeX. `server/` is externalized in `vite.config.ts` and **loaded natively by Node**, which needs type stripping (Node >= 24), explicit `.ts` import extensions and no `enum`.
-- **Preview styles come from the blog**: `server/preview.mjs` inlines `src/styles/variables.css` and `markdown.css` verbatim (cached by content fingerprint, so blog CSS edits need no restart) and a script sets `<html data-theme>` from `prefers-color-scheme`. `prose.css` holds only the preview document's own layout and drag styles — never copies of prose rules. Fonts come from the root `node_modules` via `server/fonts.mjs`.
+- **Preview styles come from the blog**: `server/preview.mjs` inlines `src/styles/variables.css`, `markdown.css` and `mermaid-viewer.css` verbatim (cached by content fingerprint, so blog CSS edits need no restart) and a script sets `<html data-theme>` from `prefers-color-scheme`. `prose.css` holds only the preview document's own layout and drag styles — never copies of prose rules. Fonts come from the root `node_modules` via `server/fonts.mjs`.
 - **Code blocks** use `rehype-expressive-code` with the shared root `ec.config.mjs`; the toggle and theme come from `siteConfig.expressiveCode` (parsed by `readConfig()` from `config-file.mjs`, cached by mtime), degrading to plain text when disabled.
 - Editing `server/` requires restarting `pnpm cms` (server modules are not hot-reloaded).
 
