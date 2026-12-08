@@ -282,7 +282,7 @@
   {/if}
 
   <div class="flex-1 min-w-0">
-    <div class="flex items-center flex-wrap gap-x-2 gap-y-1">
+    <div class="flex items-center flex-wrap gap-x-2 gap-y-1" data-comment-head>
       {#if isDormantUrl}
         <button type="button" data-test="link-dormant-author" data-dormant-trigger
           class="font-semibold text-[var(--text-color)] hover:text-[var(--link-color)] active:text-[var(--link-color)] transition-colors"
@@ -319,8 +319,9 @@
               block: 'start'
             });
 
-            target.classList.add('highlight-flash');
-            setTimeout(() => target.classList.remove('highlight-flash'), 2000);
+            const head = target.querySelector<HTMLElement>('[data-comment-head]') ?? target;
+            head.classList.add('highlight-flash');
+            setTimeout(() => head.classList.remove('highlight-flash'), 2000);
           }
         }}>
           {parentAuthorName}

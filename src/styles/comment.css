@@ -20,3 +20,28 @@
   object-fit: contain;
 }
 
+@keyframes comment-flash {
+  0%,
+  45% {
+    background-color: color-mix(in srgb, var(--link-color) 16%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--link-color) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+.comment-container .highlight-flash {
+  border-radius: var(--momo-radius-sm);
+  animation: comment-flash 2s var(--momo-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-container .highlight-flash {
+    animation: none;
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 6px var(--accent-soft);
+  }
+}
+
