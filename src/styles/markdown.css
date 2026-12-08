@@ -223,7 +223,13 @@
   margin: 1.25rem 0;
 }
 
-/* ---- 复制按钮：毛玻璃（保持上一版：单层半透明底，不做渐变/投影） ---- */
+/* ---- 复制按钮：毛玻璃 ---- */
+.markdown-content .expressive-code .frame:hover .copy button:not(:hover),
+.markdown-content .expressive-code .frame:focus-within :focus-visible ~ .copy button:not(:hover),
+.markdown-content .expressive-code .frame .copy .feedback.show ~ button:not(:hover) {
+  opacity: 1;
+}
+
 .markdown-content .expressive-code .copy button {
   border-radius: var(--momo-radius-sm);
   background: var(--momo-glass-code-bg);
@@ -240,6 +246,12 @@
 .markdown-content .expressive-code .copy button::before {
   border-color: var(--momo-glass-code-border-color);
   opacity: 1;
+}
+
+@media (hover: none) {
+  .markdown-content .expressive-code .copy button {
+    opacity: 1;
+  }
 }
 
 /* 降低透明效果时退回不透明代码底色 */
@@ -302,6 +314,14 @@
 .markdown-content .expressive-code .frame:not(.has-title):not(.is-terminal) .copy {
   inset-block-start: calc(var(--ec-brdWd) + var(--ec-uiPadInl) / 2);
   inset-inline-end: calc(var(--ec-brdWd) + var(--ec-uiPadInl) / 2);
+}
+
+.markdown-content
+  .expressive-code
+  .frame:not(.has-title):not(.is-terminal):has(pre > code > .ec-line:only-child)
+  .copy {
+  inset-block-start: 50%;
+  transform: translateY(-50%);
 }
 
 @media (max-width: 776px), (hover: none) {

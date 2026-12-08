@@ -74,7 +74,7 @@ Momo 的视觉说明书。站内版本在 [`/design`](https://momo.motues.top/de
 | `--momo-glass-bg` | `rgba(255, 255, 255, .55)` | `rgba(20, 20, 20, .55)` | 悬浮工具层底色（Mermaid 工具条 / 浮窗顶栏 / Fab 按钮） |
 | `--momo-glass-bg-strong` | `rgba(255, 255, 255, .82)` | `rgba(20, 20, 20, .72)` | 需要更高可读性的面板（灯箱工具条、主题提示） |
 | `--momo-glass-border-color` | `rgba(0, 0, 0, .12)` | `rgba(255, 255, 255, .16)` | 毛玻璃描边 |
-| `--momo-glass-code-bg` | `rgba(255, 255, 255, .14)` | 同左 | 代码块复制按钮底色（代码块默认是深色主题） |
+| `--momo-glass-code-bg` | `rgba(255, 255, 255, .2)` | 同左 | 代码块复制按钮底色（代码块默认是深色主题） |
 | `--momo-glass-code-border-color` | `rgba(255, 255, 255, .24)` | 同左 | 复制按钮描边 |
 | `--momo-glass-blur` | `12px` | 同左 | 毛玻璃模糊半径 |
 

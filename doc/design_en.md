@@ -74,7 +74,7 @@ Selection and scrollbars: `--selection-bg-color` / `--selection-text-color`, `--
 | `--momo-glass-bg` | `rgba(255, 255, 255, .55)` | `rgba(20, 20, 20, .55)` | Floating tool-layer fill (Mermaid toolbar / viewer bar / FAB buttons) |
 | `--momo-glass-bg-strong` | `rgba(255, 255, 255, .82)` | `rgba(20, 20, 20, .72)` | Panels needing higher legibility (lightbox toolbar, theme toast) |
 | `--momo-glass-border-color` | `rgba(0, 0, 0, .12)` | `rgba(255, 255, 255, .16)` | Glass border |
-| `--momo-glass-code-bg` | `rgba(255, 255, 255, .14)` | same | Code-block copy button fill (code blocks default to a dark theme) |
+| `--momo-glass-code-bg` | `rgba(255, 255, 255, .2)` | same | Code-block copy button fill (code blocks default to a dark theme) |
 | `--momo-glass-code-border-color` | `rgba(255, 255, 255, .24)` | same | Copy button border |
 | `--momo-glass-blur` | `12px` | same | Glass blur radius |
 

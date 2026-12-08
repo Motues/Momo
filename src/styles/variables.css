@@ -143,7 +143,7 @@
    --momo-glass-bg: rgba(255, 255, 255, 0.55);
   --momo-glass-bg-strong: rgba(255, 255, 255, 0.82);
   --momo-glass-border-color: rgba(0, 0, 0, 0.12);
-  --momo-glass-code-bg: rgba(255, 255, 255, 0.14);
+  --momo-glass-code-bg: rgba(255, 255, 255, 0.2);
   --momo-glass-code-border-color: rgba(255, 255, 255, 0.24);
   --momo-glass-blur: 12px;
 
@@ -226,7 +226,7 @@
   --momo-glass-bg: rgba(20, 20, 20, 0.55);
   --momo-glass-bg-strong: rgba(20, 20, 20, 0.72);
   --momo-glass-border-color: rgba(255, 255, 255, 0.16);
-  --momo-glass-code-bg: rgba(255, 255, 255, 0.14);
+  --momo-glass-code-bg: rgba(255, 255, 255, 0.2);
   --momo-glass-code-border-color: rgba(255, 255, 255, 0.24);
 
   --link-color: #57ace7;
