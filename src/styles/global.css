@@ -146,6 +146,7 @@
     --momo-t-slow: 1ms;
     --momo-t-reveal: 1ms;
     --momo-t-reveal-row: 1ms;
+    --momo-t-theme: 1ms;
   }
 
   [data-reveal],
@@ -158,4 +159,19 @@
     opacity: 1 !important;
     transform: none !important;
   }
+}
+
+/* ---------------- 动效：深浅色圆形扩散（View Transition） ---------------- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
 }

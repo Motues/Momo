@@ -28,6 +28,9 @@ export type SiteConfig = {
         LQIP: boolean;
         PhotoSwipe: boolean;
         readingProgress: boolean;
+        themeReveal?: {
+            enable: boolean;
+        };
         imageCollage: {
             enable: boolean;
             maxColumns: number;

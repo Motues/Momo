@@ -2,6 +2,7 @@
 import { Icon } from "astro-icon/components";
 import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
+import { siteConfig } from '@/config';
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
 const t = i18nit(currentLang);
@@ -22,6 +23,7 @@ const ariaLabels = Object.fromEntries(
 );
 
 const className = Astro.props.class;
+const revealEnabled = siteConfig.theme.themeReveal?.enable === true;
 ---
 
 <button 
@@ -32,6 +34,7 @@ const className = Astro.props.class;
   data-t-light={translations.light}
   data-t-dark={translations.dark}
   data-t-system={translations.system}
+  data-theme-reveal={revealEnabled ? 'on' : undefined}
 >
     <Icon name="material-symbols:dark-mode-outline-rounded" class="moon w-5 h-5"/>
     <Icon name="material-symbols:wb-sunny-outline-rounded" class="sun w-5 h-5"/>
@@ -41,6 +44,7 @@ const className = Astro.props.class;
 
 <script>
 import { registerPageInit } from '@utils/client/pageInit';
+import { runThemeReveal } from '@utils/client/themeReveal';
 
 if (typeof window !== 'undefined') {
   
@@ -86,7 +90,7 @@ if (typeof window !== 'undefined') {
       window.__momoTheme.toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
     }
 
-    const setTheme = (themeSet, isFirstLoad = false) => { 
+    const setTheme = (themeSet) => {
       if (themeSet === 'dark') {
         htmlRoot.setAttribute('data-theme', 'dark');
         htmlRoot.classList.remove('system-theme');
@@ -102,11 +106,6 @@ if (typeof window !== 'undefined') {
         }
       }
       window.localStorage.setItem('theme', themeSet);
-
-      // 非首次加载才显示弹窗
-      if (!isFirstLoad) {
-        showThemeToast(themeSet);
-      }
     };
 
     const handleSystemThemeChange = (e) => {
@@ -128,19 +127,41 @@ if (typeof window !== 'undefined') {
     window.__momoTheme.mediaQuery = mediaQuery;
     window.__momoTheme.onSystemThemeChange = handleSystemThemeChange;
 
-    const handleToggleClick = () => {
+    const handleToggleClick = (event: MouseEvent) => {
       const currentTheme = localStorage.getItem('theme') || 'system';
       let nextTheme;
       if (currentTheme === 'light') nextTheme = 'dark';
       else if (currentTheme === 'dark') nextTheme = 'system';
       else nextTheme = 'light';
-      setTheme(nextTheme, false);
+
+      const apply = () => setTheme(nextTheme);
+      const revealEnabled = themeToggle.dataset.themeReveal === 'on';
+
+      // 只看「可见的深浅色」有没有变：light → dark → system(light) 这种不该白跑一次快照
+      const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const willBeDark = nextTheme === 'dark' || (nextTheme === 'system' && systemDark);
+      const isDark = htmlRoot.getAttribute('data-theme') === 'dark';
+
+      if (!revealEnabled || willBeDark === isDark) {
+        apply();
+        showThemeToast(nextTheme);
+        return;
+      }
+
+      // 键盘（Enter / 空格）触发时没有坐标，回退到按钮中心
+      const rect = themeToggle.getBoundingClientRect();
+      const origin =
+        event && (event.clientX || event.clientY)
+          ? { x: event.clientX, y: event.clientY }
+          : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+
+      runThemeReveal(apply, origin).then(() => showThemeToast(nextTheme));
     };
 
     // 用 onclick 赋值（而不是 addEventListener），天然幂等
     themeToggle.onclick = handleToggleClick;
 
-    setTheme(getTheme(), true);
+    setTheme(getTheme());
   }
 
   // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/client/pageInit）

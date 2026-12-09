@@ -50,6 +50,9 @@ export const siteConfig: SiteConfig = {
         LQIP: true, // Enable LQIP image placeholders
         PhotoSwipe: true, // Enable the image lightbox
         readingProgress: true, // Show the reading progress bar (2px) at the top of article pages
+        themeReveal: {
+            enable: false // Animate light/dark switches as a circle expanding from the toggle button (View Transitions; browsers without it switch instantly)
+        },
         imageCollage: {
             enable: true, // Merge consecutive images into a grid (collage)
             maxColumns: 4 // Max images per row in a collage (2 - 6); the actual number is chosen automatically

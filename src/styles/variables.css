@@ -165,6 +165,7 @@
   --momo-t-press: 90ms; /* 按下时的颜色变化，只在 :active 里用 */
   --momo-t-reveal: 800ms; /* 入场（卡片 pop / 正文 rise，见 global.css 与 @utils/client/reveal） */
   --momo-t-reveal-row: 480ms; /* 列表 / 拼图逐行入场 */
+  --momo-t-theme: 560ms; /* 深浅色切换的圆形扩散（需 siteConfig.theme.themeReveal.enable） */
 
   /* 丝滑收尾：位移 / 缩放，不过冲 */
   --momo-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -172,6 +173,8 @@
   --momo-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* 抽屉 / 面板：快起慢收，不冲 */
   --momo-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  /* 深浅色圆形扩散：两端慢、中段快，看得清圆的扫过。 */
+  --momo-ease-reveal: cubic-bezier(0.42, 0, 0.58, 1);
 
   /* 抬升行程：通用 / 卡片 / 表情 */
   --momo-lift: -1px;
