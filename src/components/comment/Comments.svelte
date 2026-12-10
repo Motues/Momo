@@ -8,6 +8,17 @@
   import SilentVerify from './verify/SilentVerify.svelte';
   import i18nit from '../../i18n/translation.ts';
   import { parseMarkdown, validateMarkdown } from '@utils/content/markdown';
+  import {
+    validateCommentForm,
+    validateAuthor,
+    validateEmail,
+    validateUrl,
+    validateContent,
+    isContentWithinLimit,
+    type CommentFieldError,
+    type CommentFormValues,
+    type CommentFormFieldErrors,
+  } from '@utils/client/commentValidate';
   import DOMPurify from 'dompurify';
   import { notify } from '@utils/client/notify';
 
@@ -27,6 +38,21 @@
   let limit = 20;
   let hasMore = false;
 
+  // 评论排序：用户在 localStorage 里的记忆优先（momo_comment_sort），没有记忆时用后端设置默认值。
+  // 请求永远带 &sort=，首屏先用记忆/`oldest` 兜底，拿到 meta 后再对齐设置默认值与前台选项。
+  const SORT_STORAGE_KEY = 'momo_comment_sort';
+  const DEFAULT_SORT_ORDER = 'oldest';
+  /** 老后端不认 `comment_sort_options` 时的兜底显示顺序（与历史 UI 一致） */
+  const DEFAULT_SORT_OPTIONS = ['newest', 'oldest'];
+  const storedSortOrder = readStoredSort();
+  let sortOrder = storedSortOrder || DEFAULT_SORT_ORDER;
+  let sortFromStorage = storedSortOrder !== '';
+  let sortSwitchable = false;
+  let sortOptions: string[] = [...DEFAULT_SORT_OPTIONS];
+  let sortSynced = false;
+  // 点赞总开关（meta `comment_likes_enabled === 'true'`，fail-closed），递归传给 CommentItem
+  let likesEnabled = false;
+
   let bloggerBadgeEnabled = false;
   let bloggerBadgeText = '';
   let placeholderName = '';
@@ -44,6 +70,7 @@
   // 无感验证（Turnstile 风格）：由后端 verify_enabled 决定是否渲染
   let verifyEnabled = false;
   let verifyHoneypot = '';
+  // null = 尚未通过验证（按钮禁用）；'' = 后端已关闭验证，放行；其他 = 有效票据
   let verifyTicket: string | null = null;
   let verifyComponent: SilentVerify;
 
@@ -88,10 +115,17 @@
   let url = '';
   let content = '';
 
+  // 内联校验错误码（空串 = 无错误）；文案统一由 errorText 映射 i18n
+  let fieldErrors: CommentFormFieldErrors = { author: '', email: '', url: '', content: '' };
+  let authorEl: HTMLInputElement | undefined;
+  let emailEl: HTMLInputElement | undefined;
+  let urlEl: HTMLInputElement | undefined;
+
   let submitting = false;
   let contentEl: HTMLTextAreaElement | undefined;
 
   let replyingToId: number | null = null;
+  // 正在提交回复的评论 ID（由父组件统一管理，供 CommentItem 显示提交中状态）
   let replySubmittingId: number | null = null;
 
   let showPreview = false;
@@ -133,7 +167,8 @@
 
   function saveUserInfoToStorage() {
     try {
-      const userInfo = { author, email, url };
+      // 用户信息统一存 trim 后的值，回填时不会再带出首尾空白
+      const userInfo = { author: author.trim(), email: email.trim(), url: url.trim() };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(userInfo));
     } catch (e) {
       console.warn('Failed to save user info to localStorage:', e);
@@ -152,7 +187,10 @@
   $: if (loaded) {
     // ⚠️ 存储被禁用时 setItem 会抛错，必须吞掉，否则异常会中断本次渲染
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ author, email, url }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ author: author.trim(), email: email.trim(), url: url.trim() })
+      );
       if (content) {
         localStorage.setItem(STORAGE_KEY_DRAFT, content);
       } else {
@@ -163,15 +201,138 @@
     }
   }
 
-  function getWordCount(text: string): { chars: number; words: number } {
-    const chars = text.length;
-    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-    return { chars, words };
+  /** 错误码 → 当前语言的提示文案（无错误时为空串） */
+  function errorText(code: CommentFieldError): string {
+    return code ? t(`comments.${code}`) : '';
   }
 
-  function isContentWithinLimit(text: string): boolean {
-    const { chars, words } = getWordCount(text);
-    return chars <= 2000 && words <= 1000;
+  /** 表单级错误：按 author → email → url → content 取第一个非空错误码（内容输入区下方只渲染这一条） */
+  $: formErrorCode = fieldErrors.author || fieldErrors.email || fieldErrors.url || fieldErrors.content || '';
+
+  /**
+   * 输入过程中实时提示正文超限：
+   * 提示位置仍是内容输入区下方那唯一一条；其他字段的错误优先于「超限」展示。
+   */
+  $: contentOverLimit = !isContentWithinLimit(content);
+  $: shownFormError = formErrorCode || (contentOverLimit ? 'contentTooLong' : '');
+
+  /** 单字段校验器：主表单与回复表单（CommentItem）共用同一套规则 */
+  const FIELD_VALIDATORS: Record<keyof CommentFormValues, (value: unknown) => CommentFieldError> = {
+    author: validateAuthor,
+    email: validateEmail,
+    url: validateUrl,
+    content: validateContent,
+  };
+
+  const FIELD_ELEMENTS: Record<keyof CommentFormValues, () => HTMLElement | undefined> = {
+    author: () => authorEl,
+    email: () => emailEl,
+    url: () => urlEl,
+    content: () => contentEl,
+  };
+
+  /** input 事件：用户开始修正时立刻清掉该字段的错误（不打断输入） */
+  function clearFieldError(field: keyof CommentFormValues) {
+    if (!fieldErrors[field]) return;
+    fieldErrors = { ...fieldErrors, [field]: '' };
+  }
+
+  /** blur 事件：只校验失去焦点的那一个字段 */
+  function validateField(field: keyof CommentFormValues) {
+    const code = FIELD_VALIDATORS[field]({ author, email, url, content }[field]);
+    if (fieldErrors[field] === code) return;
+    fieldErrors = { ...fieldErrors, [field]: code };
+  }
+
+  /** 聚焦第一个非法字段（预览态下没有 textarea，先切回编辑模式） */
+  async function focusInvalidField(field: keyof CommentFormValues) {
+    if (field === 'content' && showPreview) {
+      showPreview = false;
+      await tick();
+    }
+    const el = FIELD_ELEMENTS[field]();
+    if (!el) return;
+    if (typeof el.scrollIntoView === 'function') {
+      try {
+        el.scrollIntoView({ block: 'center' });
+      } catch {
+        /* 某些宿主环境不支持 scrollIntoView，忽略即可 */
+      }
+    }
+    el.focus();
+  }
+
+  /** 提交前校验全部字段：不合法时展示所有内联错误并聚焦第一个非法字段 */
+  async function validateMainForm(): Promise<boolean> {
+    const result = validateCommentForm({ author, email, url, content });
+    fieldErrors = result.errors;
+    if (result.valid) return true;
+    if (result.firstInvalidField) await focusInvalidField(result.firstInvalidField);
+    return false;
+  }
+
+  /** 后端下发的排序值只认 oldest / newest / hottest，其余回落 oldest */
+  function normalizeSortOrder(value: any): string {
+    return value === 'newest' || value === 'hottest' ? value : 'oldest';
+  }
+
+  /**
+   * 解析 meta `comment_sort_options`：按后端下发的顺序（显示顺序）保留合法值并去重。
+   * 字段缺失（旧后端）或没有合法项时回落默认的「最新 | 最早」。
+   */
+  function resolveSortOptions(data: any): string[] {
+    const list = data?.comment_sort_options;
+    if (Array.isArray(list)) {
+      const options: string[] = [];
+      for (const item of list) {
+        if ((item === 'newest' || item === 'oldest' || item === 'hottest') && !options.includes(item)) {
+          options.push(item);
+        }
+      }
+      if (options.length > 0) return options;
+    }
+    return [...DEFAULT_SORT_OPTIONS];
+  }
+
+  /** localStorage 里的排序记忆：只接受三种合法排序，其余视为无记忆 */
+  function readStoredSort(): string {
+    // 构建期预渲染（SSR）没有 localStorage；浏览器里才读取记忆
+    if (typeof localStorage === 'undefined') return '';
+    try {
+      const stored = localStorage.getItem(SORT_STORAGE_KEY);
+      return stored === 'oldest' || stored === 'newest' || stored === 'hottest' ? stored : '';
+    } catch (e) {
+      console.warn('Failed to read comment sort from localStorage:', e);
+      return '';
+    }
+  }
+
+  /** 切换排序后写入 localStorage（存储被禁用时忽略） */
+  function saveSortToStorage(value: string) {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, value);
+    } catch (e) {
+      console.warn('Failed to save comment sort to localStorage:', e);
+    }
+  }
+
+  /** 用户切换排序：重置分页状态、写记忆并重新拉第 1 页（只接受当前前台选项内的值） */
+  async function handleSortChange(next: string) {
+    if (next === sortOrder || !sortOptions.includes(next)) return;
+    sortOrder = next;
+    sortFromStorage = true;
+    saveSortToStorage(next);
+    page = 1;
+    hasMore = false;
+    await loadComments(false, 1);
+  }
+
+  /** 排序按钮文案：三种排序各自对应 i18n 键 */
+  function sortLabel(option: string): string {
+    if (option === 'newest') return t('comments.sortNewest');
+    if (option === 'oldest') return t('comments.sortOldest');
+    return t('comments.sortHottest');
   }
 
   $: verifyReady = !verifyEnabled || verifyTicket !== null;
@@ -295,7 +456,7 @@
     }
     try {
       const res = await fetch(
-        `${apiUrl}/api/comments?post_slug=${encodeURIComponent(postSlug)}&nested=true&page=${targetPage}&limit=${limit}`
+        `${apiUrl}/api/comments?post_slug=${encodeURIComponent(postSlug)}&nested=true&page=${targetPage}&limit=${limit}&sort=${sortOrder}`
       );
       // 只抛出 HTTP 状态，文案交给 describeLoadError
       if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
@@ -317,6 +478,27 @@
       adminEmailHashes = resolveAdminEmailHashes(data?.data);
       emojiEnabled = data?.data?.emoji_enabled !== 'false';
       emojiCdnUrls = resolveEmojiCdnUrls(data?.data);
+      likesEnabled = data?.data?.comment_likes_enabled === 'true';
+      sortSwitchable = data?.data?.comment_sort_switchable === 'true';
+      // 前台显示哪些排序方式由后端 comment_sort_options 决定（旧后端缺失时回落默认两项）
+      sortOptions = resolveSortOptions(data?.data);
+      // 排序对齐：首屏先用 localStorage 记忆（或 oldest 兜底），拿到 meta 后
+      // 记忆不在当前选项内就改用设置默认值，设置值也不在选项内则取第一项；
+      // 若与本次请求用的排序不同，静默重拉一次第 1 页。
+      if (!sortSynced) {
+        sortSynced = true;
+        const settingsSort = normalizeSortOrder(data?.data?.comment_sort_order);
+        const storedSort = sortFromStorage && sortOptions.includes(sortOrder) ? sortOrder : '';
+        const wantedSort =
+          storedSort || (sortOptions.includes(settingsSort) ? settingsSort : sortOptions[0]);
+        if (wantedSort !== sortOrder) {
+          sortOrder = wantedSort;
+          if (targetPage === 1) {
+            await loadComments(false, 1, true);
+            return true;
+          }
+        }
+      }
       if (!adminCommentKeyConfigured) adminKey = '';
       verifyEnabled = parseBool(data?.data?.verify_enabled);
       verifyHoneypot = data?.data?.verify_honeypot || '';
@@ -347,30 +529,27 @@
 
   async function submitComment(parentId: number | null = null, replyData: any = null) {
     if (submitting) return;
-    
-    let submitAuthor, submitEmail, submitUrl, submitContent, submitAdminKey;
-    
-    if (replyData) {
-      submitAuthor = replyData.author;
-      submitEmail = replyData.email;
-      submitUrl = replyData.url;
-      submitContent = replyData.content;
-      submitAdminKey = replyData.admin_key;
-    } else {
-      submitAuthor = author;
-      submitEmail = email;
-      submitUrl = url;
-      submitContent = content;
-      submitAdminKey = adminKey;
-    }
 
+    // 主表单：提交前逐字段校验，不合法时展示全部内联错误并聚焦第一个非法字段（不发请求）
+    if (!replyData && !(await validateMainForm())) return;
+    // 校验期间可能有第二次提交进来（校验里有 await），这里再确认一次没在提交中
+    if (submitting) return;
+
+    // 提交 payload 统一用 trim 后的值（回复表单已在自己的表单里做过同一套校验）
+    const submitAuthor = String(replyData ? replyData.author : author).trim();
+    const submitEmail = String(replyData ? replyData.email : email).trim();
+    const submitUrl = String(replyData ? replyData.url : url).trim();
+    const submitContent = String(replyData ? replyData.content : content).trim();
+    const submitAdminKey = replyData ? replyData.admin_key : adminKey;
+
+    // 兜底：回复表单已内联校验，这里只防外部调用绕过表单
     if (!submitAuthor || !submitEmail || !submitContent) {
-      notify(t('comments.fillRequired') || '请填写昵称、邮箱和评论内容');
+      notify(t('comments.fillRequired'));
       return;
     }
 
     if (!isContentWithinLimit(submitContent)) {
-      notify(t('comments.contentTooLong') || '评论内容超出限制：不超过2000汉字或1000单词');
+      notify(t('comments.contentTooLong'));
       return;
     }
 
@@ -398,6 +577,7 @@
           verify_ticket: verifyTicket || undefined,
         }),
       });
+      // 响应体解析失败（空响应/非 JSON）时按 HTTP 状态码判断，避免把成功误判为失败
       const data = await res.json().catch(() => null);
 
       // 验证票据失效：重置状态并让验证框重新验证（不清空输入）
@@ -433,7 +613,7 @@
       
       await loadComments(false, 1, true);
     } catch (err) {
-      notify(t('comments.submitFailed') || '提交失败，请稍后再试');
+      notify(t('comments.submitFailed'));
     } finally {
       if (!parentId) {
         submitting = false;
@@ -474,22 +654,32 @@
 
 <div class="comment-container mt-4 max-w-3xl mx-auto border-t border-[var(--button-border-color)]" id="comments">
   <div data-reveal="rise" class="mt-4">
-    <form on:submit|preventDefault={() => submitComment()} class="space-y-4">
+    <!-- novalidate：接管浏览器原生校验气泡，改用内容输入区下方的一条表单级内联错误 -->
+    <form on:submit|preventDefault={() => submitComment()} novalidate class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div class="">
           <label for="author" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.name')}<span class="text-red-500">*</span></label>
-          <input id="author" type="text" placeholder={placeholderName || t('comments.required')} bind:value={author}
-            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
+          <input id="author" type="text" placeholder={placeholderName || t('comments.required')} bind:this={authorEl} bind:value={author}
+            on:blur={() => validateField('author')} on:input={() => clearFieldError('author')}
+            aria-invalid={fieldErrors.author ? 'true' : undefined}
+            aria-describedby={fieldErrors.author ? 'comment-form-error' : undefined}
+            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {fieldErrors.author ? 'border-red-500' : 'border-[var(--button-border-color)]'}  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
         </div>
         <div class="">
           <label for="email" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.email')}<span class="text-red-500">*</span></label>
-          <input id="email" type="email" placeholder={placeholderEmail || t('comments.required')} bind:value={email}
-            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
+          <input id="email" type="email" placeholder={placeholderEmail || t('comments.required')} bind:this={emailEl} bind:value={email}
+            on:blur={() => validateField('email')} on:input={() => clearFieldError('email')}
+            aria-invalid={fieldErrors.email ? 'true' : undefined}
+            aria-describedby={fieldErrors.email ? 'comment-form-error' : undefined}
+            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {fieldErrors.email ? 'border-red-500' : 'border-[var(--button-border-color)]'}  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
         </div>
         <div class="">
           <label for="url" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.site')}</label>
-          <input id="url" type="url" placeholder={placeholderUrl || t('comments.optional')} bind:value={url}
-            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)]  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
+          <input id="url" type="url" placeholder={placeholderUrl || t('comments.optional')} bind:this={urlEl} bind:value={url}
+            on:blur={() => validateField('url')} on:input={() => clearFieldError('url')}
+            aria-invalid={fieldErrors.url ? 'true' : undefined}
+            aria-describedby={fieldErrors.url ? 'comment-form-error' : undefined}
+            class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {fieldErrors.url ? 'border-red-500' : 'border-[var(--button-border-color)]'}  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
         </div>
 
         {#if adminCommentKeyConfigured && isAdminEmail}
@@ -501,7 +691,7 @@
         {/if}
       </div>
 
-       <div class="mb-2">
+      <div class="mb-2">
         {#if showPreview}
           <div
             class="rounded-[var(--momo-radius-sm)] border text-[var(--text-color)] border-[var(--button-border-color)] p-3 min-h-[100px] text-sm leading-relaxed comment-preview"
@@ -521,16 +711,19 @@
           {/if}
         {:else}
           <textarea placeholder={placeholderContent || t('comments.welcome')}
-            class="rounded-[var(--momo-radius-sm)] w-full border text-[var(--text-color)] border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm p-3 min-h-[100px]"
+            class="rounded-[var(--momo-radius-sm)] w-full border text-[var(--text-color)] {(fieldErrors.content || contentOverLimit) ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm p-3 min-h-[100px]"
             bind:this={contentEl}
+            on:blur={() => validateField('content')}
+            on:input={() => clearFieldError('content')}
+            aria-invalid={(fieldErrors.content || contentOverLimit) ? 'true' : undefined}
+            aria-describedby={(fieldErrors.content || contentOverLimit) ? 'comment-form-error' : undefined}
             bind:value={content}></textarea>
         {/if}
 
-        <div class="text-right text-sm text-[var(--text-color)]/70 mt-1">
-          {#if !isContentWithinLimit(content)}
-            <span class="text-red-500 ml-2">{t('comments.contentTooLong') || '内容超出限制'}</span>
-          {/if}
-        </div>
+        <!-- 唯一的一条表单级错误提示：取 author → email → url → content 中第一个非法字段的文案 -->
+        {#if shownFormError}
+          <p id="comment-form-error" class="mt-1 text-xs text-red-500" role="alert">{errorText(shownFormError)}</p>
+        {/if}
       </div>
 
       <div class="relative flex flex-wrap justify-between items-center gap-3">
@@ -584,14 +777,34 @@
         <p class="text-sm text-red-500" data-test="comments-error-text">{error}</p>
       </div>
     {:else}
-      <h4 data-reveal="rise" class="text-[var(--text-color)] text-base font-semibold mt-6 mb-4">{countComments(comments)} {t('comments.comments')}</h4>
+      <div class="flex items-center justify-between gap-3 mt-6 mb-4">
+        <h4 data-reveal="rise" class="text-[var(--text-color)] text-base font-semibold">{countComments(comments)} {t('comments.comments')}</h4>
+        <!-- 排序切换：仅在 comment_sort_switchable === 'true' 且选项 ≥ 2 时提供给访客；
+             按钮与顺序完全由后端 meta comment_sort_options 决定（默认 最新 | 最早，可含 最热门） -->
+        {#if sortSwitchable && sortOptions.length > 1}
+          <div data-test="comment-sort" role="group" aria-label={t('comments.sortLabel')} class="flex items-center gap-2 text-sm">
+            {#each sortOptions as option, index (option)}
+              {#if index > 0}
+                <span aria-hidden="true" class="text-[var(--button-border-color)]">|</span>
+              {/if}
+              <button type="button" data-test={`comment-sort-${option}`}
+                aria-pressed={sortOrder === option}
+                on:click={() => handleSortChange(option)}
+                class="cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === option ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
+                {sortLabel(option)}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
 
       <div class="space-y-6">
-        {#each comments as c}
+        <!-- keyed：列表刷新后按评论 id 复用实例，点赞的本地态不会错位到别的评论上 -->
+        {#each comments as c (c.id)}
           <!-- 入场交给 CommentItem 自己的 data-reveal，这里不要再套 in:fly（两段动画会叠加） -->
           <CommentItem {c} {postSlug} {author} {email} {url} {language} {apiUrl}
             {bloggerBadgeEnabled} {bloggerBadgeText} {adminCommentKeyConfigured} {adminEmailHashes}
-            emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled} {verifyReady}
+            emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled} {verifyReady} {likesEnabled}
             on:emojiSetChange={(e) => (emojiSet = e.detail)}
             on:reply={(e) => setReplyingTo(e.detail)}
             on:cancel={() => setReplyingTo(null)}

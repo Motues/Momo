@@ -5,12 +5,22 @@
   import type { EmojiSet } from './emoji/owo';
   import { slide } from 'svelte/transition';
   import DOMPurify from 'dompurify';
-  import CommentItem from './CommentItem.svelte';
   import i18nit from '../../i18n/translation.ts';
   import { parseMarkdown, validateMarkdown } from '@utils/content/markdown';
-  import { siteConfig } from '@/config.ts';
-  import { notify } from '@utils/client/notify';
+  import {
+    validateCommentForm,
+    validateAuthor,
+    validateEmail,
+    validateUrl,
+    validateContent,
+    isContentWithinLimit,
+    type CommentFieldError,
+    type CommentFormValues,
+    type CommentFormFieldErrors,
+  } from '@utils/client/commentValidate';
   import { formatFullDate } from '@/utils/content/time';
+  import { notify } from '@utils/client/notify';
+  import CommentItem from './CommentItem.svelte';
   import { DEFAULT_AVATAR_URL } from '@/utils/image/avatar';
 
   export let c: any;
@@ -20,6 +30,7 @@
   export let email: string = '';
   export let url: string = '';
   export let language: string = 'zh-cn';
+  export let apiUrl: string;
   export let bloggerBadgeEnabled: boolean = false;
   export let bloggerBadgeText: string = '博主';
   export let adminCommentKeyConfigured: boolean = false;
@@ -31,17 +42,21 @@
   export let emojiEnabled: boolean = true;
 
   export let depth: number = 0; // 记录评论的层级，顶层为 0
-  export let isFlattened: boolean = false; // 是否处于移动端被“拍平”的状态
+  export let isFlattened: boolean = false; // 是否处于移动端被"拍平"的状态
   export let parentAuthorName: string = ''; // 记录它在回复谁（移动端拍平后使用）
   export let parentCommentId: string | number | null = null; // 用于锚点跳转的父评论 ID
+  // 正在提交回复的评论 ID（由父组件统一维护）：相等即表示"本条评论的回复正在提交中"
   export let replySubmittingId: number | null = null;
+  // 无感验证是否已放行（由 Comments 统一维护）：false 时回复按钮禁用
   export let verifyReady: boolean = true;
+  // 点赞总开关（由 Comments 从 meta 解析后递归传下来）：false 时不渲染点赞按钮
+  export let likesEnabled: boolean = false;
 
   let isMobile = false;
- 
+
   onMount(() => {
     const mql = window.matchMedia('(max-width: 776px)');
-    
+
     isMobile = mql.matches;
 
     const listener = (e: MediaQueryListEvent) => {
@@ -49,7 +64,7 @@
     };
 
     mql.addEventListener('change', listener);
-    
+
     return () => mql.removeEventListener('change', listener);
   });
 
@@ -60,12 +75,18 @@
   let replyUrl = '';
   let replyContent = '';
   let replyAdminKey = '';
-  
+
   let replyShowPreview = false;
   let replyPreviewHtml = '';
   let replyMarkdownWarnings: string[] = [];
   let replyContentEl: HTMLTextAreaElement | undefined;
+  let replyAuthorEl: HTMLInputElement | undefined;
+  let replyEmailEl: HTMLInputElement | undefined;
+  let replyUrlEl: HTMLInputElement | undefined;
   let replyEmojiSet: EmojiSet | null = null;
+
+  // 回复表单内联校验错误码（空串 = 无错误）；规则与主表单共用 utils/validate
+  let replyErrors: CommentFormFieldErrors = { author: '', email: '', url: '', content: '' };
 
   $: replyEmojiImages = replyEmojiSet?.images ?? emojiImages;
 
@@ -95,6 +116,7 @@
     replyShowPreview = false;
     replyPreviewHtml = '';
     replyMarkdownWarnings = [];
+    replyErrors = { author: '', email: '', url: '', content: '' };
   }
 
   $: adminHashList = adminEmailHashes.length > 0 ? adminEmailHashes : (adminEmailHash ? [adminEmailHash] : []);
@@ -123,9 +145,9 @@
     }
     replyShowPreview = !replyShowPreview;
   }
-  
+
   const dispatch = createEventDispatcher();
-  
+
   // 表情面板就绪后冒泡给 Comments；必须放在 dispatch 声明之后（避免 TDZ）
   $: if (replyEmojiSet) dispatch('emojiSetChange', replyEmojiSet);
 
@@ -204,15 +226,91 @@
     if (showDormantTip) closeDormantTip();
   }
 
-  function getWordCount(text: string): { chars: number; words: number } {
-    const chars = text.length;
-    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-    return { chars, words };
+  /** 错误码 → 当前语言的提示文案（无错误时为空串） */
+  function errorText(code: CommentFieldError): string {
+    return code ? t(`comments.${code}`) : '';
   }
 
-  function isContentWithinLimit(text: string): boolean {
-    const { chars, words } = getWordCount(text);
-    return chars <= 2000 && words <= 1000;
+  /** 表单级错误：按 author → email → url → content 取第一个非空错误码（回复输入区下方只渲染这一条） */
+  $: replyErrorCode = replyErrors.author || replyErrors.email || replyErrors.url || replyErrors.content || '';
+
+  /** 输入过程中实时提示正文超限（与主表单同口径：其他字段的错误优先） */
+  $: replyContentOverLimit = !isContentWithinLimit(replyContent);
+  $: replyShownError = replyErrorCode || (replyContentOverLimit ? 'contentTooLong' : '');
+
+  /** 单字段校验器：与主表单共用 utils/validate 的同一套规则 */
+  const FIELD_VALIDATORS: Record<keyof CommentFormValues, (value: unknown) => CommentFieldError> = {
+    author: validateAuthor,
+    email: validateEmail,
+    url: validateUrl,
+    content: validateContent,
+  };
+
+  const FIELD_ELEMENTS: Record<keyof CommentFormValues, () => HTMLElement | undefined> = {
+    author: () => replyAuthorEl,
+    email: () => replyEmailEl,
+    url: () => replyUrlEl,
+    content: () => replyContentEl,
+  };
+
+  /** input 事件：用户开始修正时立刻清掉该字段的错误 */
+  function clearReplyError(field: keyof CommentFormValues) {
+    if (!replyErrors[field]) return;
+    replyErrors = { ...replyErrors, [field]: '' };
+  }
+
+  /** blur 事件：只校验失去焦点的那个字段 */
+  function validateReplyField(field: keyof CommentFormValues) {
+    const code = FIELD_VALIDATORS[field]({ author: replyAuthor, email: replyEmail, url: replyUrl, content: replyContent }[field]);
+    if (replyErrors[field] === code) return;
+    replyErrors = { ...replyErrors, [field]: code };
+  }
+
+  /** 聚焦第一个非法字段（预览态下没有 textarea，先切回编辑模式） */
+  async function focusInvalidReplyField(field: keyof CommentFormValues) {
+    if (field === 'content' && replyShowPreview) {
+      replyShowPreview = false;
+      await tick();
+    }
+    const el = FIELD_ELEMENTS[field]();
+    if (!el) return;
+    if (typeof el.scrollIntoView === 'function') {
+      try {
+        el.scrollIntoView({ block: 'center' });
+      } catch {
+        /* 某些宿主环境不支持 scrollIntoView，忽略即可 */
+      }
+    }
+    el.focus();
+  }
+
+  /** 回复表单提交：先校验全部字段（不合法则不派发 submit），payload 用 trim 后的值 */
+  async function handleReplySubmit() {
+    // 提交中状态由父组件设置（replySubmittingId），提交完成后复位；
+    // 提交失败时保留回复内容，成功时父组件会关闭表单并触发内容清空
+    if (isReplySubmitting) return;
+
+    const result = validateCommentForm({
+      author: replyAuthor,
+      email: replyEmail,
+      url: replyUrl,
+      content: replyContent,
+    });
+    replyErrors = result.errors;
+    if (!result.valid) {
+      if (result.firstInvalidField) await focusInvalidReplyField(result.firstInvalidField);
+      return;
+    }
+
+    dispatch('submit', {
+      parentId: c.id,
+      author: result.values.author,
+      email: result.values.email,
+      url: result.values.url,
+      content: result.values.content,
+      post_url: window.location.href,
+      admin_key: replyAdminKey || undefined,
+    });
   }
 
   $: canSubmitReply =
@@ -222,12 +320,60 @@
     isContentWithinLimit(replyContent) &&
     verifyReady;
 
-  const apiUrl = siteConfig.comments.backendUrl;
+  // ---- 点赞：乐观更新 + 失败回滚（仅 likesEnabled 时渲染按钮） ----
+  let liked = c.liked === true;
+  let likeCount = Number(c.likeCount) || 0;
+  let likePending = false;
+  // 记录「本地态来自父级 prop 的哪个版本」：列表刷新（父级换了 c 对象/字段）时同步，
+  // 但请求进行中不覆盖乐观状态，避免服务端返回前被旧值打回去。
+  let likeSource = { liked: c.liked === true, likeCount: Number(c.likeCount) || 0 };
+  $: {
+    const nextLiked = c.liked === true;
+    const nextCount = Number(c.likeCount) || 0;
+    if (nextLiked !== likeSource.liked || nextCount !== likeSource.likeCount) {
+      likeSource = { liked: nextLiked, likeCount: nextCount };
+      if (!likePending) {
+        liked = nextLiked;
+        likeCount = nextCount;
+      }
+    }
+  }
 
-   function isValidHtml(str: string): boolean {
+  /** 点赞 / 取消点赞：先本地乐观更新，成功后采用服务端值，失败回滚并提示 */
+  async function toggleLike() {
+    if (!likesEnabled || likePending) return;
+    const wasLiked = liked;
+    const prevCount = likeCount;
+    likePending = true;
+    // 乐观更新：立即反馈
+    liked = !wasLiked;
+    likeCount = Math.max(0, prevCount + (wasLiked ? -1 : 1));
+    try {
+      const res = await fetch(`${apiUrl}/api/comments/${c.id}/like`, {
+        method: wasLiked ? 'DELETE' : 'POST',
+      });
+      const data = await res.json().catch(() => null);
+      const succeeded = res.ok && (data?.code === undefined || data.code === 200);
+      if (!succeeded) throw new Error(`HTTP ${res.status}`);
+      // 以服务端返回的计数/状态为准（幂等接口下可能与本地预估不同）
+      const serverCount = Number(data?.data?.likeCount);
+      const serverLiked = data?.data?.liked;
+      if (Number.isFinite(serverCount)) likeCount = serverCount;
+      liked = typeof serverLiked === 'boolean' ? serverLiked : !wasLiked;
+    } catch (err) {
+      // 失败（含非 200 / 429 / 网络异常）回滚到点击前的状态
+      liked = wasLiked;
+      likeCount = prevCount;
+      notify(t('comments.likeFailed'));
+    } finally {
+      likePending = false;
+    }
+  }
+
+  function isValidHtml(str: string): boolean {
     const parser = new DOMParser();
     const doc = parser.parseFromString(str, 'text/html');
-    
+
     const errorNode = doc.querySelector('parsererror');
     if (errorNode) return false;
 
@@ -252,7 +398,7 @@
   }
 
   // 仅顶层评论（depth === 0）计算拍平数组，按时间正序
-  $: mobileFlattenedReplies = (depth === 0 && c.replies) 
+  $: mobileFlattenedReplies = (depth === 0 && c.replies)
     ? flattenRepliesWithParent(c.replies, c.author, c.id).sort((a, b) => new Date(a.pubDate).getTime() - new Date(b.pubDate).getTime())
     : [];
 
@@ -308,8 +454,8 @@
 
       {#if isFlattened && parentAuthorName}
         <span class="text-sm text-[var(--text-color-70)]">{t('comments.replyTo') || '回复'}</span>
-        <a 
-          href="#comment-{parentCommentId}" 
+        <a
+          href="#comment-{parentCommentId}"
           class="text-sm font-semibold text-[var(--link-color)] hover:underline active:underline transition-colors"
           on:click|preventDefault={(e) => {
           const target = document.getElementById(`comment-${parentCommentId}`);
@@ -319,6 +465,7 @@
               block: 'start'
             });
 
+            // 只闪作者 / 时间那一行（整条评论跟着闪太散）
             const head = target.querySelector<HTMLElement>('[data-comment-head]') ?? target;
             head.classList.add('highlight-flash');
             setTimeout(() => head.classList.remove('highlight-flash'), 2000);
@@ -359,52 +506,65 @@
       }} class="hover:text-[var(--link-color)] active:text-[var(--link-color)]">
         {t('comments.reply')}
       </button>
+      <!-- 点赞：仅 comment_likes_enabled 开启时渲染（心形 + likeCount > 0 时显示计数） -->
+      {#if likesEnabled}
+        <button type="button" data-test="like-button"
+          aria-pressed={liked ? 'true' : 'false'}
+          aria-label={liked ? t('comments.liked') : t('comments.like')}
+          title={liked ? t('comments.liked') : t('comments.like')}
+          disabled={likePending}
+          on:click={toggleLike}
+          class="inline-flex items-center gap-1 hover:text-[var(--link-color)] active:text-[var(--link-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-[var(--text-color-70)]">
+          {#if liked}
+            <!-- 已赞：实心心形 -->
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+          {:else}
+            <!-- 未赞：空心心形 -->
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+            </svg>
+          {/if}
+          {#if likeCount > 0}
+            <span data-test="like-count">{likeCount}</span>
+          {/if}
+        </button>
+      {/if}
     </div>
 
     <!-- 回复表单 -->
     {#if replyingToId === c.id}
       <div transition:slide={{ duration: 300 }} class="mt-4 pl-4 border-l-2 border-gray-200">
-        <form on:submit|preventDefault={() => {
-          if (isReplySubmitting) return;
-          
-          if (!replyAuthor || !replyEmail || !replyContent) {
-            notify(t('comments.fillRequired') || '请填写昵称、邮箱和评论内容');
-            return;
-          }
-
-          if (!isContentWithinLimit(replyContent)) {
-            notify(t('comments.contentTooLong') || '评论内容超出限制：不超过2000汉字或1000单词');
-            return;
-          }
-          
-          dispatch('submit', {
-            parentId: c.id,
-            author: replyAuthor,
-            email: replyEmail,
-            url: replyUrl,
-            content: replyContent,
-            post_url: window.location.href,
-            admin_key: replyAdminKey || undefined,
-          });
-        }} class="space-y-3">
+        <!-- novalidate：接管浏览器原生校验气泡，改用回复输入区下方的一条表单级内联错误 -->
+        <form on:submit|preventDefault={handleReplySubmit} novalidate class="space-y-3">
           <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
             <div>
               <label for="reply-author-{c.id}" class="block text-xs text-[var(--text-color)] mb-1">{t('comments.name')}<span class="text-red-500">*</span></label>
-              <input id="reply-author-{c.id}" type="text" placeholder={t('comments.required')} bind:value={replyAuthor}
-                on:input={() => dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl })}
-                class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
+              <input id="reply-author-{c.id}" type="text" placeholder={t('comments.required')} bind:this={replyAuthorEl} bind:value={replyAuthor}
+                on:input={() => { clearReplyError('author'); dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl }); }}
+                on:blur={() => validateReplyField('author')}
+                aria-invalid={replyErrors.author ? 'true' : undefined}
+                aria-describedby={replyErrors.author ? `reply-form-error-${c.id}` : undefined}
+                class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {replyErrors.author ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
             </div>
             <div>
               <label for="reply-email-{c.id}" class="block text-xs text-[var(--text-color)] mb-1">{t('comments.email')}<span class="text-red-500">*</span></label>
-              <input id="reply-email-{c.id}" type="email" placeholder={t('comments.required')} bind:value={replyEmail}
-                on:input={() => dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl })}
-                class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
+              <input id="reply-email-{c.id}" type="email" placeholder={t('comments.required')} bind:this={replyEmailEl} bind:value={replyEmail}
+                on:input={() => { clearReplyError('email'); dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl }); }}
+                on:blur={() => validateReplyField('email')}
+                aria-invalid={replyErrors.email ? 'true' : undefined}
+                aria-describedby={replyErrors.email ? `reply-form-error-${c.id}` : undefined}
+                class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {replyErrors.email ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
             </div>
             <div>
               <label for="reply-url-{c.id}" class="block text-xs text-[var(--text-color)] mb-1">{t('comments.site')}</label>
-              <input id="reply-url-{c.id}" type="url" placeholder={t('comments.optional')} bind:value={replyUrl}
-                on:input={() => dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl })}
-                class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
+              <input id="reply-url-{c.id}" type="url" placeholder={t('comments.optional')} bind:this={replyUrlEl} bind:value={replyUrl}
+                on:input={() => { clearReplyError('url'); dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl }); }}
+                on:blur={() => validateReplyField('url')}
+                aria-invalid={replyErrors.url ? 'true' : undefined}
+                aria-describedby={replyErrors.url ? `reply-form-error-${c.id}` : undefined}
+                class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {replyErrors.url ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
             </div>
           </div>
 
@@ -435,15 +595,19 @@
               {/if}
             {:else}
               <textarea placeholder={t('comments.replyPlaceholder') || "写下你的回复..."}
-                class="rounded-[var(--momo-radius-sm)] w-full border text-[var(--text-color)] border-[var(--button-border-color)] focus:outline-none focus:border-[var(--link-color)] text-sm p-2 min-h-[80px]"
+                class="rounded-[var(--momo-radius-sm)] w-full border text-[var(--text-color)] {(replyErrors.content || replyContentOverLimit) ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm p-2 min-h-[80px]"
                 bind:this={replyContentEl}
+                on:input={() => clearReplyError('content')}
+                on:blur={() => validateReplyField('content')}
+                aria-invalid={(replyErrors.content || replyContentOverLimit) ? 'true' : undefined}
+                aria-describedby={(replyErrors.content || replyContentOverLimit) ? `reply-form-error-${c.id}` : undefined}
                 bind:value={replyContent}></textarea>
             {/if}
-            <div class="text-right text-xs text-[var(--text-color)]/70 mt-1">
-              {#if !isContentWithinLimit(replyContent)}
-                <span class="text-red-500 ml-2">{t('comments.contentTooLong') || '内容超出限制'}</span>
-              {/if}
-            </div>
+
+            <!-- 唯一的一条表单级错误提示：取 author → email → url → content 中第一个非法字段的文案 -->
+            {#if replyShownError}
+              <p id="reply-form-error-{c.id}" class="mt-1 text-xs text-red-500" role="alert">{errorText(replyShownError)}</p>
+            {/if}
           </div>
 
           <div class="flex flex-wrap justify-between items-center gap-2 mt-2">
@@ -475,15 +639,16 @@
     <div class="border-l border-[var(--text-color)]/50 space-y-3 w-full pl-2 md:pl-3">
     {#if !isMobile}
       {#if c.replies && c.replies.length}
-        {#each (showAllReplies ? c.replies : c.replies.slice(0, 1)) as reply}
+        {#each (showAllReplies ? c.replies : c.replies.slice(0, 1)) as reply (reply.id)}
           <div class="w-full max-w-full overflow-hidden mt-4 ">
-            <CommentItem 
-              c={reply} 
-              {postSlug} 
-              {author} 
-              {email} 
-              {url} 
-              {language} 
+            <CommentItem
+              c={reply}
+              {postSlug}
+              {author}
+              {email}
+              {url}
+              {apiUrl}
+              {language}
               {bloggerBadgeEnabled}
               {bloggerBadgeText}
               {adminCommentKeyConfigured}
@@ -492,15 +657,16 @@
               {emojiCdnUrls}
               {emojiEnabled}
               {verifyReady}
+              {likesEnabled}
               on:emojiSetChange={(e) => dispatch('emojiSetChange', e.detail)}
               depth={depth + 1}
               isFlattened={false}
-              on:reply={(e) => dispatch('reply', e.detail)} 
+              on:reply={(e) => dispatch('reply', e.detail)}
               on:submit={(e) => dispatch('submit', e.detail)}
               on:cancel={() => dispatch('cancel')}
               replyingToId={replyingToId}
               replySubmittingId={replySubmittingId}
-              on:userInfoChange={(e) => dispatch('userInfoChange', e.detail)} 
+              on:userInfoChange={(e) => dispatch('userInfoChange', e.detail)}
             />
           </div>
         {/each}
@@ -515,14 +681,15 @@
       {/if}
     {:else}
       {#if depth === 0 && mobileFlattenedReplies.length > 0}
-        {#each (showAllReplies ? mobileFlattenedReplies : mobileFlattenedReplies.slice(0, 1)) as flatReply}
+        {#each (showAllReplies ? mobileFlattenedReplies : mobileFlattenedReplies.slice(0, 1)) as flatReply (flatReply.id)}
           <div class="w-full max-w-full overflow-hidden mt-4 ">
-            <CommentItem 
-              c={flatReply} 
-              {postSlug} 
-              {author} 
-              {email} 
-              {url} 
+            <CommentItem
+              c={flatReply}
+              {postSlug}
+              {author}
+              {email}
+              {url}
+              {apiUrl}
               {language}
               {bloggerBadgeEnabled}
               {bloggerBadgeText}
@@ -532,12 +699,13 @@
               {emojiCdnUrls}
               {emojiEnabled}
               {verifyReady}
+              {likesEnabled}
               on:emojiSetChange={(e) => dispatch('emojiSetChange', e.detail)}
               depth={1}
               isFlattened={true}
               parentAuthorName={flatReply._parentName}
               parentCommentId={flatReply._parentId}
-              on:reply={(e) => dispatch('reply', e.detail)} 
+              on:reply={(e) => dispatch('reply', e.detail)}
               on:submit={(e) => dispatch('submit', e.detail)}
               on:cancel={() => dispatch('cancel')}
               replyingToId={replyingToId}
