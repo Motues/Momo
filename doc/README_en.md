@@ -10,12 +10,12 @@ Momo is taken from the initial nickname of every new user on Xiaohongshu, symbol
 
 ## ✨ Features
 
-* **Minimalist design**: Simple page design, mainly black and white with blue accents, supports dark mode
+* **Minimalist design**: Simple page design, mainly black and white with blue accents, supports dark mode, custom top-left logo
 * **Mobile adaptation**: Components are optimized for mobile, offering a smooth experience comparable to desktop browsers
 * **Rich Markdown syntax**: KaTeX, Typst (compiled to SVG at build time), Mermaid diagrams, Alert blocks, GitHub / NetEase Cloud Music cards, quote components, ruby annotations, collapsible sections, rainbow text, underline, new-tab links, encrypted blocks within body text, Expressive Code, etc.
 * **Local search**: Self-developed index, generated per language at build time, supports Chinese word segmentation, pinyin, and initials search; when there are no results, recommends posts by semantic similarity and jumps directly to the matched body paragraph; no external service required
 * **Internationalization (i18n)**: Supports language switching; currently supports Simplified Chinese and English
-* **Comment feature**: Supports local deployment and Cloudflare deployment; see [Backend](https://github.com/Motues/Momo-Backend) for details; supports seamless verification, custom emojis, etc.
+* **Comment feature**: Supports local deployment and Cloudflare deployment; see [Backend](https://github.com/Motues/Momo-Backend) for details; supports seamless verification, custom emojis, and comment sorting and likes when the backend enables them.
 * **Private posts**: Body text is encrypted with AES-GCM; titles and excerpts are uniformly displayed externally as "Password required"; excluded from search, RSS, and sitemap; restored after unlocking
 * **Memos**: Optional `/memos/` page for casual one-entry-per-paragraph notes; the data source can switch from local Markdown (editable via CMS) to a self-hosted Memos instance; cards show date, word count, and reading time; long content automatically collapses
 * **Local CMS admin panel**: Start with `pnpm cms`; visually edit posts, live preview, and site configuration; includes a media library (image hosting upload, adjustable compression quality, content-based deduplication, queryable references) and batch operations on lists
