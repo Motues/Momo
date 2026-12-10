@@ -264,9 +264,13 @@
 }
 
 /* ---- 复制成功：绿色对勾 ---- */
-
 .markdown-content .expressive-code .copy .feedback {
   position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
   opacity: 0 !important;
   transition: none !important;
 }
