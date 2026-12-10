@@ -78,7 +78,7 @@ const images = Astro.props.images ?? true
   registerPageInit(setupSpoilers);
 
   /* 复制成功反馈：EC 的复制脚本会在 [aria-live] 里插入 .feedback，
-     这里监听它，给按钮加 .is-copied（绿色对勾淡入），2.5s 后移除（淡出并换回复制图标）。 */
+     这里监听它，给按钮加 .is-copied（绿色对勾淡入），2.5s 后移除（换回复制图标）。*/
   const copyCheckTimers = new WeakMap<HTMLButtonElement, number>();
   let copyCheckObserver: MutationObserver | null = null;
 
@@ -89,7 +89,7 @@ const images = Astro.props.images ?? true
     check.className = 'momo-copy-check';
     check.setAttribute('aria-hidden', 'true');
     check.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+      '<svg viewBox="2.95 2.95 18.1 18.1" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6.5 9 17.5 4 12.5"/></svg>';
     button.append(check);
   }
 

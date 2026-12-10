@@ -264,7 +264,9 @@
 }
 
 /* ---- 复制成功：绿色对勾 ---- */
+
 .markdown-content .expressive-code .copy .feedback {
+  position: absolute;
   opacity: 0 !important;
   transition: none !important;
 }
@@ -272,6 +274,7 @@
 .markdown-content .expressive-code .copy button > .momo-copy-check {
   position: absolute;
   inset: 0;
+  margin: 0.475rem;
   z-index: 1;
   display: flex;
   align-items: center;
@@ -279,33 +282,41 @@
   color: var(--success-color);
   pointer-events: none;
   opacity: 0;
-  transform: scale(0.72);
-  transition:
-    opacity 260ms var(--momo-ease-out),
-    transform 320ms var(--momo-ease-out);
+  transform: scale(0.86);
+  transition: none;
 }
 
 .markdown-content .expressive-code .copy button > .momo-copy-check svg {
-  width: 18px;
-  height: 18px;
-  transform: translateY(0.5px);
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .markdown-content .expressive-code .copy button.is-copied > .momo-copy-check {
   opacity: 1;
-  transform: scale(1);
+  transform: none;
+  transition:
+    opacity 180ms var(--momo-ease-out),
+    transform 220ms var(--momo-ease-out);
 }
 
+/* 复制图标：让位要立刻（交叉淡入会让两个字形叠着看，像抖了一下），回来时再淡入 */
 .markdown-content .expressive-code .copy button::after {
   transition: opacity 200ms var(--momo-ease-out);
 }
 
 .markdown-content .expressive-code .copy button.is-copied::after {
   opacity: 0;
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .markdown-content .expressive-code .copy button > .momo-copy-check {
+    transform: none;
+  }
+
   .markdown-content .expressive-code .copy button > .momo-copy-check,
+  .markdown-content .expressive-code .copy button.is-copied > .momo-copy-check,
   .markdown-content .expressive-code .copy button::after {
     transition: none;
   }
