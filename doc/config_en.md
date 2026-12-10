@@ -18,6 +18,11 @@
 * `description`: Site description used as the fallback meta description / og:description. It can be a single string (shared by all languages) or a per-language map (`{ "zh-cn": "...", en: "..." }`) — the map is recommended, otherwise English pages inherit the Chinese sentence
 * `rootSiteUrl`: Root URL of the site, used to generate absolute links for SEO and social sharing; `astro.config.mjs` uses it as `site`
 * `favicon`: Site icon
+* `logo`: Top-left logo, **off by default** (the site title is shown instead); applies to the header and the mobile drawer
+    * `enable`: Replace the site title with a custom logo
+    * `image`: Image path — `/`-prefixed paths are relative to `public/`, otherwise relative to `src/` (e.g. `assets/logo.svg`); png / jpg / webp / gif / ico / svg are supported
+    * `text`: Keep the site title next to the image (default `false`, image only); when the image is missing or unreadable the title is shown as a fallback
+    * An SVG is inlined into the page, so `fill="currentColor"` follows the light/dark theme and turns white over photo covers; bitmaps keep their own colors. The logo scales with the title font size (about 1.2em), so there is no size option
 * `pageSize`: Number of articles per page
 * `toc`
     * `enable`: Enable table of contents

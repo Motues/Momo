@@ -1,0 +1,137 @@
+---
+// 左上角 Logo（siteConfig.logo）：默认渲染站点标题文字，开启后可换成图片，或图片 + 文字。
+// SVG 直接内联进页面：写 fill="currentColor" 就能跟着深浅色主题与照片封面自动变色；
+// 位图走 <img>，保留原色。图片缺失 / 读不出来时退回标题文字，不会出现空白 Logo。
+import { siteConfig } from '@/config';
+import { getLocalImage, getLocalSvgRaw } from '@utils/image/localImages';
+import { reportMissingLogo } from '@utils/image/logo';
+import { publicDir } from 'astro:config/server';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { isAbsolute, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+interface Props {
+    class?: string;
+    href?: string;
+}
+
+const { class: className = '', href } = Astro.props;
+const title = siteConfig.title;
+const logo = siteConfig.logo;
+const configured = logo?.enable === true ? String(logo.image || '').trim() : '';
+
+/** 去掉 <?xml ... ?> 与 <!DOCTYPE ...> 声明：内联进 HTML 时不需要，留着会变成注释节点 */
+function svgMarkup(raw: string): string {
+    const cleaned = raw
+        .replace(/<\?xml[\s\S]*?\?>/gi, '')
+        .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
+        .trim();
+    // 只接受真正的 <svg> 根节点：放错文件时不把一段无关文本塞进页面
+    return /^<svg[\s>]/i.test(cleaned) ? cleaned : '';
+}
+
+let imageSrc = '';
+let inlineSvg = '';
+let imgWidth: number | undefined;
+let imgHeight: number | undefined;
+
+if (configured) {
+    const isSvg = /\.svg$/i.test(configured);
+    if (configured.startsWith('/')) {
+        // public/ 下的文件：构建期直接读原文，才能在页面上内联
+        const publicRoot = fileURLToPath(publicDir);
+        const file = join(publicRoot, configured);
+        const outside = relative(publicRoot, file);
+        const inside = !outside.startsWith('..') && !isAbsolute(outside);
+        if (!inside || !existsSync(file)) {
+            reportMissingLogo(configured, 'public/');
+        } else if (isSvg) {
+            inlineSvg = svgMarkup(await readFile(file, 'utf-8').catch(() => ''));
+            // 读不出原文时退化成 <img>，至少图片还能显示
+            if (!inlineSvg) imageSrc = configured;
+        } else {
+            imageSrc = configured;
+        }
+    } else {
+        // src/ 下的文件：走和正文图片同一套 glob，构建期解析成带 hash 的地址
+        const meta = await getLocalImage(configured);
+        if (!meta) {
+            reportMissingLogo(configured, 'src/');
+        } else if (isSvg) {
+            inlineSvg = svgMarkup((await getLocalSvgRaw(configured)) ?? '');
+            if (!inlineSvg) imageSrc = meta.src;
+        } else {
+            imageSrc = meta.src;
+            imgWidth = meta.width;
+            imgHeight = meta.height;
+        }
+    }
+}
+
+const hasImage = Boolean(inlineSvg || imageSrc);
+const showText = !hasImage || logo?.text === true;
+// 内联 SVG 对读屏是隐藏的，只显示图片时得自己补名字：链接上用 aria-label，抽屉里的纯展示用 role="img"
+const labelAttrs = showText || !inlineSvg
+    ? {}
+    : href
+      ? { 'aria-label': title }
+      : { role: 'img', 'aria-label': title };
+// 动态标签：传了 href 是链接，否则是纯展示。href 用展开传，避免 span 上出现无效的 href 属性
+const Tag = href ? 'a' : 'span';
+const tagAttrs = href ? { href, ...labelAttrs } : labelAttrs;
+---
+
+<Tag
+    {...tagAttrs}
+    class:list={[
+        'header-logo inline-flex items-center gap-2 font-bold transition-opacity',
+        href && 'hover:opacity-60 active:opacity-60',
+        className,
+    ]}
+>
+    {
+        inlineSvg ? (
+            <span class="logo-mark" aria-hidden="true" set:html={inlineSvg} />
+        ) : imageSrc ? (
+            <img
+                class="logo-mark"
+                src={imageSrc}
+                alt={showText ? '' : title}
+                width={imgWidth}
+                height={imgHeight}
+                decoding="async"
+            />
+        ) : null
+    }
+    {showText && <span class="logo-text">{title}</span>}
+</Tag>
+
+<style>
+    .logo-text {
+        white-space: nowrap;
+    }
+
+    /* Logo 高度跟随外层字号：1.2em 与 text-3xl 的行高对齐，换不换 Logo 顶栏高度都不变 */
+    .logo-mark {
+        display: inline-flex;
+        align-items: center;
+        flex: none;
+        height: 1.2em;
+        max-width: min(9rem, 42vw);
+    }
+
+    img.logo-mark {
+        width: auto;
+        object-fit: contain;
+        object-position: left center;
+    }
+
+    /* 内联进来的 SVG 不带组件的 scoped 属性，必须用 :global；宽高交给 CSS，文件里写死的尺寸会被覆盖 */
+    .logo-mark :global(svg) {
+        display: block;
+        height: 100%;
+        width: auto;
+        max-width: 100%;
+    }
+</style>

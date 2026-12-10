@@ -18,6 +18,11 @@
 * `description`: 站点描述，作为 meta description / og:description 的兜底文案。可以写成一个字符串（所有语言共用），也可以按语言写成对象（`{ "zh-cn": "...", en: "..." }`），推荐后者，否则英文页会沿用中文描述
 * `rootSiteUrl`: 网站的根地址，用于生成 SEO 与社交分享的绝对链接；`astro.config.mjs` 的 `site` 默认取该值
 * `favicon`: 网站的图标
+* `logo`: 左上角 Logo，**默认关闭**（关闭时显示站点标题文字）；顶栏与移动端抽屉同时生效
+    * `enable`: 是否用自定义 Logo 替代站点标题
+    * `image`: 图片路径，以 `/` 开头相对 `public/` 目录，否则相对 `src/` 目录（如 `assets/logo.svg`）；支持 png / jpg / webp / gif / ico / svg
+    * `text`: 是否在图片旁保留站点标题文字（默认 `false`，只显示图片）；图片缺失或读不出来时自动退回文字
+    * SVG 会直接内联进页面，写 `fill="currentColor"` 就能跟随深浅色主题、并在照片封面上自动变白；位图按原色显示。Logo 高度跟随标题字号（约 1.2em），不需要单独调尺寸
 * `pageSize`: 每页显示的文章数量
 * `toc`
     * `enable`: 是否启用目录

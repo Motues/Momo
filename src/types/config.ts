@@ -6,6 +6,8 @@ export type SiteConfig = {
 
     favicon: string;
 
+    logo?: LogoConfig;
+
     pageSize: number;
     toc: {
         enable: boolean;
@@ -54,6 +56,12 @@ export type SiteConfig = {
         theme: string;
     };
 }
+export type LogoConfig = {
+    enable: boolean;
+    image: string;
+    text?: boolean;
+};
+
 export type MemosConfig = {
     enable: boolean;
     provider: string;

@@ -18,6 +18,16 @@ export const siteConfig: SiteConfig = {
 
     favicon: "/favicon/favicon.ico", // Favicon path, relative to the /public directory
 
+    // Top-left logo. Off by default: the site title is shown instead.
+    // When on, the image replaces the title; set `text: true` to show both side by side.
+    // `image` is relative to /public when it starts with '/', otherwise relative to /src (e.g. assets/logo.svg);
+    // png / jpg / webp / gif / ico / svg all work, and an SVG is inlined so `fill="currentColor"` follows the theme.
+    logo: {
+        enable: false,
+        image: "/logo.svg",
+        text: false,
+    },
+
     pageSize: 6, // Number of posts per page
     toc: {
         enable: true,

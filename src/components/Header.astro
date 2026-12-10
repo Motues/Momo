@@ -3,6 +3,7 @@ import "@styles/global.css"
 import { Icon } from "astro-icon/components"
 import { profileConfig, siteConfig } from "@/config"
 import ThemeIcon from "./control/ThemeIcon.astro"
+import Logo from "./Logo.astro"
 
 import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
@@ -83,10 +84,8 @@ if (profileConfig.indexPage) {
 
 <div id="main-header" class="fixed top-0 left-0 right-0 z-50 transition-transform duration-300 ease-in-out md:relative md:translate-y-0">
 <div id="header-bar" class="flex items-center pt-2 md:py-4 text-[var(--text-color)] max-w-[var(--header-width)] mx-auto">
-    <div class="pr-4 py-2 z-30 header-logo">
-        <a href={ indexPage } >
-            <span class="text-3xl font-bold hover:opacity-60 active:opacity-60 transition-opacity">{ siteConfig.title }</span>
-        </a>
+    <div class="pr-4 py-2 z-30">
+        <Logo href={ indexPage } class="text-3xl" />
     </div>
     
     <div class="ml-auto flex gap-2 pl-4 py-2 justify-end z-30">
@@ -153,7 +152,7 @@ if (profileConfig.indexPage) {
     <div id="mobile-menu-drawer" class="absolute top-0 left-0 bottom-0 w-[70%] max-w-[300px] bg-[var(--bg-color)] shadow-2xl transform -translate-x-full flex flex-col">
         
         <div class="flex items-center justify-between p-5 border-b border-[var(--button-border-color)]">
-            <span class="text-xl font-bold header-logo">{ siteConfig.title }</span>
+            <Logo class="text-xl" />
             <button id="mobile-menu-close" class="momo-btn momo-btn--ghost momo-btn--icon" aria-label={t("a11y.closeMenu")} data-i18n-aria={JSON.stringify(i18nAria("a11y.closeMenu"))}>
                 <Icon name="fa6-solid:xmark" class="w-5 h-5" />
             </button>
@@ -696,9 +695,9 @@ function syncPersistedHeader() {
     });
   }
 
-  // logo 指向当前语言的首页
+  // logo 指向当前语言的首页（移动端抽屉里的 logo 是纯展示的 span，没有 href 可改）
   document
-    .querySelector('#main-header .header-logo a')
+    .querySelector('#main-header a.header-logo')
     ?.setAttribute('href', getRelativeLocaleUrl(currentLang, '/'));
 
   // 导航链接 / 文案 / 选中态一次遍历解决：先写 href 与文案，再判选中（选中态依赖写好的 href）
