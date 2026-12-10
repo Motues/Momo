@@ -1,5 +1,7 @@
 /* ============ Momo CMS 应用样式（简约黑白蓝） ============ */
 :root {
+  /* 原生控件（滚动条、checkbox、日期面板）跟着主题走 */
+  color-scheme: light;
   --bg: #ffffff;
   --bg-sub: #f6f7f9;
   --bg-hover: #eef0f3;
@@ -18,22 +20,23 @@
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #101214;
-    --bg-sub: #17191d;
-    --bg-hover: #1e2126;
-    --text: #e6e8eb;
-    --text-sub: #9aa1a9;
-    --border: #2a2e34;
-    --border-soft: #23272d;
-    --accent: #3b82f6;
-    --accent-hover: #60a5fa;
-    --accent-soft: #1c2740;
-    --danger: #f87171;
-    --danger-hover: #ef4444;
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  }
+/* 深色只由 <html data-theme="dark"> 驱动：「跟随系统」在 src/theme.ts 里解析成 light / dark 后写进来，
+   所以这里只有一套深色值，不再写 prefers-color-scheme 媒体查询（否则手动选浅色会被系统盖掉）。 */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #101214;
+  --bg-sub: #17191d;
+  --bg-hover: #1e2126;
+  --text: #e6e8eb;
+  --text-sub: #9aa1a9;
+  --border: #2a2e34;
+  --border-soft: #23272d;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: #1c2740;
+  --danger: #f87171;
+  --danger-hover: #ef4444;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 * { box-sizing: border-box; }
@@ -848,9 +851,7 @@ body {
 .badge-pin { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .badge-lang { font-family: var(--mono); }
 
-@media (prefers-color-scheme: dark) {
-  .badge-draft { color: #fbbf24; background: #2a2200; }
-}
+:root[data-theme='dark'] .badge-draft { color: #fbbf24; background: #2a2200; }
 
 .tag {
   font-size: 11px;
@@ -1356,6 +1357,22 @@ body {
 .icon-btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
 .icon-btn.danger:hover { background: rgba(220, 38, 38, 0.09); color: var(--danger); }
 
+/* 主题按钮（src/theme.ts）：图标跟当前选择走（跟随系统 / 浅色 / 深色） */
+.theme-ic {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-ic .ic-solid { fill: currentColor; stroke: none; }
+
+/* 顶栏里「页面操作 | 主题」之间的分隔线 */
+.header-sep { flex: none; width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
 .eh-sep { flex: none; width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
 
 .editor-tabs { display: flex; gap: 4px; }
@@ -1488,18 +1505,60 @@ body {
   font-size: 11px;
 }
 
-.form-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  cursor: pointer;
-  align-self: end;
-  padding-bottom: 8px;
-  color: var(--text);
+/* ---------- 开关（src/switch.ts，配置页与文章信息弹窗共用） ---------- */
+/* 原生 checkbox 铺满整个开关：点击、键盘焦点、表单值都还是它自己 */
+.cms-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 38px;
+  height: 22px;
 }
 
-.form-check input { accent-color: var(--accent); width: 15px; height: 15px; }
+.cms-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cms-switch-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-hover);
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.cms-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s;
+}
+
+.cms-switch input:checked + .cms-switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cms-switch input:checked + .cms-switch-track::after { transform: translateX(16px); }
+
+.cms-switch input:focus-visible + .cms-switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 .md-editor {
   flex: 1;
@@ -1625,9 +1684,7 @@ body {
   background: #fff;
 }
 
-@media (prefers-color-scheme: dark) {
-  .preview-frame { background: #121417; }
-}
+:root[data-theme='dark'] .preview-frame { background: #121417; }
 
 /* ---------- 提示气泡 / 弹出菜单 ---------- */
 /* 原生 title 延迟长、样式不可控：工具栏与顶栏的 icon 按钮统一用这个气泡 */
@@ -1731,9 +1788,7 @@ body {
 
 .cms-pop-current { flex: none; font-size: 11px; color: var(--accent); }
 
-@media (prefers-color-scheme: dark) {
-  .cms-tip { background: #30363d; color: #f3f5f7; }
-}
+:root[data-theme='dark'] .cms-tip { background: #30363d; color: #f3f5f7; }
 
 /* ---------- 文章信息弹窗 ---------- */
 .cms-modal-overlay {
@@ -1823,19 +1878,11 @@ body {
 .info-toggle-inline {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
   color: var(--text);
   cursor: pointer;
   user-select: none;
-}
-
-.info-toggle-inline input {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--accent);
 }
 
 /* 未勾选「私密文章」：密码框灰显、不可输入（也不会写入 password 字段） */
@@ -1863,7 +1910,6 @@ body {
 }
 
 .info-toggle:hover { border-color: var(--text-sub); }
-.info-toggle input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
 .info-toggle-sub { margin-left: auto; font-size: 11.5px; color: var(--text-sub); }
 
 .info-foot {
@@ -1905,18 +1951,16 @@ body {
 .cover-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .cover-actions { display: flex; gap: 6px; }
 
-@media (prefers-color-scheme: dark) {
-  .dirty-badge.editor-dirty { color: #f0b564; }
-  .eh-chip.is-draft {
-    color: #f0b564;
-    border-color: rgba(240, 181, 100, 0.28);
-    background: rgba(240, 181, 100, 0.12);
-  }
-  .eh-chip.is-live {
-    color: #6ee7a0;
-    border-color: rgba(110, 231, 160, 0.24);
-    background: rgba(110, 231, 160, 0.1);
-  }
+:root[data-theme='dark'] .dirty-badge.editor-dirty { color: #f0b564; }
+:root[data-theme='dark'] .eh-chip.is-draft {
+  color: #f0b564;
+  border-color: rgba(240, 181, 100, 0.28);
+  background: rgba(240, 181, 100, 0.12);
+}
+:root[data-theme='dark'] .eh-chip.is-live {
+  color: #6ee7a0;
+  border-color: rgba(110, 231, 160, 0.24);
+  background: rgba(110, 231, 160, 0.1);
 }
 
 /* ---------- 弹窗 ---------- */
@@ -1998,10 +2042,15 @@ body {
   padding-bottom: 60px;
 }
 
+/* 顶部说明：一行提示，不抢卡片的风头 */
 .cfg-intro {
-  font-size: 13px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sub);
+  font-size: 12.5px;
   color: var(--text-sub);
-  margin-bottom: 14px;
 }
 
 .cfg-intro code {
@@ -2013,99 +2062,174 @@ body {
   font-size: 12px;
 }
 
-.cfg-section { margin-bottom: 14px; }
+/* 分区卡片：大标题 + 一句说明，下面是配置项列表 */
+.cfg-section {
+  padding: 18px 16px 8px;
+  margin-bottom: 16px;
+}
 
-.cfg-section-head { margin-bottom: 12px; }
+.cfg-section-head { margin-bottom: 6px; }
 
-.cfg-section-head .panel-title { margin: 0; }
+.cfg-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
+  color: var(--text);
+}
 
 .cfg-desc {
-  margin: 4px 0 0;
-  font-size: 12px;
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
   color: var(--text-sub);
 }
 
-.cfg-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-}
-
-/* 按语义分组的字段（目前只有「主题与动效」用），组与组之间一条浅色横线 */
-.cfg-groups { display: flex; flex-direction: column; }
-
-.cfg-group {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-  padding: 15px 0;
-}
-
-.cfg-group:first-child { padding-top: 0; }
-.cfg-group:last-child { padding-bottom: 0; }
-.cfg-group + .cfg-group { border-top: 1px solid var(--border-soft); }
-
-.cfg-field {
+/* 配置项列表：一项一行，项与项之间一条整行横线。
+   .cfg-list 的左右负边距让横线顶到卡片边缘，行内再补回同样的内边距。 */
+.cfg-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  margin: 0 -16px;
+}
+
+.cfg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 4px 24px;
+  padding: 12px 16px;
+  min-width: 0;
   color: var(--text-sub);
+}
+
+.cfg-row + .cfg-row { border-top: 1px solid var(--border-soft); }
+
+/* 同一小类（有小标题的分组）内部不画线：项之间只靠间距分开，组的边界交给上面的小标题 */
+.cfg-row.cfg-row-grouped + .cfg-row.cfg-row-grouped { border-top: 0; }
+
+/* 长字段（网址、描述等）：控件换到说明下面，占满整行 */
+.cfg-row.wide {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.cfg-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
-.cfg-field.wide { grid-column: span 2; }
-.cfg-field .input { width: 100%; }
-
-/* showWhen 隐藏的字段：hidden 属性要压过上面的 display: flex（如 memos.options 只在 memos-api 时出现） */
-.cfg-field[hidden] { display: none; }
-
-.cfg-field-check {
-  justify-content: flex-end;
-  align-self: start;
-  padding-top: 2px;
-}
-
-.cfg-field-check .form-check {
+.cfg-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
   color: var(--text);
-  padding-bottom: 0;
-  align-self: auto;
 }
 
-.cfg-label { font-weight: 500; }
+/* 配置键（toc.depth 之类）缩成等宽小标签，标题只留中文 */
+.cfg-key {
+  padding: 0 5px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-sub);
+  background: var(--bg-sub);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+}
 
 .cfg-hint {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.6;
   color: var(--text-sub);
-  opacity: 0.85;
 }
 
-/* 友链列表 */
-.cfg-links-head,
-.cfg-link-fields {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr 1.4fr 1.2fr;
+/* 悬停能看到省略掉的完整说明（FieldDef.detail） */
+.cfg-hint[title] { cursor: help; }
+
+.cfg-row-control {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.cfg-row-control .input { width: 100%; }
+
+/* 开关型配置：整行都可以点（点标题也能切换） */
+.cfg-row-check { cursor: pointer; }
+
+.cfg-row-check .cfg-row-control { align-items: flex-end; }
+
+/* 语义分组的小标题（主题与动效 / Cover 的各页面）：上边一条线和前面的配置项隔开 */
+.cfg-group-title {
+  padding: 14px 16px 2px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text-sub);
+}
+
+.cfg-list > .cfg-group-title:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+/* 带「从媒体库选图」按钮的字段（如 Logo）：输入框吃掉剩余宽度，按钮不换行 */
+.cfg-media-row {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.cfg-links-head {
-  font-size: 11px;
-  color: var(--text-sub);
-  padding: 0 40px 6px 0;
-}
+.cfg-media-row .input { flex: 1; min-width: 0; }
+.cfg-media-row .btn { flex: none; white-space: nowrap; }
 
+/* 友链列表：表头与每一行同构（4 个字段 + 固定宽度的操作列），列才能对齐 */
+.cfg-links-head,
 .cfg-link-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 0;
-  border-top: 1px solid var(--border);
 }
 
-.cfg-link-fields { flex: 1; min-width: 0; }
+.cfg-link-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1.4fr 1.2fr;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
 
-.cfg-link-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.cfg-links-head {
+  padding: 0 0 6px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.cfg-link-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* 操作列固定宽度：26px × 3 + 间隔，表头与行的分栏线才会落在同一处 */
+.cfg-link-actions {
+  display: flex;
+  flex: none;
+  width: 94px;
+  justify-content: flex-end;
+}
+
+.cfg-link-actions-head { justify-content: center; }
 
 .cfg-links .btn { margin-top: 12px; }
 
@@ -2389,9 +2513,7 @@ body {
 
 .media-copy-fallback { position: fixed; left: -9999px; top: 0; }
 
-@media (prefers-color-scheme: dark) {
-  .media-truncated { color: #fbbf24; }
-}
+:root[data-theme='dark'] .media-truncated { color: #fbbf24; }
 
 /* ---------- 媒体库：卡片交互 / 批量选择 ---------- */
 .media-card {
@@ -2955,9 +3077,7 @@ button.media-thumb {
   line-height: 1.6;
 }
 
-@media (prefers-color-scheme: dark) {
-  .media-move-warning { background: #2a2200; color: #fbbf24; }
-}
+:root[data-theme='dark'] .media-move-warning { background: #2a2200; color: #fbbf24; }
 
 .media-move-refs {
   margin-top: 8px;
@@ -3040,14 +3160,13 @@ button.media-thumb {
   .cms-main { padding: 16px; }
   .overview-cols { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
-  .cfg-grid { grid-template-columns: 1fr; }
-  .cfg-group { grid-template-columns: 1fr; }
-  .cfg-field.wide { grid-column: span 1; }
+  .cfg-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .cfg-row-check .cfg-row-control { align-items: flex-start; }
   .cfg-link-row { flex-direction: column; align-items: stretch; }
   .cfg-link-fields { grid-template-columns: 1fr 1fr; }
   .cfg-links-head { display: none; }
   .media-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  /* 窄屏时目录改从视口右边缘向左展开 */
+  /* 窄屏时目录改从视口右边缘向左展开：顶栏此时折成两行，目录落在第二行右侧的空白处 */
   .cfg-toc {
     top: 68px;
     left: auto;

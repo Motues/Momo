@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Momo CMS</title>
+    <script>
+      ;(function () {
+        var choice = 'auto'
+        try {
+          choice = localStorage.getItem('cms-theme') || 'auto'
+        } catch (e) {
+        }
+        var dark =
+          choice === 'dark' ||
+          (choice === 'auto' &&
+            !!window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches)
+        var root = document.documentElement
+        root.dataset.theme = dark ? 'dark' : 'light'
+        root.style.colorScheme = dark ? 'dark' : 'light'
+        root.style.backgroundColor = dark ? '#101214' : '#ffffff'
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

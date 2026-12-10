@@ -8,6 +8,9 @@ import { reorderImageTokens } from '../image-order'
 import { createComboSelect, type ComboSelectControl } from '../select'
 import { createDatePicker, type DatePickerControl } from '../date-picker'
 import { openMediaPicker } from './media-picker'
+import { createPopover, type Popover } from '../popover'
+import { createThemeButton, currentTheme, onThemeChange } from '../theme'
+import { cmsSwitch } from '../switch'
 
 interface EditorState {
   path: string
@@ -596,74 +599,7 @@ function setupTooltip(): () => void {
 }
 
 // ---------------- 弹出菜单（更多语法 / 提示块类型） ----------------
-
-interface Popover {
-  open(anchor: HTMLElement, build: (box: HTMLElement) => void, align?: 'left' | 'right'): void
-  close(): void
-  readonly isOpen: boolean
-}
-
-function createPopover(): Popover {
-  let pop: HTMLElement | null = null
-  let anchor: HTMLElement | null = null
-
-  const onDown = (e: MouseEvent) => {
-    if (!pop) return
-    const target = e.target as Node
-    if (pop.contains(target) || (anchor && anchor.contains(target))) return
-    close()
-  }
-
-  function close() {
-    if (!pop) return
-    document.removeEventListener('mousedown', onDown, true)
-    pop.remove()
-    pop = null
-    anchor = null
-  }
-
-  function open(btn: HTMLElement, build: (box: HTMLElement) => void, align: 'left' | 'right' = 'left') {
-    if (pop && anchor === btn) {
-      close()
-      return
-    }
-    close()
-    const box = el('div', { class: 'cms-popover', role: 'menu' })
-    build(box)
-    document.body.append(box)
-
-    const r = btn.getBoundingClientRect()
-    const left = align === 'right' ? r.right - box.offsetWidth : r.left
-    box.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - box.offsetWidth - 8)))}px`
-    let top = r.bottom + 6
-    if (top + box.offsetHeight > window.innerHeight - 8) {
-      top = Math.max(8, r.top - box.offsetHeight - 6)
-    }
-    box.style.top = `${Math.round(top)}px`
-
-    pop = box
-    anchor = btn
-    document.addEventListener('mousedown', onDown, true)
-    box.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-      e.preventDefault()
-      const items = [...box.querySelectorAll<HTMLElement>('.cms-pop-item')]
-      if (!items.length) return
-      const idx = items.indexOf(document.activeElement as HTMLElement)
-      const next = e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length
-      items[next].focus()
-    })
-    box.querySelector<HTMLElement>('.cms-pop-item')?.focus()
-  }
-
-  return {
-    open,
-    close,
-    get isOpen() {
-      return !!pop
-    },
-  }
-}
+// 浮层本体在 src/popover.ts（顶栏的主题菜单也用它），这里只放菜单项
 
 function popItem(pop: Popover, label: string, syntax: string, iconNode: Node, onClick: () => void) {
   const btn = el('button', { class: 'cms-pop-item', type: 'button', role: 'menuitem' }, [
@@ -713,6 +649,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
           el('span', { class: 'eh-sep' }),
           iconBtn('btn-delete', 'trash', '删除文章', () => doDelete(state), 'danger'),
           iconBtn('btn-save', 'save', '保存', () => doSave(state), 'primary'),
+          el('span', { class: 'eh-sep' }),
+          createThemeButton(),
         ]),
       ]),
     ]),
@@ -751,6 +689,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
   bindForm(state)
 
   const offScrollSync = setupScrollSync(state)
+  const offPreviewTheme = setupPreviewTheme()
   const offImageReorder = setupImageReorder(state)
   const offTrap = setupInfoFocusTrap()
 
@@ -795,6 +734,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
     infoDate?.closePanel()
     infoDate = null
     offScrollSync()
+    offPreviewTheme()
     offImageReorder()
     offTrap()
     closeActiveOverlays()
@@ -916,7 +856,7 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
               el('span', {}, ['访问密码']),
               // 私密文章是显式选项：不勾选时不会写入 password 字段
               el('label', { class: 'info-toggle-inline' }, [
-                el('input', { type: 'checkbox', id: 'f-private' }),
+                cmsSwitch(el('input', { type: 'checkbox', id: 'f-private' })),
                 el('span', {}, ['私密文章']),
               ]),
             ]),
@@ -928,13 +868,13 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
           ]),
           el('div', { class: 'info-toggles' }, [
             el('label', { class: 'info-toggle' }, [
-              el('input', { type: 'checkbox', id: 'f-draft' }),
-              ' 草稿',
+              cmsSwitch(el('input', { type: 'checkbox', id: 'f-draft' })),
+              el('span', {}, ['草稿']),
               el('span', { class: 'info-toggle-sub' }, ['不上线']),
             ]),
             el('label', { class: 'info-toggle' }, [
-              el('input', { type: 'checkbox', id: 'f-pintop' }),
-              ' 置顶',
+              cmsSwitch(el('input', { type: 'checkbox', id: 'f-pintop' })),
+              el('span', {}, ['置顶']),
               el('span', { class: 'info-toggle-sub' }, ['列表顶部']),
             ]),
           ]),
@@ -1044,6 +984,21 @@ function syncCover(state: EditorState) {
     empty.hidden = false
     empty.textContent = '无法预览'
   }
+}
+
+// 预览文档的深浅色：srcdoc 里预置 <html data-theme>（首帧就是对的颜色，不会先白一下），
+// 切换主题时直接 postMessage 给 iframe（打补丁，不重建文档、不重新加载字体与图片）
+function setupPreviewTheme(): () => void {
+  const frame = document.querySelector('#preview-frame') as HTMLIFrameElement | null
+  if (!frame) return () => {}
+  return onThemeChange((theme) => {
+    frame.contentWindow?.postMessage({ type: 'cms-theme', theme }, '*')
+  })
+}
+
+// 把当前主题写进预览文档的 <html>
+function withTheme(doc: string): string {
+  return doc.replace('<html>', `<html data-theme="${currentTheme()}">`)
 }
 
 // 编辑区（textarea）与预览（iframe）按滚动比例双向同步
@@ -1413,7 +1368,9 @@ async function renderPreview(state: EditorState) {
     state.previewReady = false
     state.previewPending = true
     frame.srcdoc =
-      `<html><body style="font-family:system-ui;padding:24px;color:#dc2626">` +
+      `<html data-theme="${currentTheme()}"><body style="font-family:system-ui;padding:24px;color:#dc2626;background:${
+        currentTheme() === 'dark' ? '#101214' : '#ffffff'
+      }">` +
       escapeHtml((e as Error).message) +
       '</body></html>'
   }
@@ -1433,7 +1390,7 @@ function paintPreview(state: EditorState, frame: HTMLIFrameElement, res: Preview
   state.previewStyle = res.style
   state.previewReady = false
   state.previewPending = true
-  frame.srcdoc = res.doc
+  frame.srcdoc = withTheme(res.doc)
 }
 
 // ---------------- 保存 / 自动保存 / 删除 / 上传 ----------------

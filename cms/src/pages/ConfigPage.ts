@@ -4,9 +4,11 @@ import type { ConfigDoc, ConfigValues, FriendLinkItem } from '../types'
 import { el, escapeHtml } from '../dom'
 import { createSelect } from '../select'
 import { createConfigToc, type ConfigToc } from './config-toc'
+import { openMediaPicker } from './media-picker'
 import { pageHeader, updateMemosNav } from './header'
 import { loadMemoStatus } from '../memo-status'
 import { toast } from '../ui'
+import { cmsSwitch } from '../switch'
 
 // ---------------- 表单描述 ----------------
 
@@ -17,12 +19,16 @@ interface FieldDef {
   label: string
   // 缺省为单行文本输入
   type?: FieldType
+  // 界面上的简短说明（一行说完）；detail 是省略掉的完整说明，悬停可见
   hint?: string
+  detail?: string
   options?: string[]
   mono?: boolean
   placeholder?: string
   wide?: boolean
-  // 同名的连续字段算一组：「主题与动效」按语义分组，组与组之间画一条浅色横线
+  // 图片路径字段：输入框旁边多一个「从媒体库选图」按钮（只列 public 图片，路径写成 /xxx）
+  media?: boolean
+  // 同名的连续字段算一组：组前显示小标题，把「主题与动效」「Cover 文案」按语义分段
   group?: string
   // 仅当另一个字段等于指定值时才显示（例如 memos.options 只在 provider 为 memos-api 时显示）
   showWhen?: { path: (string | number)[]; equals: string }
@@ -64,82 +70,126 @@ function buildSections(values: ConfigValues): SectionDef[] {
     {
       id: 'site',
       title: '站点信息',
-      desc: '标题、域名与 favicon，改动后需重新构建博客才会生效',
+      desc: '站点的名称、域名与图标；改完需要重新构建博客才会生效',
       fields: [
-        { path: ['siteConfig', 'title'], label: '站点标题 title', hint: '浏览器标签栏与 SEO 使用' },
+        { path: ['siteConfig', 'title'], label: '站点标题 title', hint: '浏览器标签栏与搜索结果里显示的名字' },
         { path: ['siteConfig', 'subTitle'], label: '副标题 subTitle', hint: '留空时标签栏只显示站点标题' },
         {
           path: ['siteConfig', 'description', 'zh-cn'],
           label: '站点描述（中文）',
           wide: true,
-          hint: '页面没有自己的描述时作为 meta description / og:description 的兜底（建议 80-160 字）',
+          hint: '页面没有自己的描述时作为兜底，建议 80-160 字',
+          detail: '写进 meta description / og:description，搜索引擎与分享卡片都用它',
         },
         {
           path: ['siteConfig', 'description', 'en'],
           label: '站点描述（英文）',
           wide: true,
-          hint: '英文页面使用；description 也可以写成单个字符串（所有语言共用），此时这里留空即可',
+          hint: '英文页面使用；description 写成单个字符串时留空即可',
         },
-        { path: ['siteConfig', 'rootSiteUrl'], label: '站点根地址 rootSiteUrl', mono: true, wide: true, hint: '生成 SEO 与分享用的绝对链接' },
-        { path: ['siteConfig', 'favicon'], label: 'favicon 路径', mono: true, hint: '相对 /public 目录，如 /favicon/favicon.ico' },
-        { path: ['siteConfig', 'pageSize'], label: '每页文章数 pageSize', type: 'number' },
+        {
+          path: ['siteConfig', 'rootSiteUrl'],
+          label: '站点根地址 rootSiteUrl',
+          mono: true,
+          wide: true,
+          hint: '用来生成 SEO 与分享的绝对链接',
+        },
+        { path: ['siteConfig', 'favicon'], label: 'favicon 路径', mono: true, hint: '相对 /public，如 /favicon/favicon.ico' },
+        {
+          path: ['siteConfig', 'logo', 'enable'],
+          label: '自定义 Logo logo.enable',
+          type: 'bool',
+          hint: '用图片替代顶栏左上角的站点标题',
+          detail: '顶栏与移动端抽屉一起生效；关闭时与原来完全一致（需重新构建博客）',
+        },
+        {
+          path: ['siteConfig', 'logo', 'image'],
+          label: 'Logo 图片 logo.image',
+          mono: true,
+          wide: true,
+          media: true,
+          hint: '以 / 开头相对 /public，否则相对 /src（如 assets/logo.svg）',
+          detail: '支持 png / jpg / webp / svg；SVG 会内联，用 currentColor 可跟随深浅色',
+          showWhen: { path: ['siteConfig', 'logo', 'enable'], equals: 'true' },
+        },
+        {
+          path: ['siteConfig', 'logo', 'text'],
+          label: '图片旁保留站点标题 logo.text',
+          type: 'bool',
+          hint: '关闭时只显示 Logo 图片',
+          showWhen: { path: ['siteConfig', 'logo', 'enable'], equals: 'true' },
+        },
+        { path: ['siteConfig', 'pageSize'], label: '每页文章数 pageSize', type: 'number', hint: '首页与归档页每页显示的文章数量' },
       ],
     },
     {
       id: 'page',
       title: '阅读与目录',
+      desc: '文章页右侧的目录，以及文章底部的上下篇导航',
       fields: [
-        { path: ['siteConfig', 'toc', 'enable'], label: '目录 toc.enable', type: 'bool' },
-        { path: ['siteConfig', 'toc', 'depth'], label: '目录最大层级 toc.depth', type: 'number', hint: '1 - 4' },
-        { path: ['siteConfig', 'blogNavi', 'enable'], label: '底部文章导航 blogNavi', type: 'bool' },
+        { path: ['siteConfig', 'toc', 'enable'], label: '目录 toc.enable', type: 'bool', hint: '文章页显示可跳转的标题目录' },
+        { path: ['siteConfig', 'toc', 'depth'], label: '目录最大层级 toc.depth', type: 'number', hint: '1 - 4，越大目录越深' },
+        { path: ['siteConfig', 'blogNavi', 'enable'], label: '底部文章导航 blogNavi', type: 'bool', hint: '文章底部显示上一篇 / 下一篇' },
       ],
     },
     {
       id: 'external',
       title: '外链提示',
-      desc: '点击站外链接时先弹窗确认「继续前往 / 留在本站」；同一根域名下的子域名（如 www.example.com）不算站外',
+      desc: '点击站外链接时先弹窗确认「继续前往 / 留在本站」',
       fields: [
         {
           path: ['siteConfig', 'externalLink', 'enable'],
           label: '外链提示弹窗 externalLink.enable',
           type: 'bool',
-          hint: '关闭后点击站外链接直接跳转（需重新构建博客才会生效）',
+          hint: '关闭后点击站外链接直接跳转',
+          detail: '同一根域名下的子域名（如 www.example.com）不算站外；改动需重新构建博客才生效',
         },
       ],
     },
     {
       id: 'comments',
       title: '评论',
+      desc: '评论组件与它背后的服务地址',
       fields: [
-        { path: ['siteConfig', 'comments', 'enable'], label: '启用评论', type: 'bool' },
-        { path: ['siteConfig', 'comments', 'platform'], label: '评论平台 platform', type: 'select', options: ['default', 'twikoo'] },
-        { path: ['siteConfig', 'comments', 'backendUrl'], label: '后端地址 backendUrl', mono: true, wide: true },
+        { path: ['siteConfig', 'comments', 'enable'], label: '启用评论', type: 'bool', hint: '文章页底部显示评论区' },
+        {
+          path: ['siteConfig', 'comments', 'platform'],
+          label: '评论平台 platform',
+          type: 'select',
+          options: ['default', 'twikoo'],
+          hint: 'default：Momo 后端；twikoo：Twikoo',
+        },
+        { path: ['siteConfig', 'comments', 'backendUrl'], label: '后端地址 backendUrl', mono: true, wide: true, hint: '评论服务的接口地址' },
       ],
     },
     {
       id: 'memos',
       title: '碎碎念',
-      desc: '默认关闭；开启后才会生成 /memos/ 页面并在顶栏出现入口。local：内容放在 src/content/memos/（一个 Markdown 文件一条，文件名 YYYY-MM-DD 表示发布时间，同一天多条用 -2、-3 后缀），可在「碎碎念」页编辑；memos-api：浏览器直接请求自建 Memos 实例，新增内容不需要重新构建',
+      desc: '默认关闭；开启后生成 /memos/ 页并在顶栏出现入口',
       fields: [
         {
           path: ['siteConfig', 'memos', 'enable'],
           label: '启用碎碎念 memos.enable',
           type: 'bool',
-          hint: '开关默认关闭，改动后需重新构建博客才会生效',
+          hint: '开启后生成 /memos/ 页并在顶栏出现入口',
+          detail: '关闭时与原来完全一致；改动需重新构建博客才会生效',
         },
         {
           path: ['siteConfig', 'memos', 'provider'],
           label: '数据源 provider',
           type: 'select',
           options: ['local', 'memos-api'],
-          hint: 'local：构建期读取 src/content/memos，可在 CMS 编辑；memos-api：运行时请求自建 Memos（只读，不在 CMS 中显示）',
+          hint: 'local：内容放在仓库里，可在 CMS 编辑；memos-api：运行时请求自建 Memos',
+          detail:
+            'local：一个 Markdown 文件一条（文件名 YYYY-MM-DD 是发布时间，同一天多条用 -2、-3 后缀）；' +
+            'memos-api：浏览器直接请求自建 Memos 实例，新增内容不需要重新构建，但在 CMS 里只读',
         },
         {
           path: ['siteConfig', 'memos', 'options', 'apiUrl'],
           label: 'Memos 地址 options.apiUrl',
           mono: true,
           wide: true,
-          hint: '仅 memos-api 使用，如 https://memos.example.com（也可以写到 /api）',
+          hint: '如 https://memos.example.com（也可以写到 /api）',
           showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
         },
         {
@@ -147,14 +197,15 @@ function buildSections(values: ConfigValues): SectionDef[] {
           label: '列表过滤 options.filter',
           mono: true,
           wide: true,
-          hint: 'CEL 表达式，默认 visibility == "PUBLIC"；新版 Memos 可加 parent == null 排除评论',
+          hint: 'CEL 表达式，默认 visibility == "PUBLIC"',
+          detail: '新版 Memos 可再加 parent == null 排除评论',
           showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
         },
         {
           path: ['siteConfig', 'memos', 'options', 'pageSize'],
           label: '每页条数 options.pageSize',
           type: 'number',
-          hint: '默认 50；脚本会按 nextPageToken 继续翻页',
+          hint: '默认 50，脚本会按 nextPageToken 继续翻页',
           showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
         },
         {
@@ -162,7 +213,8 @@ function buildSections(values: ConfigValues): SectionDef[] {
           label: '访问令牌 options.token',
           mono: true,
           wide: true,
-          hint: '建议留空并改用环境变量 MEMOS_TOKEN；运行时模式下 token 会出现在前端页面里，请使用可随时撤销的专用 token',
+          hint: '建议留空，改用环境变量 MEMOS_TOKEN',
+          detail: '运行时模式下 token 会出现在前端页面里，请使用可随时撤销的专用 token',
           showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
         },
       ],
@@ -170,32 +222,35 @@ function buildSections(values: ConfigValues): SectionDef[] {
     {
       id: 'theme',
       title: '主题与动效',
-      // group：同名连续字段算一组，组间由 CSS 画一条浅色横线
+      desc: '博客前端的入场动画、图片与滚动条；改动基本都需要重新构建博客',
+      // group：同名连续字段算一组，组前显示小标题
       // （动效基础 / 图片拼图 / 卡片封面 / 首页照片封面 / 悬浮滚动条）
       fields: [
-        { path: ['siteConfig', 'theme', 'AOS'], label: '入场动画（滚动显现）', type: 'bool', group: '动效基础' },
-        { path: ['siteConfig', 'theme', 'LQIP'], label: '图片占位 LQIP', type: 'bool', group: '动效基础' },
-        { path: ['siteConfig', 'theme', 'PhotoSwipe'], label: '图片查看器 PhotoSwipe', type: 'bool', group: '动效基础' },
+        { path: ['siteConfig', 'theme', 'AOS'], label: '入场动画（滚动显现）', type: 'bool', group: '动效基础', hint: '内容滚动进入视口时淡入上浮' },
+        { path: ['siteConfig', 'theme', 'LQIP'], label: '图片占位 LQIP', type: 'bool', group: '动效基础', hint: '图片加载前先显示一张模糊小图' },
+        { path: ['siteConfig', 'theme', 'PhotoSwipe'], label: '图片查看器 PhotoSwipe', type: 'bool', group: '动效基础', hint: '点击正文图片时全屏查看' },
         {
           path: ['siteConfig', 'theme', 'readingProgress'],
           label: '顶部阅读进度条 readingProgress',
           type: 'bool',
           group: '动效基础',
-          hint: '文章页顶部 2px 阅读进度条（需重新构建博客）',
+          hint: '文章页顶部显示 2px 阅读进度条',
         },
         {
           path: ['siteConfig', 'theme', 'imageCollage', 'enable'],
           label: '连续图片自动拼图 imageCollage',
           type: 'bool',
           group: '图片拼图',
-          hint: '正文里连续放置的多张图片自动排成网格（不显示图注；每行高度由该行最宽的图片决定并让它完整显示，其余按这个高度裁切）（需重新构建博客）',
+          hint: '正文里连续放置的多张图片自动排成网格',
+          detail:
+            '不显示图注；每行高度由该行最宽的图片决定并让它完整显示，其余按这个高度裁切（需重新构建博客）',
         },
         {
           path: ['siteConfig', 'theme', 'imageCollage', 'maxColumns'],
           label: '拼图每行最多几张 maxColumns',
           type: 'number',
           group: '图片拼图',
-          hint: '取值 2 - 6，实际每行张数会按图片数量自动选择',
+          hint: '2 - 6，实际每行张数按图片数量自动选',
         },
         {
           path: ['siteConfig', 'theme', 'postCard', 'imageMode'],
@@ -210,28 +265,31 @@ function buildSections(values: ConfigValues): SectionDef[] {
           label: '首页照片封面 photoCover',
           type: 'bool',
           group: '首页照片封面',
-          hint: '首页第 1 页用整屏照片做背景，标题与副标题居中显示；向下滚动时标题平滑落回正常位置、照片淡成底色（需重新构建博客）',
+          hint: '首页第一页用整屏照片做背景',
+          detail: '标题与副标题居中显示；向下滚动时标题落回正常位置、照片淡成底色（需重新构建博客）',
         },
         {
           path: ['siteConfig', 'theme', 'photoCover', 'image'],
           label: '照片路径 photoCover.image',
           mono: true,
           group: '首页照片封面',
-          hint: '以 / 开头相对 /public，否则相对 /src（如 assets/cover.jpg）。模糊底图由构建期自动生成，无需自己准备；想换成自己挑的小图，可在 public 下同名目录的 preview/ 里放一张（存在时优先用它）',
+          hint: '以 / 开头相对 /public，否则相对 /src（如 assets/cover.jpg）',
+          detail:
+            '模糊底图由构建期自动生成，无需自己准备；想换成自己挑的小图，可在 public 下同名目录的 preview/ 里放一张（存在时优先用它）',
         },
         {
           path: ['siteConfig', 'theme', 'photoCover', 'mask'],
-          label: '蒙版浓度 photoCover.mask（0 - 1）',
+          label: '蒙版浓度 photoCover.mask',
           type: 'number',
           group: '首页照片封面',
-          hint: '照片上的黑色蒙版浓度，保证白色标题清晰；随滚动逐渐消退',
+          hint: '0 - 1，越大白色标题越清楚',
         },
         {
           path: ['siteConfig', 'theme', 'overlayScrollbars', 'enable'],
           label: '悬浮滚动条 overlayScrollbars',
           type: 'bool',
           group: '悬浮滚动条',
-          hint: '用 OverlayScrollbars 替换浏览器默认的整页滚动条（悬浮样式，可自动隐藏）',
+          hint: '用悬浮式滚动条替换浏览器默认滚动条',
         },
         {
           path: ['siteConfig', 'theme', 'overlayScrollbars', 'autoHide'],
@@ -239,26 +297,27 @@ function buildSections(values: ConfigValues): SectionDef[] {
           type: 'select',
           options: ['never', 'scroll', 'move', 'leave'],
           group: '悬浮滚动条',
-          hint: 'never：一直显示；scroll：滚动时才显示；move：指针移到页面上或滚动时显示；leave：指针离开页面且不滚动时隐藏',
+          hint: 'never：常显；scroll：滚动时显示；move：指针移入或滚动时显示；leave：指针离开且不滚动时隐藏',
         },
         {
           path: ['siteConfig', 'theme', 'overlayScrollbars', 'size'],
-          label: '滚动条粗细 size（px）',
+          label: '滚动条粗细 size',
           type: 'number',
           group: '悬浮滚动条',
+          hint: '单位 px',
         },
       ],
     },
     {
       id: 'code',
       title: '代码块',
-      desc: 'Expressive Code（代码高亮与增强），保存后博客需重新构建，CMS 预览会自动跟随',
+      desc: 'Expressive Code 代码高亮；保存后需重新构建博客，CMS 预览会自动跟随',
       fields: [
         {
           path: ['siteConfig', 'expressiveCode', 'enable'],
           label: '启用 Expressive Code',
           type: 'bool',
-          hint: '关闭后代码块不再高亮，回退为纯文本代码块',
+          hint: '关闭后代码块回退为纯文本',
         },
         {
           path: ['siteConfig', 'expressiveCode', 'theme'],
@@ -277,26 +336,33 @@ function buildSections(values: ConfigValues): SectionDef[] {
             'solarized-dark',
             'solarized-light',
           ],
-          hint: 'Shiki 主题名，深浅色模式共用同一套主题',
+          hint: 'Shiki 主题名，深浅色共用同一套主题',
         },
       ],
     },
     {
       id: 'profile',
       title: '个人信息',
+      desc: '页脚版权与文章署名里用到的作者信息',
       fields: [
-        { path: ['profileConfig', 'avatar'], label: '头像 avatar', mono: true, hint: '相对 /src 目录；以 / 开头则相对 /public' },
+        {
+          path: ['profileConfig', 'avatar'],
+          label: '头像 avatar',
+          mono: true,
+          hint: '相对 /src；以 / 开头则相对 /public',
+        },
         { path: ['profileConfig', 'name'], label: '昵称 name' },
         { path: ['profileConfig', 'description'], label: '简介 description', wide: true },
         { path: ['profileConfig', 'indexPage'], label: '个人主页 indexPage', mono: true, wide: true },
-        { path: ['profileConfig', 'startYear'], label: '建站年份 startYear', type: 'number' },
+        { path: ['profileConfig', 'startYear'], label: '建站年份 startYear', type: 'number', hint: '用于计算建站时长' },
       ],
     },
     {
       id: 'license',
       title: '许可协议',
+      desc: '文章底部的版权声明',
       fields: [
-        { path: ['licenseConfig', 'enable'], label: '启用许可信息', type: 'bool' },
+        { path: ['licenseConfig', 'enable'], label: '启用许可信息', type: 'bool', hint: '文章底部显示许可信息' },
         { path: ['licenseConfig', 'name'], label: '协议名称', wide: true },
         { path: ['licenseConfig', 'url'], label: '协议地址', mono: true, wide: true },
       ],
@@ -304,33 +370,49 @@ function buildSections(values: ConfigValues): SectionDef[] {
     {
       id: 'i18n',
       title: '国际化',
-      desc: '支持的语种与默认语言，Cover 文案见下方各语言分区',
+      desc: '支持的语种与默认语言；各页面的 Cover 文案见下方分区',
       fields: [
         { path: ['i18nConfig', 'defaultLanguage'], label: '默认语言 defaultLanguage', type: 'select', options: langs },
-        { path: ['i18nConfig', 'supportedLanguages'], label: '支持的语言 supportedLanguages', type: 'tags', wide: true, hint: '用逗号分隔，如 zh-cn, en' },
+        {
+          path: ['i18nConfig', 'supportedLanguages'],
+          label: '支持的语言 supportedLanguages',
+          type: 'tags',
+          wide: true,
+          hint: '用逗号分隔，如 zh-cn, en',
+        },
       ],
     },
     {
       id: 'friends',
       title: '友情链接',
-      desc: 'friendLinkConfig：每项包含名称、头像、地址与描述；删除时会把整项注释保留在 src/config.ts 里（取消注释即可恢复）',
+      desc: '每项包含名称、头像、地址与描述；删除时整项会注释保留在 src/config.ts 里，取消注释即可恢复',
       kind: 'friendLinks',
     },
   ]
 
-  // 每种语言的 Cover 文案（首页 / 归档 / 关于 / 友链 / 碎碎念 的大标题与副标题）
+  // 每种语言的 Cover 文案（首页 / 归档 / 关于 / 友链 / 碎碎念 的大标题与副标题），按页面分组
   for (const lang of langs) {
     const fields: FieldDef[] = []
     for (const page of COVER_PAGES) {
       const base = ['i18nConfig', 'translations', lang, 'Cover']
-      fields.push({ path: [...base, 'title', page.key], label: `${page.label}标题 ${page.key}.title` })
+      fields.push({
+        path: [...base, 'title', page.key],
+        label: `标题 ${page.key}.title`,
+        group: page.label,
+      })
       fields.push({
         path: [...base, 'subTitle', page.key],
-        label: `${page.label}副标题 ${page.key}.subTitle`,
+        label: `副标题 ${page.key}.subTitle`,
+        group: page.label,
         hint: page.key === 'archive' ? '支持 {count} 占位符' : undefined,
       })
     }
-    sections.push({ id: `cover-${lang}`, title: `Cover 文案 · ${lang}`, fields })
+    sections.push({
+      id: `cover-${lang}`,
+      title: `Cover 文案 · ${lang}`,
+      desc: '各页面的大标题与副标题；改完需重新构建博客',
+      fields,
+    })
   }
 
   return sections
@@ -435,7 +517,7 @@ function applyShowWhen(node: HTMLElement, field: FieldDef, state: ConfigState) {
 }
 
 function syncFieldVisibility(state: ConfigState) {
-  document.querySelectorAll<HTMLElement>('.cfg-field[data-show-path]').forEach((node) => {
+  document.querySelectorAll<HTMLElement>('.cfg-row[data-show-path]').forEach((node) => {
     let path: (string | number)[] = []
     try {
       path = JSON.parse(node.dataset.showPath || '[]')
@@ -459,19 +541,33 @@ function renderSection(
 
   return el('section', { class: 'panel cfg-section', id: `cfg-${section.id}` }, [
     el('div', { class: 'cfg-section-head' }, [
-      el('h2', { class: 'panel-title' }, [section.title]),
+      el('h2', { class: 'cfg-title' }, [section.title]),
       section.desc ? el('p', { class: 'cfg-desc' }, [section.desc]) : null,
     ]),
     body,
   ])
 }
 
-// 没有 group 的走两列布局；有 group 的先按同名连续字段切段，每段一个 .cfg-group
-function renderFields(fields: FieldDef[], state: ConfigState, badge: HTMLElement): HTMLElement {
-  if (!fields.some((f) => f.group)) {
-    return el('div', { class: 'cfg-grid' }, fields.map((f) => renderField(f, state, badge)))
-  }
+// 「目录最大层级 toc.depth」：把结尾的配置键拆成等宽小标签，标题本身只留中文。
+// 只认小写开头的键（toc.depth / pageSize），所以 "启用 Expressive Code" 里的 Code 不会被拆开。
+function labelParts(label: string): (string | HTMLElement)[] {
+  const matched = /^(.*\S)\s+([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*)$/.exec(label)
+  if (!matched) return [label]
+  return [matched[1], el('code', { class: 'cfg-key' }, [matched[2]])]
+}
 
+// 一行的左侧：标题（主文字色）+ 一句说明（灰）；detail 是省略掉的完整说明，悬停可见
+function renderRowInfo(field: FieldDef): HTMLElement {
+  return el('div', { class: 'cfg-row-info' }, [
+    el('div', { class: 'cfg-label' }, labelParts(field.label)),
+    field.hint ? el('div', { class: 'cfg-hint', title: field.detail }, [field.hint]) : null,
+  ])
+}
+
+// 全部字段排成一列；没有小标题的项之间由 CSS 画横线。
+// 有小标题的分组（动效基础 / 图片拼图 / Cover 的各个页面）算「同一小类」，
+// 组内各项不再画线，只在组与组之间用一条线 + 小标题隔开。
+function renderFields(fields: FieldDef[], state: ConfigState, badge: HTMLElement): HTMLElement {
   const runs: { group?: string; fields: FieldDef[] }[] = []
   for (const field of fields) {
     const last = runs[runs.length - 1]
@@ -479,17 +575,16 @@ function renderFields(fields: FieldDef[], state: ConfigState, badge: HTMLElement
     else runs.push({ group: field.group, fields: [field] })
   }
 
-  return el(
-    'div',
-    { class: 'cfg-groups' },
-    runs.map((run) =>
-      el(
-        'div',
-        { class: 'cfg-group' },
-        run.fields.map((f) => renderField(f, state, badge)),
-      ),
-    ),
-  )
+  const list = el('div', { class: 'cfg-list' })
+  for (const run of runs) {
+    if (run.group) list.append(el('div', { class: 'cfg-group-title' }, [run.group]))
+    for (const field of run.fields) {
+      const row = renderField(field, state, badge)
+      if (run.group) row.classList.add('cfg-row-grouped')
+      list.append(row)
+    }
+  }
+  return list
 }
 
 function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): HTMLElement {
@@ -501,16 +596,18 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
   }
 
   if (field.type === 'bool') {
-    const wrapper = el('div', { class: 'cfg-field cfg-field-check' + (field.wide ? ' wide' : '') }, [
-      el('label', { class: 'form-check' }, [
-        el('input', {
-          type: 'checkbox',
-          checked: !!value,
-          onchange: (e: Event) => set((e.target as HTMLInputElement).checked),
-        }),
-        el('span', {}, [field.label]),
+    // 整行都是 <label>：点标题、点开关都能切换（控件本身不再套一层 label）
+    const wrapper = el('label', { class: 'cfg-row cfg-row-check' + (field.wide ? ' wide' : '') }, [
+      renderRowInfo(field),
+      el('div', { class: 'cfg-row-control' }, [
+        cmsSwitch(
+          el('input', {
+            type: 'checkbox',
+            checked: !!value,
+            onchange: (e: Event) => set((e.target as HTMLInputElement).checked),
+          }),
+        ),
       ]),
-      field.hint ? el('div', { class: 'cfg-hint' }, [field.hint]) : null,
     ])
     applyShowWhen(wrapper, field, state)
     return wrapper
@@ -561,10 +658,42 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
     })
   }
 
-  const wrapper = el('label', { class: 'cfg-field' + (field.wide ? ' wide' : '') }, [
-    el('span', { class: 'cfg-label' }, [field.label]),
-    control,
-    field.hint ? el('div', { class: 'cfg-hint' }, [field.hint]) : null,
+  // 图片路径字段：输入框 + 媒体库按钮。不用 <label> 包着，否则按钮文字会被算进输入框的无障碍名称
+  if (field.media) {
+    const textInput = control as HTMLInputElement
+    const pickBtn = el('button', {
+      class: 'btn btn-sm',
+      type: 'button',
+      onclick: () => {
+        openMediaPicker({
+          root: document.body,
+          articleDir: '',
+          // 配置里写的是 /xxx（public 下的路径），所以只列 public 图片
+          scopes: ['public'],
+          multiple: false,
+          title: '选择图片',
+          onPick: (picked) => {
+            const ref = picked[0]?.ref ?? ''
+            // 输入框是非受控的（只监听 oninput），选图后得自己把值写回去
+            textInput.value = ref
+            set(ref)
+          },
+        })
+      },
+    }, ['从媒体库选图'])
+    const wrapper = el('div', { class: 'cfg-row' + (field.wide ? ' wide' : '') }, [
+      renderRowInfo(field),
+      el('div', { class: 'cfg-row-control' }, [
+        el('div', { class: 'cfg-media-row' }, [control, pickBtn]),
+      ]),
+    ])
+    applyShowWhen(wrapper, field, state)
+    return wrapper
+  }
+
+  const wrapper = el('label', { class: 'cfg-row' + (field.wide ? ' wide' : '') }, [
+    renderRowInfo(field),
+    el('div', { class: 'cfg-row-control' }, [control]),
   ])
   applyShowWhen(wrapper, field, state)
   return wrapper
@@ -632,11 +761,13 @@ function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLEle
 
   return el('div', { class: 'cfg-links' }, [
     list.length ? el('div', { class: 'cfg-links-head' }, [
-      el('span', {}, ['名称']),
-      el('span', {}, ['主页地址']),
-      el('span', {}, ['头像地址']),
-      el('span', {}, ['描述']),
-      el('span', {}, ['操作']),
+      el('div', { class: 'cfg-link-fields' }, [
+        el('span', {}, ['名称']),
+        el('span', {}, ['主页地址']),
+        el('span', {}, ['头像地址']),
+        el('span', {}, ['描述']),
+      ]),
+      el('span', { class: 'cfg-link-actions cfg-link-actions-head' }, ['操作']),
     ]) : el('div', { class: 'panel-empty' }, ['暂无友链']),
     ...rows,
     el('button', {

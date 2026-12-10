@@ -1,5 +1,6 @@
 import { el } from '../dom'
 import { memosEditable } from '../memo-status'
+import { createThemeButton } from '../theme'
 
 export type PageKey = 'overview' | 'list' | 'media' | 'memos' | 'config'
 
@@ -43,7 +44,11 @@ export function pageHeader(active: PageKey, right: HTMLElement) {
         el('a', { class: 'cms-nav-link' + (active === 'media' ? ' active' : ''), href: '#/media' }, ['媒体库']),
         el('a', { class: 'cms-nav-link' + (active === 'config' ? ' active' : ''), href: '#/config' }, ['网站配置']),
       ]),
-      el('div', { class: 'cms-header-right' }, [right]),
+      el('div', { class: 'cms-header-right' }, [
+        right,
+        el('span', { class: 'header-sep' }),
+        createThemeButton(),
+      ]),
     ]),
   ])
 }

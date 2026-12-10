@@ -142,9 +142,10 @@ async function readBlogStyle(name) {
 // 预览文档自己的排版与 CMS 拖拽样式（见 prose.css 顶部说明）
 const proseCss = await readFile(join(dirname(fileURLToPath(import.meta.url)), 'prose.css'), 'utf-8')
 
-// 主题：CMS 跟随系统深浅色，把结果写进 <html data-theme>，
-// 博客的 [data-theme="dark"] 规则（variables.css / markdown.css）才会生效。
-const PREVIEW_THEME_SCRIPT = `<script>(function(){var m=matchMedia('(prefers-color-scheme: dark)');function apply(){document.documentElement.dataset.theme=m.matches?'dark':'light'}apply();if(m.addEventListener)m.addEventListener('change',apply)})()</script>`
+// 主题：CMS 把当前主题预置在 srcdoc 的 <html data-theme> 上（见 EditorPage 的 withTheme），
+// 博客的 [data-theme="dark"] 规则（variables.css / markdown.css）才会生效；切换主题时父页面
+// 发一条 cms-theme 消息原地改属性。只有文档里没预置主题时才退回跟随系统。
+const PREVIEW_THEME_SCRIPT = `<script>(function(){var r=document.documentElement;function apply(t){if(t==='light'||t==='dark')r.dataset.theme=t}if(!r.dataset.theme){var m=matchMedia('(prefers-color-scheme: dark)');apply(m.matches?'dark':'light')}addEventListener('message',function(e){var d=e.data;if(d&&d.type==='cms-theme')apply(d.theme)})})()</script>`
 
 // 博客正文字体（Noto Serif SC / LXGW Bright / JetBrains Mono），样式表由 server/fonts.mjs 提供。
 // 地址不带 .css：Vite dev server 会截走所有 .css 请求（见 fonts.mjs）。

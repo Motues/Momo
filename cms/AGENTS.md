@@ -19,7 +19,7 @@ Open **http://localhost:5188** (single port: Hono serves the API, Vite the SPA, 
 
 - **Overview** (`#/`): post / published / draft / pinned / category counts and total words, category bar chart, language coverage, recent posts.
 - **New post dialog**: title (required) / path (blank generates `yyyy/yyyy-mm-dd`) / language / category in one step, then straight into the editor; the category field is a combo select that both picks existing values and accepts new ones.
-- **Site config** (`#/config`): visual editor for `src/config.ts` (site info, reading & TOC, external links, comments, theme, profile, license, i18n, Cover copy, friend links), with a source view. A floating section index on the right scrolls and highlights along (collapsible; becomes a compact pill under 1280px). Saving rewrites only changed fields and keeps comments and formatting; **a removed friend link is commented out** in place, uncomment to restore.
+- **Site config** (`#/config`): visual editor for `src/config.ts` (site info, reading & TOC, external links, comments, theme, profile, license, i18n, Cover copy, friend links), with a source view. One row per setting (label + one-line hint, control on the right); rows are separated by hairlines, except inside a sub-group (a `group` heading such as 图片拼图), where they are only spaced apart. Long hints keep their full text in the `title` tooltip. A floating section index on the right scrolls and highlights along (collapsible; becomes a compact pill under 1280px). Saving rewrites only changed fields and keeps comments and formatting; **a removed friend link is commented out** in place, uncomment to restore.
 - **Post list** (`#/list`): search, category / draft filters, language badges, card and table views (remembered in localStorage), multiple sort orders (pinned + date by default, pinyin for Chinese), auto-sized table columns, and inline pin / publish / delete actions.
 - **Memos** (`#/memos`): list / create / edit / delete local memos (`src/content/memos/*.md`, one file per memo, same-day memos get a `-2` / `-3` suffix), with a date picker, a Markdown textarea, live preview and image upload into `src/content/memos/images/`. The page and the nav item only appear when `siteConfig.memos.enable` is on and `provider` is `local`; a `memos-api` source is fetched by the blog at runtime and is not editable here.
 - **Bulk actions** (list page): off by default; once enabled you can select all filtered posts, change category, pin, publish / draft, delete (with confirmation) or export Markdown (ZIP, every language version); failures are listed and stay selected.
@@ -28,7 +28,7 @@ Open **http://localhost:5188** (single port: Hono serves the API, Vite the SPA, 
 - **Post info dialog**: frontmatter lives in a header dialog (title / date / category / slugId / cover / description / private + password / draft / pinned), with a cover thumbnail that opens the media picker. Category is a combo select; the password input stays disabled until 私密文章 is on (turning it off clears the field, and saving with it on but empty is refused).
 - **Drag to reorder images** in the preview: consecutive images (a collage group) can be dragged into a new order, and the source `![]()` blocks are rewritten and re-rendered — one Ctrl+Z undoes the whole move.
 - **Autosave**: the editor writes to disk every 60 seconds when there are changes and no save is in flight; it shows as a header hint, with no toast and no re-render.
-- Also: language tabs, open the post folder in the file manager, folder moves when a slugId changes, delete confirmation and unsaved-changes warning, dark mode following the system.
+- Also: language tabs, open the post folder in the file manager, folder moves when a slugId changes, delete confirmation and unsaved-changes warning, and a light / dark / follow-system theme switch (remembered in localStorage; the editor preview follows it).
 
 ## Architecture
 
@@ -46,11 +46,12 @@ cms/
 └── src/                  # front end (plain TypeScript SPA, hash router, no framework)
     ├── main.ts / router.ts / api.ts / types.ts / styles.css / memo-status.ts
     ├── select.ts (dropdowns) / ui.ts (toasts) / media-shared.ts / image-order.ts
+    ├── theme.ts (light / dark + header switch) / popover.ts (anchored menus) / switch.ts (toggles)
     └── pages/ Overview · List · Media · Memos · Editor · Config · config-toc · header · new-article
 ```
 
 - **Preview pipeline** reuses `../src/plugins/*.ts` with the blog's plugin order (skipping the build-only reading-time and LQIP plugins) plus KaTeX. `server/` is externalized in `vite.config.ts` and **loaded natively by Node**, which needs type stripping (Node >= 24), explicit `.ts` import extensions and no `enum`.
-- **Preview styles come from the blog**: `server/preview.mjs` inlines `src/styles/variables.css`, `markdown.css` and `mermaid-viewer.css` verbatim (cached by content fingerprint, so blog CSS edits need no restart) and a script sets `<html data-theme>` from `prefers-color-scheme`. `prose.css` holds only the preview document's own layout and drag styles — never copies of prose rules. Fonts come from the root `node_modules` via `server/fonts.mjs`.
+- **Preview styles come from the blog**: `server/preview.mjs` inlines `src/styles/variables.css`, `markdown.css` and `mermaid-viewer.css` verbatim (cached by content fingerprint, so blog CSS edits need no restart); the parent page injects `<html data-theme>` into `srcdoc` and sends `cms-theme` messages so the preview follows the CMS theme (falling back to `prefers-color-scheme` only when no theme is pre-set). `prose.css` holds only the preview document's own layout and drag styles — never copies of prose rules. Fonts come from the root `node_modules` via `server/fonts.mjs`.
 - **Code blocks** use `rehype-expressive-code` with the shared root `ec.config.mjs`; the toggle and theme come from `siteConfig.expressiveCode` (parsed by `readConfig()` from `config-file.mjs`, cached by mtime), degrading to plain text when disabled.
 - Editing `server/` requires restarting `pnpm cms` (server modules are not hot-reloaded).
 

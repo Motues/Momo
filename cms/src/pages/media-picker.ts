@@ -24,11 +24,15 @@ interface PickerOptions {
   title?: string
   /** 是否允许一次插入多张（默认 true）；封面选图传 false */
   multiple?: boolean
+  /** 可选的图片来源（默认两个都有）：配置页选 Logo 时只给 public，因为配置里要写 /xxx */
+  scopes?: MediaScope[]
   onPick: (picked: PickedMedia[]) => void
 }
 
 export function openMediaPicker(opts: PickerOptions) {
-  let scope: MediaScope = 'blog'
+  // 允许的来源与初始标签：只有一个来源时连标签栏都不用画
+  const scopes: MediaScope[] = opts.scopes && opts.scopes.length ? opts.scopes : ['blog', 'public']
+  let scope: MediaScope = scopes[0]
   let q = ''
   let loadSeq = 0
   let timer = 0
@@ -42,8 +46,22 @@ export function openMediaPicker(opts: PickerOptions) {
 
   const keyOf = (item: MediaItem, itemScope: MediaScope = scope) => `${itemScope}:${item.path}`
 
-  const tabBlog = el('button', { class: 'media-tab active', type: 'button', 'aria-selected': 'true' }, ['本文图片'])
-  const tabPublic = el('button', { class: 'media-tab', type: 'button', 'aria-selected': 'false' }, ['public 图片'])
+  const scopeTabs = (
+    [
+      { scope: 'blog', label: '本文图片' },
+      { scope: 'public', label: 'public 图片' },
+    ] as const
+  )
+    .filter((tab) => scopes.includes(tab.scope))
+    .map((tab) => ({
+      scope: tab.scope,
+      btn: el('button', {
+        class: 'media-tab' + (tab.scope === scope ? ' active' : ''),
+        type: 'button',
+        'aria-selected': String(tab.scope === scope),
+        onclick: () => setScope(tab.scope),
+      }, [tab.label]),
+    }))
 
   const search = el('input', {
     class: 'input input-search',
@@ -107,14 +125,12 @@ export function openMediaPicker(opts: PickerOptions) {
   function setScope(next: MediaScope) {
     if (scope === next) return
     scope = next
-    tabBlog.classList.toggle('active', next === 'blog')
-    tabPublic.classList.toggle('active', next === 'public')
-    tabBlog.setAttribute('aria-selected', String(next === 'blog'))
-    tabPublic.setAttribute('aria-selected', String(next === 'public'))
+    for (const tab of scopeTabs) {
+      tab.btn.classList.toggle('active', tab.scope === next)
+      tab.btn.setAttribute('aria-selected', String(tab.scope === next))
+    }
     void load()
   }
-  tabBlog.addEventListener('click', () => setScope('blog'))
-  tabPublic.addEventListener('click', () => setScope('public'))
 
   function inCurrentArticle(item: MediaItem) {
     if (item.articleDir === opts.articleDir) return true
@@ -295,7 +311,9 @@ export function openMediaPicker(opts: PickerOptions) {
       }, ['×']),
       el('h2', { class: 'modal-title' }, [opts.title || '从媒体库选择图片']),
       el('div', { class: 'picker-toolbar' }, [
-        el('div', { class: 'media-tabs', role: 'tablist' }, [tabBlog, tabPublic]),
+        scopeTabs.length > 1
+          ? el('div', { class: 'media-tabs', role: 'tablist' }, scopeTabs.map((tab) => tab.btn))
+          : null,
         search,
         countEl,
         multiBtn,
