@@ -44,6 +44,7 @@
     * `LQIP`: 是否启用 LQIP 低质量图片占位
     * `PhotoSwipe`: 是否启用图片灯箱模式
     * `readingProgress`: 是否在文章页顶部显示 2px 阅读进度条（跟手更新，`prefers-reduced-motion` 下不做过渡）
+    * `themeReveal.enable`: 深浅色切换是否播放「从按钮扩散的圆形揭示」动画（默认关闭）。新主题以主题按钮所在位置为圆心铺满视口；浏览器不支持 View Transitions（Firefox < 144、Safari < 18）或系统开启「减少动态效果」时直接切换
     * `imageCollage.enable`: 是否启用连续图片自动拼图（正文里连续放置的多张图片自动排成网格）
     * `imageCollage.maxColumns`: 拼图每行最多放几张图片（2 - 6，默认 4）；实际每行张数会按图片数量自动选择，最后一行的图片自动补满整行
     * `postCard.imageMode`: 首页文章卡片封面样式，`top` 为图片在内容上方，`background` 为图片作为卡片背景

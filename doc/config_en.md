@@ -44,6 +44,7 @@
     * `LQIP`: Enable LQIP (low-quality image placeholder)
     * `PhotoSwipe`: Enable PhotoSwipe
     * `readingProgress`: Show the 2px reading progress bar at the top of article pages (updates with the scroll position; no transition under `prefers-reduced-motion`)
+    * `themeReveal.enable`: Whether switching light/dark plays the circular reveal expanding from the theme button (off by default). The new theme expands from the button's position; browsers without View Transitions (Firefox < 144, Safari < 18) or with "reduce motion" enabled switch instantly
     * `imageCollage.enable`: Enable automatic image collage (consecutive images in the content are arranged into a grid)
     * `imageCollage.maxColumns`: Max images per row in a collage (2 - 6, default 4); the actual number per row is chosen automatically from the image count, and the images of the last row always fill the whole row
     * `postCard.imageMode`: Cover style of the article cards on the home page, `top` puts the image above the content, `background` uses it as the card background
