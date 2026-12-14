@@ -271,12 +271,14 @@ function linkTemplate(blank: boolean) {
   return blank ? '[{sel}]({cur}https://){target="_blank"}' : '[{sel}]({cur}https://)'
 }
 
+// 色点必须和正文里的提示块图标同色：颜色取自 src/styles/markdown.css 的
+// .note / .tip / .important / .warning / .caution 图标（data:image/svg 的 fill），改色时两处一起改
 const NOTE_TYPES = [
-  { value: 'note', label: 'note', color: '#4cb3d4' },
+  { value: 'note', label: 'note', color: '#757575' },
   { value: 'tip', label: 'tip', color: '#009400' },
-  { value: 'important', label: 'important', color: '#8b5cf6' },
-  { value: 'caution', label: 'caution', color: '#e6a700' },
-  { value: 'warning', label: 'warning', color: '#e13238' },
+  { value: 'important', label: 'important', color: '#4cb3d4' },
+  { value: 'caution', label: 'caution', color: '#e13238' },
+  { value: 'warning', label: 'warning', color: '#e6a700' },
 ]
 
 function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTMLElement {

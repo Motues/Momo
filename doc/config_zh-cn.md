@@ -35,6 +35,11 @@
     * `enable`: 是否启用评论功能
     * `platform`: 评论平台，`default` 使用 Momo-backend，也支持 `twikoo`
     * `backendUrl`: 后端的地址
+* `analytics`
+    * `enable`: 是否启用网站统计，**默认开启**；关闭后页面不输出任何统计脚本，也不为统计域名做 `dns-prefetch` / `preconnect`
+    * `script`: 插入 `<head>` 的完整统计脚本，可以写多条 `<script>`；默认是 Umami，换成 Plausible / Google Analytics / 百度统计等时整段替换即可，标签属性（`defer`、`data-website-id` 等）原样输出
+    * `spaPageView`: 站内换页后是否补报一次 PV，**只对 Umami 生效**（调用 `window.umami.track()`）。swup 只替换正文容器，统计脚本不会重新执行；自定义脚本自己处理了换页上报时请关闭，避免重复计数
+    * > 脚本只在首次进入站点时加载一次；留空 `script` 等同关闭统计
 * `memos`
     * `enable`: 是否启用碎碎念，**默认关闭**；关闭时不生成 `/memos/` 页面，顶栏也没有入口，站点地图不收录
     * `provider`: 数据源，`local`（构建期读取 `src/content/memos/`，可在 CMS 编辑）或 `memos-api`（浏览器运行时请求自建 Memos，只读）；接入其它平台时填新 provider 的 `name`，见下文「碎碎念（memos）」

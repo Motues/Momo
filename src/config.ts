@@ -46,6 +46,13 @@ export const siteConfig: SiteConfig = {
         platform: "default", // Comment platform: "default" (Momo-backend) or "twikoo"
         backendUrl: "https://api-momo.motues.top" // Backend URL for comments
     },
+    analytics: {
+        enable: true, // Site analytics; false outputs no script and no preconnect
+        // The complete <script> tags to put in <head> (several are allowed). Replace the whole
+        // value to switch to Plausible / Google Analytics / Baidu Tongji / another Umami instance.
+        script: '<script defer src="https://umami.motues.top/script.js" data-hash data-swup-ignore-script></script>',
+        spaPageView: true // Report one pageview after swup navigation (Umami only: window.umami.track)
+    },
     memos: {
         enable: false, // Show the Memos page and its header link; kept off by default
         // Data source: "local" reads src/content/memos at build time (one Markdown file per memo);

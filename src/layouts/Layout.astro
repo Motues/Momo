@@ -99,7 +99,21 @@ const schemas = [
 // 转义 < 防止正文里的 </script> 提前闭合标签
 const jsonLd = JSON.stringify(schemas).replace(/</g, '\\u003c');
 
-const umamiScript = 'https://umami.motues.top/script.js';
+// 统计脚本来自 siteConfig.analytics：script 是完整的 <script> 标签（可以有多条），这里解析出域名做预连接；关掉总开关就整块不输出。
+const analyticsConfig = siteConfig.analytics;
+const analyticsScript =
+  analyticsConfig?.enable !== false ? (analyticsConfig?.script ?? '').trim() : '';
+const analyticsOrigins = [
+  ...new Set(
+    (analyticsScript.match(/https?:\/\/[^\s"'<>]+/g) ?? [])
+      .map((raw) => originOf(raw))
+      .filter(Boolean),
+  ),
+];
+// 换页补报 PV 的闸门写在 <html> 上：Layout 里的页面脚本是打包模块，读不到构建期常量
+const analyticsAttrs =
+  analyticsScript && analyticsConfig?.spaPageView ? { 'data-analytics-spa': '' } : {};
+
 function originOf(value?: string) {
   if (!value) return '';
   try {
@@ -130,7 +144,7 @@ const photoCoverOn = photoCoverEnabled();
 ---
 
 <!DOCTYPE html>
-<html lang={pageLang} class="h-full" style={osStyle} {...osAttrs} {...revealAttrs}>
+<html lang={pageLang} class="h-full" style={osStyle} {...osAttrs} {...revealAttrs} {...analyticsAttrs}>
 <head>
     <meta charset="UTF-8">
     <!-- data-swup-ignore-script：swup 每次换页会重放内联脚本，主题初始化只该跑一次 -->
@@ -237,14 +251,15 @@ const photoCoverOn = photoCoverEnabled();
         fetchpriority="high"
     >}
 
-    <!-- 第三方域名连接预热：统计域名 + 文章页的评论后端 -->
-    <link rel="dns-prefetch" href={originOf(umamiScript)}>
-    <link rel="preconnect" href={originOf(umamiScript)} crossorigin>
+    <!-- 第三方域名连接预热：统计脚本域名 + 文章页的评论后端 -->
+    {analyticsOrigins.map((origin) => <link rel="dns-prefetch" href={origin}>)}
+    {analyticsOrigins.map((origin) => <link rel="preconnect" href={origin} crossorigin>)}
     {commentOrigin && <link rel="dns-prefetch" href={commentOrigin}>}
     {commentOrigin && <link rel="preconnect" href={commentOrigin} crossorigin>}
 
-    <!-- data-swup-ignore-script：umami 只加载一次，换页 PV 由内联脚本在 astro:page-load 上报 -->
-    <script defer src={umamiScript} data-hash is:inline data-swup-ignore-script></script>
+    <!-- 统计脚本整段来自 siteConfig.analytics.script；swup 只替换 main，head 里的脚本只执行一次，
+         换页 PV 由下面的 astro:page-load 补报（默认 Umami） -->
+    {analyticsScript && <Fragment set:html={analyticsScript} />}
     <title>{pageTitle}</title>
     <script type="application/ld+json" set:html={jsonLd}></script>
     <script>
@@ -613,8 +628,10 @@ const photoCoverOn = photoCoverEnabled();
             }));
         });
 
-        // 统计：swup 不整页刷新，umami 的自动 PV 不会触发，这里补一次；page-load 首屏不派发，不会重复计数
+        // 统计：swup 不整页刷新，Umami 的自动 PV 不会触发，这里补一次；page-load 首屏不派发，
+        // 不会重复计数。闸门在 <html> 的 data-analytics-spa 上（关掉统计或 spaPageView 时不输出）。
         document.addEventListener('astro:page-load', () => {
+            if (!document.documentElement.hasAttribute('data-analytics-spa')) return;
             const url = window.location.pathname + window.location.search;
             if (window.__momoUmamiUrl === url) return;
             window.__momoUmamiUrl = url;

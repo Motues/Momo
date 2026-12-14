@@ -110,7 +110,9 @@ export function createOverlay(className: string, onClose: () => void, guard?: ()
     pressedOnOverlay = false
   })
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') close()
+    if (e.key !== 'Escape') return
+    const top = [...activeOverlays].pop()
+    if (top === close) close()
   }
   function close(force = false) {
     if (closed) return

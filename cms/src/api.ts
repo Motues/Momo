@@ -5,6 +5,9 @@ import type {
   ConfigDoc,
   ConfigValues,
   FrontmatterData,
+  ImageBedInput,
+  ImageBedStatus,
+  ImageBedUpload,
   MediaEstimate,
   MediaList,
   MediaMoveResult,
@@ -182,6 +185,27 @@ export const api = {
 
   mediaUnused(scope: MediaScope) {
     return req<MediaUnused>(`/api/media/unused?scope=${encodeURIComponent(scope)}`)
+  },
+
+  // ---- 图床（第三方 / 自部署）----
+  mediaHostGet() {
+    return req<ImageBedStatus>('/api/media/host')
+  },
+
+  // 密钥字段留空表示保持原值
+  mediaHostSave(body: ImageBedInput) {
+    return req<ImageBedStatus>('/api/media/host', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    })
+  },
+
+  // 与本地图片共用质量滑杆：服务端先压缩再上传
+  mediaHostUpload(file: File, quality = 82) {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('quality', String(quality))
+    return req<ImageBedUpload>('/api/media/host/upload', { method: 'POST', body: fd })
   },
 
   // ---- 批量操作 ----

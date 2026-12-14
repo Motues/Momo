@@ -1,7 +1,7 @@
 // 冒烟测试：在 jsdom 中真实点击「新建文章」→ 创建 → 编辑 → 实时预览 → 保存 → 删除
 // 覆盖：新建弹窗标题 / 自定义分类、空路径自动生成 yyyy/yyyy-mm-dd、el() 只读属性（input.list）、
-//       文章信息弹窗的私密开关与分类下拉、列表批量模式的开关、媒体库图床弹窗 / 外链 Markdown / 大图详情（不执行上传与删除）、
-//       碎碎念列表 / 新建 / 编辑 / 删除（含日期与实时预览）
+//       文章信息弹窗的私密开关与分类下拉、列表批量模式的开关、媒体库图床弹窗 / 外链 Markdown / 图床设置 / 大图详情（不执行上传与删除）、
+//       配置页的统计开关与自定义脚本、碎碎念列表 / 新建 / 编辑 / 删除（含日期与实时预览）
 import { JSDOM } from 'jsdom'
 
 // 默认打 5188；临时起了别的端口时用 CMS_SMOKE_URL 覆盖（如 CMS_SMOKE_URL=http://localhost:5189/）
@@ -306,6 +306,17 @@ if (!uploadDialog || !app.querySelector('.media-dropzone')) throw new Error('FAI
 if (!app.querySelector('.media-quality-range')) throw new Error('FAIL: 上传弹窗缺少压缩质量滑块')
 if (!app.querySelector('.media-estimate-summary')) throw new Error('FAIL: 上传弹窗缺少预估大小区域')
 console.log('PASS: 图床上传弹窗打开，含拖拽区、目标选择与压缩质量')
+const uploadTargets = [...uploadDialog.querySelectorAll('.media-tabs .media-tab')].map((b) => b.textContent)
+if (!uploadTargets.includes('图床')) throw new Error('FAIL: 上传弹窗缺少「图床」目标')
+document.getElementById('media-host').click()
+const hostDialog = await waitFor(() => app.querySelector('.media-host-settings'), 5000)
+if (!hostDialog) throw new Error('FAIL: 图床设置弹窗未打开')
+if (!hostDialog.querySelector('.cms-select-trigger')) throw new Error('FAIL: 图床设置缺少类型下拉')
+if (hostDialog.querySelectorAll('.modal-field').length < 3) throw new Error('FAIL: 图床设置字段过少')
+hostDialog.querySelector('.modal-actions .btn').click()
+await sleep(100)
+if (app.querySelector('.media-host-settings')) throw new Error('FAIL: 图床设置弹窗未关闭')
+console.log('PASS: 上传弹窗含图床目标，图床设置弹窗可开关')
 const feedInputs = app.querySelectorAll('.media-external-row .input')
 app.querySelector('.media-external summary').click()
 feedInputs[0].value = 'https://example.com/a.png'
@@ -350,10 +361,49 @@ if (!orderBlog.classList.contains('active') || orderId.classList.contains('activ
 }
 console.log('PASS: 媒体库分组顺序可切换（博客顺序 / ID 顺序）')
 
+// ---------- 10.2 配置页：网站统计开关与自定义脚本 ----------
+const { renderConfig } = await import('./src/pages/ConfigPage.ts')
+await render(renderConfig)
+const analyticsSection = await waitFor(() => document.getElementById('cfg-analytics'), 15000)
+if (!analyticsSection) throw new Error('FAIL: 配置页缺少「网站统计」分区')
+const analyticsScript = analyticsSection.querySelector('textarea')
+if (!analyticsScript || !analyticsScript.value.includes('umami')) {
+  throw new Error('FAIL: 统计脚本文本框没有显示当前脚本')
+}
+const analyticsEnable = analyticsSection.querySelector('.cfg-row-check input[type=checkbox]')
+if (!analyticsEnable || analyticsEnable.checked !== true) throw new Error('FAIL: 统计开关默认状态错误')
+console.log('PASS: 配置页可查看 / 编辑统计脚本')
+
 // ---------- 11. 编辑器：从媒体库一次插入多张图片 ----------
 await render(renderEditor, 'markdown')
 const editorMd = await waitFor(() => document.getElementById('md-editor'), 10000)
 if (!editorMd) throw new Error('FAIL: 编辑器未渲染')
+
+// 提示块类型色点必须和正文里的提示块图标同色（NOTE_TYPES 与 markdown.css 对齐）
+const alertCaret = [...app.querySelectorAll('.tool-caret')]
+  .find((b) => b.getAttribute('aria-label') === '选择提示块类型')
+if (!alertCaret) throw new Error('FAIL: 工具栏缺少提示块类型箭头')
+alertCaret.click()
+const dots = await waitFor(() => {
+  const list = [...document.querySelectorAll('.cms-popover .cms-pop-dot')]
+  return list.length === 5 ? list : null
+}, 3000)
+if (!dots) throw new Error('FAIL: 提示块类型菜单没有渲染 5 个色点')
+const toRgb = (value) => {
+  const matched = /^#([0-9a-f]{6})$/i.exec(value)
+  if (!matched) return value
+  const n = parseInt(matched[1], 16)
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+}
+const expectedDots = ['#757575', '#009400', '#4cb3d4', '#e13238', '#e6a700'].map(toRgb)
+const dotColors = dots.map((d) => toRgb(d.style.color))
+if (JSON.stringify(dotColors) !== JSON.stringify(expectedDots)) {
+  throw new Error('FAIL: 提示块色点与正文图标不一致: ' + dotColors.join(', '))
+}
+document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }))
+await sleep(100)
+console.log('PASS: 提示块色点与正文图标同色')
+
 document.getElementById('tool-media').click()
 if (!(await waitFor(() => app.querySelector('.media-picker-dialog'), 5000))) {
   throw new Error('FAIL: 编辑器媒体库选图弹窗未打开')

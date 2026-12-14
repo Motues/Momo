@@ -2164,6 +2164,13 @@ body {
 
 .cfg-row-control .input { width: 100%; }
 
+/* 多行脚本 / 长文本：跟着内容长高，只允许纵向拖拽 */
+.cfg-textarea {
+  min-height: 88px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
 /* 开关型配置：整行都可以点（点标题也能切换） */
 .cfg-row-check { cursor: pointer; }
 
@@ -2638,6 +2645,22 @@ button.media-thumb {
   font-size: 11px;
   color: var(--text-sub);
   word-break: break-all;
+}
+
+/* 图床设置：弹窗里的整段说明与开关行 */
+.imagebed-note {
+  margin: 0 0 14px;
+  line-height: 1.6;
+}
+
+.modal-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.media-host-setup {
+  justify-self: start;
 }
 
 /* 压缩质量 + 预估大小 */

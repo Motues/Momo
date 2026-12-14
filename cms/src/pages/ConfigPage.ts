@@ -12,7 +12,7 @@ import { cmsSwitch } from '../switch'
 
 // ---------------- 表单描述 ----------------
 
-type FieldType = 'text' | 'number' | 'bool' | 'select' | 'tags'
+type FieldType = 'text' | 'number' | 'bool' | 'select' | 'tags' | 'textarea'
 
 interface FieldDef {
   path: (string | number)[]
@@ -26,6 +26,8 @@ interface FieldDef {
   mono?: boolean
   placeholder?: string
   wide?: boolean
+  // textarea 的行数（type 为 textarea 时生效）
+  rows?: number
   // 图片路径字段：输入框旁边多一个「从媒体库选图」按钮（只列 public 图片，路径写成 /xxx）
   media?: boolean
   // 同名的连续字段算一组：组前显示小标题，把「主题与动效」「Cover 文案」按语义分段
@@ -160,6 +162,44 @@ function buildSections(values: ConfigValues): SectionDef[] {
           hint: 'default：Momo 后端；twikoo：Twikoo',
         },
         { path: ['siteConfig', 'comments', 'backendUrl'], label: '后端地址 backendUrl', mono: true, wide: true, hint: '评论服务的接口地址' },
+      ],
+    },
+    {
+      id: 'analytics',
+      title: '网站统计',
+      desc: '统计脚本总开关与自定义脚本；改动需要重新构建博客才会生效',
+      fields: [
+        {
+          path: ['siteConfig', 'analytics', 'enable'],
+          label: '启用统计 analytics.enable',
+          type: 'bool',
+          hint: '关闭后页面不输出任何统计脚本，也不做统计域名的预连接',
+          detail: '脚本只插入 <head> 一次；站内换页不会重复加载，PV 由下面的 spaPageView 补报',
+        },
+        {
+          path: ['siteConfig', 'analytics', 'script'],
+          label: '统计脚本 analytics.script',
+          type: 'textarea',
+          rows: 4,
+          wide: true,
+          mono: true,
+          placeholder: '<script defer src="https://umami.example.com/script.js"></script>',
+          hint: '粘贴完整的 <script> 标签，可以写多条',
+          detail:
+            '默认是 Umami；换成 Plausible / Google Analytics / 百度统计等时整段替换即可。' +
+            '保存时新起一行只是排版，脚本会被写成一行转义字符串，不影响执行',
+          showWhen: { path: ['siteConfig', 'analytics', 'enable'], equals: 'true' },
+        },
+        {
+          path: ['siteConfig', 'analytics', 'spaPageView'],
+          label: '站内换页补报 PV spaPageView',
+          type: 'bool',
+          hint: '只对 Umami 生效（调用 window.umami.track）',
+          detail:
+            'swup 不整页刷新，统计脚本的自动 PV 不会触发，打开后每次站内换页补报一次；' +
+            '自定义脚本自己处理了 SPA 上报时请关闭，避免重复计数',
+          showWhen: { path: ['siteConfig', 'analytics', 'enable'], equals: 'true' },
+        },
       ],
     },
     {
@@ -649,6 +689,17 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
         set(Number(raw))
       },
     })
+  } else if (field.type === 'textarea') {
+    // 多行脚本 / 长文本：value 只能当属性写，所以先建节点再赋属性
+    const area = el('textarea', {
+      class: 'input cfg-textarea' + (field.mono ? ' mono' : ''),
+      rows: field.rows || 4,
+      placeholder: field.placeholder,
+      spellcheck: 'false',
+      oninput: (e: Event) => set((e.target as HTMLTextAreaElement).value),
+    })
+    area.value = value === undefined || value === null ? '' : String(value)
+    control = area
   } else {
     control = el('input', {
       class: 'input' + (field.mono ? ' mono' : ''),

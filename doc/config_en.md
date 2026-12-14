@@ -35,6 +35,11 @@
     * `enable`: Enable comment feature
     * `platform`: Comment platform, `default` uses Momo-backend, `twikoo` is also supported
     * `backendUrl`: Url of the backend
+* `analytics`
+    * `enable`: Enable site analytics, **on by default**; when off, no analytics script is emitted and no `dns-prefetch` / `preconnect` is added for the analytics domain
+    * `script`: The complete analytics script inserted into `<head>`; several `<script>` tags are allowed. The default is Umami — replace the whole value for Plausible / Google Analytics / Baidu Tongji; attributes such as `defer` and `data-website-id` are emitted as written
+    * `spaPageView`: Whether to report one pageview after in-site navigation, **effective for Umami only** (`window.umami.track()`). swup replaces the content container only, so the script never re-executes; turn this off when a custom script reports pageviews itself, otherwise they are counted twice
+    * > The script loads once per visit; an empty `script` is the same as disabling analytics
 * `memos`
     * `enable`: Enable memos, **off by default**; when off there is no `/memos/` page, no header link and no sitemap entry
     * `provider`: Data source: `local` (reads `src/content/memos/` at build time, editable in the CMS) or `memos-api` (fetches a self-hosted Memos instance in the browser, read-only); use another provider's `name` to plug in a platform, see "Memos" below
@@ -191,4 +196,4 @@ The post frontmatter schema lives in `src/content.config.ts`. Besides the requir
 * `image`: cover image, relative to the post folder (e.g. `./cover.jpg`) or a `/`-prefixed public path
 * `category`: category
 * `pinTop`: pin weight, higher comes first
-* `password`: access password. 
+* `password`: access password.

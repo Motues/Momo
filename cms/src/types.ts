@@ -156,6 +156,80 @@ export interface MediaMoveResult extends MediaItem {
   movedFrom: { scope: MediaScope; path: string }
 }
 
+// ---- 图床（server/imagebed.mjs）----
+export type ImageBedProvider = 'none' | 's3' | 'lsky' | 'custom'
+
+/** GET /api/media/host：密钥类字段只给 hasToken / hasSecret，不回传明文 */
+export interface ImageBedStatus {
+  provider: ImageBedProvider
+  label: string
+  configured: boolean
+  /** 被 IMAGEBED_* 环境变量覆盖的字段名 */
+  env: string[]
+  s3: {
+    endpoint: string
+    region: string
+    bucket: string
+    accessKeyId: string
+    publicUrl: string
+    prefix: string
+    forcePathStyle: boolean
+    hasSecret: boolean
+  }
+  lsky: {
+    apiUrl: string
+    albumId: string
+    strategyId: string
+    hasToken: boolean
+  }
+  custom: {
+    url: string
+    field: string
+    jsonPath: string
+    headers: string
+    form: string
+  }
+}
+
+/** PUT /api/media/host：密钥传空字符串表示保持原值 */
+export interface ImageBedInput {
+  provider: ImageBedProvider
+  s3: {
+    endpoint?: string
+    region?: string
+    bucket?: string
+    accessKeyId?: string
+    secretAccessKey?: string
+    publicUrl?: string
+    prefix?: string
+    forcePathStyle?: boolean
+  }
+  lsky: {
+    apiUrl?: string
+    token?: string
+    albumId?: string
+    strategyId?: string
+  }
+  custom: {
+    url?: string
+    field?: string
+    jsonPath?: string
+    headers?: string
+    form?: string
+  }
+}
+
+/** POST /api/media/host/upload */
+export interface ImageBedUpload {
+  provider: Exclude<ImageBedProvider, 'none'>
+  name: string
+  url: string
+  key?: string
+  size: number
+  compressed: boolean
+  quality: number
+}
+
 export interface BatchUpdateResult {
   ok: number
   failed: { path: string; error: string }[]

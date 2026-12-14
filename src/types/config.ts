@@ -24,6 +24,7 @@ export type SiteConfig = {
         platform: string;
         backendUrl: string;
     };
+    analytics?: AnalyticsConfig;
     memos?: MemosConfig;
     theme: {
         AOS: boolean;
@@ -60,6 +61,12 @@ export type LogoConfig = {
     enable: boolean;
     image: string;
     text?: boolean;
+};
+
+export type AnalyticsConfig = {
+    enable: boolean;
+    script?: string;
+    spaPageView?: boolean;
 };
 
 export type MemosConfig = {

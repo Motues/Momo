@@ -1,9 +1,20 @@
 // MediaPage.ts — 媒体库：浏览 / 图床弹窗上传 / 复制引用 / 重命名 / 替换 / 移动 / 删除 / 未引用清理
 import { api } from '../api'
-import type { MediaArticleTarget, MediaEstimate, MediaItem, MediaList, MediaOrder, MediaScope } from '../types'
+import type {
+  ImageBedProvider,
+  ImageBedStatus,
+  ImageBedUpload,
+  MediaArticleTarget,
+  MediaEstimate,
+  MediaItem,
+  MediaList,
+  MediaOrder,
+  MediaScope,
+} from '../types'
 import { el } from '../dom'
 import { createSelect, type SelectControl } from '../select'
 import { toast } from '../ui'
+import { cmsSwitch } from '../switch'
 import {
   altFor,
   closeActiveOverlays,
@@ -24,6 +35,8 @@ interface MediaState {
   /** 分组顺序：博客顺序（置顶 → 日期）/ ID 顺序（文章路径） */
   order: MediaOrder
   list: MediaList | null
+  /** 图床设置（GET /api/media/host）：上传弹窗与设置弹窗共用 */
+  host: ImageBedStatus | null
   /** 批量选择：默认关闭，关闭时卡片上没有多选框 */
   batchMode: boolean
   selected: Set<string>
@@ -34,6 +47,9 @@ interface AppRoot extends HTMLElement {
 }
 
 type QueueStatus = 'pending' | 'uploading' | 'done' | 'duplicate' | 'error'
+
+/** 上传目标：两个本地范围 + 图床（图床只上传，不在媒体库里浏览） */
+type UploadTarget = MediaScope | 'imagebed'
 
 interface QueueItem {
   id: number
@@ -82,6 +98,7 @@ export async function renderMedia(root: HTMLElement) {
     q: '',
     order: readOrder(),
     list: null,
+    host: null,
     batchMode: false,
     selected: new Set(),
   }
@@ -110,6 +127,14 @@ export async function renderMedia(root: HTMLElement) {
     title: '扫描没有被任何文章 / 页面引用的图片',
     onclick: () => openUnusedModal(),
   }, ['清理未引用'])
+
+  const hostBtn = el('button', {
+    class: 'btn btn-sm',
+    id: 'media-host',
+    type: 'button',
+    title: '接入第三方 / 自部署图床（配置只保存在本地 .momo/imagebed.json）',
+    onclick: () => openImageBedSettings(),
+  }, ['图床设置'])
 
   const tabBlog = el('button', { class: 'media-tab active', type: 'button', 'aria-selected': 'true' }, ['博客图片'])
   const tabPublic = el('button', { class: 'media-tab', type: 'button', 'aria-selected': 'false' }, ['public 图片'])
@@ -197,6 +222,7 @@ export async function renderMedia(root: HTMLElement) {
       orderToggle,
       batchToggle,
       unusedBtn,
+      hostBtn,
       countEl,
     ]),
     el('p', { class: 'media-hint' }, [
@@ -482,6 +508,30 @@ export async function renderMedia(root: HTMLElement) {
     }
   }
 
+  // ---------------- 图床设置 ----------------
+
+  function syncHostButton() {
+    const host = state.host
+    if (host?.configured) {
+      hostBtn.textContent = `图床：${host.label}`
+      hostBtn.classList.add('is-active')
+      hostBtn.title = `已接入 ${host.label}，点此修改配置`
+    } else {
+      hostBtn.textContent = '图床设置'
+      hostBtn.classList.remove('is-active')
+      hostBtn.title = '接入第三方 / 自部署图床（配置只保存在本地 .momo/imagebed.json）'
+    }
+  }
+
+  async function loadHost() {
+    try {
+      state.host = await api.mediaHostGet()
+    } catch {
+      state.host = null
+    }
+    syncHostButton()
+  }
+
   // ---------------- 单张操作 ----------------
 
   async function removeItem(item: MediaItem) {
@@ -749,6 +799,250 @@ export async function renderMedia(root: HTMLElement) {
     }
   }
 
+  // ---------------- 图床设置弹窗 ----------------
+
+  // 第三方 / 自部署图床：只做「上传 + 给外链」，不把远程图片混进本地媒体库。
+  // 配置由服务端写在 .momo/imagebed.json，密钥留空表示保持原值。
+  function openImageBedSettings(onSaved?: () => void) {
+    const host = state.host
+    const draft = {
+      provider: (host?.provider || 'none') as ImageBedProvider,
+      s3: {
+        endpoint: host?.s3.endpoint || '',
+        region: host?.s3.region || 'auto',
+        bucket: host?.s3.bucket || '',
+        accessKeyId: host?.s3.accessKeyId || '',
+        secretAccessKey: '',
+        publicUrl: host?.s3.publicUrl || '',
+        prefix: host?.s3.prefix || '',
+        forcePathStyle: host?.s3.forcePathStyle ?? true,
+      },
+      lsky: {
+        apiUrl: host?.lsky.apiUrl || '',
+        token: '',
+        albumId: host?.lsky.albumId || '',
+        strategyId: host?.lsky.strategyId || '',
+      },
+      custom: {
+        url: host?.custom.url || '',
+        field: host?.custom.field || 'file',
+        jsonPath: host?.custom.jsonPath || 'data.url',
+        headers: host?.custom.headers && host.custom.headers !== '{}' ? host.custom.headers : '',
+        form: host?.custom.form && host.custom.form !== '{}' ? host.custom.form : '',
+      },
+    }
+
+    const field = (label: string, control: HTMLElement, hint?: string) =>
+      el('label', { class: 'modal-field' }, [
+        label,
+        control,
+        hint ? el('small', { class: 'modal-hint' }, [hint]) : null,
+      ])
+
+    const textInput = (
+      value: string,
+      placeholder: string,
+      onInput: (value: string) => void,
+      password = false,
+    ) =>
+      el('input', {
+        class: 'input',
+        type: password ? 'password' : 'text',
+        value,
+        placeholder,
+        autocomplete: 'off',
+        spellcheck: 'false',
+        oninput: (e: Event) => onInput((e.target as HTMLInputElement).value),
+      })
+
+    const jsonInput = (
+      value: string,
+      placeholder: string,
+      rows: number,
+      onInput: (value: string) => void,
+    ) => {
+      const node = el('textarea', {
+        class: 'input cfg-textarea mono',
+        rows,
+        placeholder,
+        spellcheck: 'false',
+        oninput: (e: Event) => onInput((e.target as HTMLTextAreaElement).value),
+      })
+      node.value = value
+      return node
+    }
+
+    const pathStyleSwitch = cmsSwitch(
+      el('input', {
+        type: 'checkbox',
+        checked: draft.s3.forcePathStyle,
+        onchange: (e: Event) => {
+          draft.s3.forcePathStyle = (e.target as HTMLInputElement).checked
+        },
+      }),
+    )
+
+    const s3Panel = el('div', {}, [
+      field(
+        '接口地址 endpoint',
+        textInput(draft.s3.endpoint, 'https://<account>.r2.cloudflarestorage.com', (v) => { draft.s3.endpoint = v }),
+        'Cloudflare R2 / MinIO / 阿里云 OSS 等 S3 兼容地址，写到域名即可',
+      ),
+      field('Bucket', textInput(draft.s3.bucket, 'momo', (v) => { draft.s3.bucket = v })),
+      field(
+        '区域 region',
+        textInput(draft.s3.region, 'auto', (v) => { draft.s3.region = v }),
+        'R2 填 auto，AWS / MinIO 按实际区域填（如 us-east-1）',
+      ),
+      field('AccessKey ID', textInput(draft.s3.accessKeyId, 'AKIA…', (v) => { draft.s3.accessKeyId = v })),
+      field(
+        'Secret Access Key',
+        textInput('', host?.s3.hasSecret ? '已保存，留空表示不修改' : '', (v) => { draft.s3.secretAccessKey = v }, true),
+      ),
+      field(
+        '公开访问地址 publicUrl',
+        textInput(draft.s3.publicUrl, 'https://img.example.com', (v) => { draft.s3.publicUrl = v }),
+        '图片外链的前缀（R2 自定义域名 / 公开桶地址）；留空时按存储地址拼',
+      ),
+      field(
+        '路径前缀 prefix',
+        textInput(draft.s3.prefix, 'blog/', (v) => { draft.s3.prefix = v }),
+        '可选；上传的文件按 年/月/内容哈希 命名，放在这个前缀下',
+      ),
+      el('label', { class: 'modal-field' }, [
+        '路径风格 forcePathStyle',
+        el('div', { class: 'modal-switch-row' }, [
+          pathStyleSwitch,
+          el('small', { class: 'modal-hint' }, ['MinIO 默认打开；R2 / OSS 一般关闭（bucket 写在域名里）']),
+        ]),
+      ]),
+    ])
+
+    const lskyPanel = el('div', {}, [
+      field(
+        '图床地址 apiUrl',
+        textInput(draft.lsky.apiUrl, 'https://img.example.com', (v) => { draft.lsky.apiUrl = v }),
+        '兰空图床首页地址，也可以直接写到 /api/v1',
+      ),
+      field(
+        'Token',
+        textInput('', host?.lsky.hasToken ? '已保存，留空表示不修改' : '', (v) => { draft.lsky.token = v }, true),
+        '在兰空图床「接口」页生成，调用 /api/v1/upload',
+      ),
+      field(
+        '相册 ID albumId（可选）',
+        textInput(draft.lsky.albumId, '', (v) => { draft.lsky.albumId = v }),
+      ),
+      field(
+        '存储策略 ID strategyId（可选）',
+        textInput(draft.lsky.strategyId, '', (v) => { draft.lsky.strategyId = v }),
+      ),
+    ])
+
+    const customPanel = el('div', {}, [
+      field(
+        '上传地址',
+        textInput(draft.custom.url, 'https://img.example.com/api/upload', (v) => { draft.custom.url = v }),
+        'PicGo 风格接口：multipart/form-data 上传，返回 JSON',
+      ),
+      field('文件字段名 field', textInput(draft.custom.field, 'file', (v) => { draft.custom.field = v })),
+      field(
+        '返回图片地址的 JSON 路径',
+        textInput(draft.custom.jsonPath, 'data.url', (v) => { draft.custom.jsonPath = v }),
+        '例如返回 {"data":{"url":"https://…"}} 时填 data.url',
+      ),
+      field(
+        '请求头（JSON，可选）',
+        jsonInput(draft.custom.headers, '{"Authorization": "Bearer xxx"}', 3, (v) => { draft.custom.headers = v }),
+      ),
+      field(
+        '附加表单字段（JSON，可选）',
+        jsonInput(draft.custom.form, '{"album": "blog"}', 2, (v) => { draft.custom.form = v }),
+      ),
+    ])
+
+    const noneHint = el('p', { class: 'modal-hint imagebed-note' }, [
+      '选择一种图床后，这里会显示对应的配置项；保存后上传弹窗里就会出现「图床」目标。',
+    ])
+
+    const providerSelect: SelectControl = createSelect({
+      id: 'imagebed-provider',
+      title: '图床类型',
+      options: [
+        { value: 'none', label: '未启用' },
+        { value: 's3', label: 'S3 兼容存储（R2 / MinIO / OSS）' },
+        { value: 'lsky', label: '兰空图床（Lsky Pro）' },
+        { value: 'custom', label: '自定义 HTTP 接口' },
+      ],
+      value: draft.provider,
+      onChange: (value: string) => {
+        draft.provider = value as ImageBedProvider
+        syncPanels()
+      },
+    })
+
+    function syncPanels() {
+      s3Panel.hidden = draft.provider !== 's3'
+      lskyPanel.hidden = draft.provider !== 'lsky'
+      customPanel.hidden = draft.provider !== 'custom'
+      noneHint.hidden = draft.provider !== 'none'
+    }
+    syncPanels()
+
+    const envHint = host?.env?.length
+      ? el('p', { class: 'modal-hint imagebed-note' }, [
+          `这些字段被环境变量覆盖，保存后仍以环境变量为准：${host.env.join('、')}`,
+        ])
+      : null
+
+    const { overlay, close } = createOverlay('media-host-settings', () => {})
+    const saveBtn = el('button', {
+      class: 'btn btn-primary',
+      type: 'button',
+      onclick: () => void save(),
+    }, ['保存'])
+
+    async function save() {
+      saveBtn.disabled = true
+      try {
+        const status = await api.mediaHostSave({
+          provider: draft.provider,
+          s3: { ...draft.s3 },
+          lsky: { ...draft.lsky },
+          custom: { ...draft.custom },
+        })
+        state.host = status
+        syncHostButton()
+        toast(status.configured ? `图床已启用：${status.label}` : '图床设置已保存')
+        close()
+        onSaved?.()
+      } catch (e) {
+        toast((e as Error).message, 'error')
+        saveBtn.disabled = false
+      }
+    }
+
+    overlay.append(
+      el('div', { class: 'media-dialog' }, [
+        el('h2', { class: 'modal-title' }, ['图床设置']),
+        el('p', { class: 'modal-hint imagebed-note' }, [
+          '配置保存在 .momo/imagebed.json（已在 .gitignore 里），不会进博客仓库；也可以用 IMAGEBED_* 环境变量覆盖。密钥字段留空表示保持原值。',
+        ]),
+        envHint,
+        field('图床类型', providerSelect),
+        s3Panel,
+        lskyPanel,
+        customPanel,
+        noneHint,
+        el('div', { class: 'modal-actions' }, [
+          el('button', { class: 'btn', type: 'button', onclick: () => close() }, ['取消']),
+          saveBtn,
+        ]),
+      ]),
+    )
+    root.append(overlay)
+  }
+
   // ---------------- 未引用图片清理 ----------------
 
   async function openUnusedModal() {
@@ -859,7 +1153,7 @@ export async function renderMedia(root: HTMLElement) {
   // ---------------- 上传弹窗（图床） ----------------
 
   async function openUploadModal(opts: { scope: MediaScope; dir?: string; files?: File[] }) {
-    let targetScope: MediaScope = opts.scope
+    let targetScope: UploadTarget = opts.scope
     let targetDirValue = ''
     let uploading = false
     let seq = 0
@@ -887,7 +1181,20 @@ export async function renderMedia(root: HTMLElement) {
 
     const blogTab = el('button', { class: 'media-tab', type: 'button' }, ['博客文章'])
     const publicTab = el('button', { class: 'media-tab', type: 'button' }, ['public'])
+    const hostTab = el('button', {
+      class: 'media-tab',
+      type: 'button',
+      title: '上传到已配置的第三方 / 自部署图床',
+    }, ['图床'])
     const targetHint = el('div', { class: 'media-target-hint' })
+    const hostSetupBtn = el('button', {
+      class: 'btn btn-sm media-host-setup',
+      type: 'button',
+      hidden: true,
+      onclick: () => openImageBedSettings(() => {
+        void loadHost().then(() => syncTargets())
+      }),
+    }, ['配置图床'])
 
     function finalDir() {
       if (targetScope === 'blog') return targetDirValue ? `${targetDirValue}/images` : ''
@@ -895,6 +1202,15 @@ export async function renderMedia(root: HTMLElement) {
     }
 
     function syncTargetHint() {
+      if (targetScope === 'imagebed') {
+        const configured = !!state.host?.configured
+        targetHint.textContent = configured
+          ? `上传到 ${state.host?.label}，完成后给出可直接粘贴的外链 Markdown`
+          : '还没有配置图床：先点「配置图床」选一种并填写密钥'
+        hostSetupBtn.hidden = configured
+        return
+      }
+      hostSetupBtn.hidden = true
       const dir = finalDir()
       const base = targetScope === 'blog' ? 'src/content/blog/' : 'public/'
       targetHint.textContent = dir
@@ -906,6 +1222,20 @@ export async function renderMedia(root: HTMLElement) {
 
     function syncTargets(preselect?: string) {
       const list = state.list
+      blogTab.classList.toggle('active', targetScope === 'blog')
+      publicTab.classList.toggle('active', targetScope === 'public')
+      hostTab.classList.toggle('active', targetScope === 'imagebed')
+      targetSelect.disabled = uploading || targetScope === 'imagebed'
+      if (targetScope === 'imagebed') {
+        targetSelect.setOptions(
+          [{ value: '', label: state.host?.configured ? state.host.label : '尚未配置图床' }],
+          '',
+        )
+        targetDirValue = ''
+        syncTargetHint()
+        syncFooter()
+        return
+      }
       if (targetScope === 'blog') {
         const articles: MediaArticleTarget[] = list?.articles ?? []
         targetSelect.setOptions(
@@ -922,8 +1252,6 @@ export async function renderMedia(root: HTMLElement) {
         )
       }
       targetDirValue = targetSelect.value
-      blogTab.classList.toggle('active', targetScope === 'blog')
-      publicTab.classList.toggle('active', targetScope === 'public')
       syncTargetHint()
       syncFooter()
     }
@@ -936,6 +1264,11 @@ export async function renderMedia(root: HTMLElement) {
     publicTab.addEventListener('click', () => {
       if (uploading) return
       targetScope = 'public'
+      syncTargets()
+    })
+    hostTab.addEventListener('click', () => {
+      if (uploading) return
+      targetScope = 'imagebed'
       syncTargets()
     })
 
@@ -1222,6 +1555,19 @@ export async function renderMedia(root: HTMLElement) {
       renderResults()
     }
 
+    function pushHostResult(res: ImageBedUpload) {
+      const alt = stripExt(res.name) || 'image'
+      results.unshift({
+        key: `host:${Date.now()}:${results.length}`,
+        name: res.name,
+        url: res.url,
+        markdown: `![${alt}](${res.url})`,
+        path: '',
+        note: `图床 · ${state.host?.label || res.provider}${res.compressed ? '（已压缩）' : '（原样）'}`,
+      })
+      renderResults()
+    }
+
     function addExternal() {
       const url = urlInput.value.trim()
       if (!/^https?:\/\/\S+$/i.test(url)) {
@@ -1267,6 +1613,12 @@ export async function renderMedia(root: HTMLElement) {
             type: 'button',
             onclick: () => copyText(item.path, '已复制路径'),
           }, ['复制路径']))
+        } else if (item.url) {
+          actions.push(el('button', {
+            class: 'btn btn-sm',
+            type: 'button',
+            onclick: () => copyText(item.url, '已复制图片链接'),
+          }, ['复制链接']))
         }
         resultEl.append(
           el('div', { class: 'media-result-row' }, [
@@ -1285,10 +1637,15 @@ export async function renderMedia(root: HTMLElement) {
     function syncFooter() {
       const pending = queue.filter((q) => q.status === 'pending').length
       submitBtn.textContent = uploading ? '上传中…' : pending ? `上传 ${pending} 张` : '上传'
-      submitBtn.disabled = uploading || pending === 0 || (targetScope === 'blog' && !finalDir())
+      submitBtn.disabled =
+        uploading ||
+        pending === 0 ||
+        (targetScope === 'blog' && !finalDir()) ||
+        (targetScope === 'imagebed' && !state.host?.configured)
       blogTab.disabled = uploading
       publicTab.disabled = uploading
-      targetSelect.disabled = uploading
+      hostTab.disabled = uploading
+      targetSelect.disabled = uploading || targetScope === 'imagebed'
       qualityInput.disabled = uploading
     }
 
@@ -1298,6 +1655,10 @@ export async function renderMedia(root: HTMLElement) {
       const dir = finalDir()
       if (scopeAtStart === 'blog' && !dir) {
         toast('请选择要上传到的文章', 'error')
+        return
+      }
+      if (scopeAtStart === 'imagebed' && !state.host?.configured) {
+        toast('请先配置图床', 'error')
         return
       }
       const pending = queue.filter((q) => q.status === 'pending')
@@ -1314,16 +1675,22 @@ export async function renderMedia(root: HTMLElement) {
         item.status = 'uploading'
         renderQueue()
         try {
-          const res = await api.mediaUpload(item.file, scopeAtStart, dir, qualityAtStart)
-          if (res.duplicate) {
-            item.status = 'duplicate'
-            item.result = res.duplicate
-            pushResult(res.duplicate, scopeAtStart, '内容重复，已复用已有图片')
-            showDuplicate(res.duplicate)
-          } else {
+          if (scopeAtStart === 'imagebed') {
+            const res = await api.mediaHostUpload(item.file, qualityAtStart)
             item.status = 'done'
-            item.result = res
-            pushResult(res, scopeAtStart, res.compressed ? '已上传（已压缩）' : '已上传（原样保存）')
+            pushHostResult(res)
+          } else {
+            const res = await api.mediaUpload(item.file, scopeAtStart, dir, qualityAtStart)
+            if (res.duplicate) {
+              item.status = 'duplicate'
+              item.result = res.duplicate
+              pushResult(res.duplicate, scopeAtStart, '内容重复，已复用已有图片')
+              showDuplicate(res.duplicate)
+            } else {
+              item.status = 'done'
+              item.result = res
+              pushResult(res, scopeAtStart, res.compressed ? '已上传（已压缩）' : '已上传（原样保存）')
+            }
           }
         } catch (e) {
           item.status = 'error'
@@ -1332,7 +1699,7 @@ export async function renderMedia(root: HTMLElement) {
         renderQueue()
       }
       uploading = false
-      await load()
+      if (scopeAtStart !== 'imagebed') await load()
       syncFooter()
       updateEstimateSummary()
     }
@@ -1359,10 +1726,11 @@ export async function renderMedia(root: HTMLElement) {
         el('div', { class: 'media-upload-target' }, [
           el('label', { class: 'modal-field' }, [
             '上传到',
-            el('div', { class: 'media-tabs' }, [blogTab, publicTab]),
+            el('div', { class: 'media-tabs' }, [blogTab, publicTab, hostTab]),
           ]),
           el('div', { class: 'media-upload-target-select' }, [targetSelect]),
           targetHint,
+          hostSetupBtn,
         ]),
         qualityBox,
         dropBox,
@@ -1378,6 +1746,7 @@ export async function renderMedia(root: HTMLElement) {
     // 从「上传到这里」或整页拖拽打开时预先塞入文件
     if (opts.files?.length) addFiles(opts.files)
     if (!state.list) void load().then(() => syncTargets(opts.dir))
+    if (!state.host) void loadHost().then(() => syncTargets(opts.dir))
     dropBox.focus()
   }
 
@@ -1414,6 +1783,7 @@ export async function renderMedia(root: HTMLElement) {
   selectAllBox.addEventListener('change', () => toggleAll(selectAllBox.checked))
 
   syncOrderUi()
+  void loadHost()
   await load()
 
   ;(root as AppRoot).__cleanup = () => {

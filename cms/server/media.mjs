@@ -6,6 +6,7 @@ import { readdir, readFile, writeFile, mkdir, stat, unlink, rename } from 'node:
 import { join, dirname, basename, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BLOG_DIR, safeRel, scanArticles } from './store.mjs'
+import { getImageBedStatus, saveImageBedConfig, uploadToImageBed } from './imagebed.mjs'
 
 export const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 // 引用扫描范围：文章 / 页面文案、组件、样式与根目录配置（构建期真正会读到图片的地方）
@@ -844,6 +845,49 @@ media.post('/move', async (c) => {
   }
   const item = await toItem(targetScope, dstRoot, dstAbs, articleDirs)
   return c.json({ ...item, movedFrom: { scope, path: rel } })
+})
+
+// ---------- 图床（第三方 / 自部署） ----------
+
+// GET /api/media/host —— 图床设置与状态（密钥只返回是否已设置）
+media.get('/host', async (c) => c.json(await getImageBedStatus()))
+
+// PUT /api/media/host —— 保存图床设置（写在 .momo/imagebed.json，不进仓库）
+media.put('/host', async (c) => {
+  const body = await c.req.json().catch(() => null)
+  if (!body) return c.json({ error: '无效的图床配置' }, 400)
+  try {
+    return c.json(await saveImageBedConfig(body))
+  } catch (error) {
+    return c.json({ error: error?.message || '保存图床设置失败' }, 400)
+  }
+})
+
+// POST /api/media/host/upload  (multipart: file + quality) —— 压缩后上传到图床，返回外链
+media.post('/host/upload', async (c) => {
+  const form = await c.req.parseBody().catch(() => null)
+  if (!form) return c.json({ error: '无法解析表单' }, 400)
+
+  const file = form['file']
+  if (typeof File === 'undefined' || !(file instanceof File)) {
+    return c.json({ error: '缺少文件字段 file' }, 400)
+  }
+  if (file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
+
+  const name = safeName(file.name)
+  if (!name) return c.json({ error: '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片' }, 400)
+
+  const ext = extname(name).toLowerCase()
+  const quality = normalizeQuality(form['quality'])
+  const original = Buffer.from(await file.arrayBuffer())
+  // 与本地图片一样先按质量滑杆压缩，图床只负责存
+  const prepared = await prepareImage(original, ext, { quality })
+  try {
+    const uploaded = await uploadToImageBed({ data: prepared.data, name, mime: MIME[ext] })
+    return c.json({ ...uploaded, size: prepared.data.length, compressed: prepared.compressed, quality })
+  } catch (error) {
+    return c.json({ error: error?.message || '上传到图床失败' }, 502)
+  }
 })
 
 // GET /api/media/refs?scope=&path= —— 该图片被哪些 markdown 引用
