@@ -890,8 +890,9 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
         ]),
       ]),
       el('div', { class: 'info-foot' }, [
-        el('span', { class: 'info-note' }, ['修改会立即写入编辑器，记得保存文章（Ctrl + S）。']),
-        el('button', { class: 'btn btn-primary', id: 'info-done', type: 'button', onclick: () => closeInfo() }, ['完成']),
+        el('span', { class: 'info-note' }, ['「保存」会立即把元信息与正文写入磁盘（也可按 Ctrl + S）。']),
+        el('button', { class: 'btn', id: 'info-done', type: 'button', onclick: () => closeInfo() }, ['完成']),
+        el('button', { class: 'btn btn-primary', id: 'info-save', type: 'button', onclick: () => void saveInfo(state) }, ['保存']),
       ]),
     ],
   )
@@ -930,6 +931,18 @@ function closeInfo() {
   infoDate?.closePanel()
   if (infoReturnFocus?.isConnected) infoReturnFocus.focus()
   infoReturnFocus = null
+}
+
+// 元信息弹窗里的「保存」：把弹窗内已同步到 state 的元信息和当前正文一起写盘，成功后再收起弹窗
+async function saveInfo(state: EditorState) {
+  const btn = document.querySelector('#info-save') as HTMLButtonElement | null
+  if (btn) btn.disabled = true
+  try {
+    const ok = await doSave(state)
+    if (ok) closeInfo()
+  } finally {
+    if (btn?.isConnected) btn.disabled = false
+  }
 }
 
 // Tab 在弹窗内首尾循环：弹窗是模态的，焦点不该跑到背后的编辑器里
@@ -1420,8 +1433,8 @@ function showAutosaveHint() {
   hint.hidden = false
 }
 
-async function doSave(state: EditorState, opts: { auto?: boolean } = {}) {
-  if (state.saving) return
+async function doSave(state: EditorState, opts: { auto?: boolean } = {}): Promise<boolean> {
+  if (state.saving) return false
   // 私密文章必须有密码：没有 password 时构建期不会加密，私密开关会静默失效
   if (state.privateOn && !String(state.data.password || '').trim()) {
     if (!opts.auto) {
@@ -1429,7 +1442,7 @@ async function doSave(state: EditorState, opts: { auto?: boolean } = {}) {
       openInfo(state)
       ;(document.querySelector('#f-password') as HTMLInputElement | null)?.focus()
     }
-    return
+    return false
   }
   state.saving = true
   const btn = document.querySelector('#btn-save') as HTMLButtonElement | null
@@ -1453,15 +1466,17 @@ async function doSave(state: EditorState, opts: { auto?: boolean } = {}) {
       // 自动保存不重建界面（navigate 会重建编辑器、丢掉光标与撤销栈），仅在真的移动过文件夹时静默对齐地址栏
       if (res.path !== before) history.replaceState(null, '', `#/edit/${encodePath(res.path)}`)
       showAutosaveHint()
-      return
+      return true
     }
     toast('已保存')
     const current = decodeURIComponent(location.hash.replace(/^#\/edit\//, ''))
     if (res.path !== current) {
       navigate(`#/edit/${encodePath(res.path)}`)
     }
+    return true
   } catch (e) {
     toast((e as Error).message, 'error')
+    return false
   } finally {
     state.saving = false
     if (btn) btn.disabled = false
