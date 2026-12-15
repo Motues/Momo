@@ -141,6 +141,8 @@ async function readBlogStyle(name) {
 
 // 预览文档自己的排版与 CMS 拖拽样式（见 prose.css 顶部说明）
 const proseCss = await readFile(join(dirname(fileURLToPath(import.meta.url)), 'prose.css'), 'utf-8')
+// 预览文档自己的滚动条：与后台共用 src/scrollbar.css（实时预览同样显示细长圆角手柄）
+const scrollbarCss = await readFile(new URL('../src/scrollbar.css', import.meta.url), 'utf-8')
 
 // 主题：CMS 把当前主题预置在 srcdoc 的 <html data-theme> 上（见 EditorPage 的 withTheme），
 // 博客的 [data-theme="dark"] 规则（variables.css / markdown.css）才会生效；切换主题时父页面
@@ -288,6 +290,7 @@ preview.post('/', async (c) => {
     .update(markdownCss)
     .update(viewerCss)
     .update(proseCss)
+    .update(scrollbarCss)
     .update(previewMermaidScript)
     .digest('hex')
     .slice(0, 12)
@@ -298,7 +301,7 @@ preview.post('/', async (c) => {
     PREVIEW_THEME_SCRIPT +
     PREVIEW_FONT_LINKS +
     `<style>${katexCss}</style>` +
-    `<style>${tokensCss}\n${markdownCss}\n${viewerCss}\n${proseCss}</style></head>` +
+    `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
     `<body><article class="markdown-content">${html}</article>` +
     // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
     `<script>${previewDragScript}</script>` +
