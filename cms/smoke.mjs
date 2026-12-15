@@ -27,6 +27,9 @@ setGlobal('Node', window.Node)
 setGlobal('Event', window.Event)
 setGlobal('HashChangeEvent', window.HashChangeEvent)
 setGlobal('KeyboardEvent', window.KeyboardEvent)
+// 页面模块直接读全局 localStorage / sessionStorage（浏览器里就是 window 上这两个）
+setGlobal('localStorage', window.localStorage)
+setGlobal('sessionStorage', window.sessionStorage)
 setGlobal('confirm', () => true)
 setGlobal('requestAnimationFrame', (cb) => setTimeout(cb, 0))
 window.confirm = () => true

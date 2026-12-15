@@ -10,6 +10,18 @@ import { openNewModal } from './new-article'
 type ViewMode = 'card' | 'table'
 
 const VIEW_KEY = 'cms-list-view'
+const FILTER_KEY = 'cms-list-filters'
+const DRAFT_VALUES = new Set(['all', 'published', 'drafts'])
+const SORT_VALUES = new Set([
+  'default',
+  'date-desc',
+  'date-asc',
+  'title-asc',
+  'title-desc',
+  'path-asc',
+  'path-desc',
+  'category-asc',
+])
 
 interface AppRoot extends HTMLElement {
   __cleanup?: () => void
@@ -46,14 +58,56 @@ function loadView(): ViewMode {
   }
 }
 
+interface ListFilters {
+  q: string
+  category: string
+  draft: string
+  sort: string
+}
+
+// 列表筛选记在 sessionStorage：从编辑器 / 其他页面返回（含浏览器后退、顶栏导航）时沿用上次的下拉选择。
+// 会话结束自动清掉；存储不可用（隐私模式等）时退回默认筛选，不影响列表本身。
+function loadFilters(): ListFilters {
+  const fallback: ListFilters = { q: '', category: '', draft: 'all', sort: 'default' }
+  try {
+    const raw = sessionStorage.getItem(FILTER_KEY)
+    if (!raw) return fallback
+    const saved = JSON.parse(raw) as Partial<ListFilters> | null
+    if (!saved || typeof saved !== 'object') return fallback
+    return {
+      q: typeof saved.q === 'string' ? saved.q : '',
+      category: typeof saved.category === 'string' ? saved.category : '',
+      draft: typeof saved.draft === 'string' && DRAFT_VALUES.has(saved.draft) ? saved.draft : 'all',
+      sort: typeof saved.sort === 'string' && SORT_VALUES.has(saved.sort) ? saved.sort : 'default',
+    }
+  } catch {
+    return fallback
+  }
+}
+
+function saveFilters(state: Pick<ListState, 'q' | 'category' | 'draft' | 'sort'>) {
+  try {
+    const filters: ListFilters = {
+      q: state.q,
+      category: state.category,
+      draft: state.draft,
+      sort: state.sort,
+    }
+    sessionStorage.setItem(FILTER_KEY, JSON.stringify(filters))
+  } catch {
+    /* sessionStorage 不可用时只在本次渲染内保留 */
+  }
+}
+
 export async function renderList(root: HTMLElement) {
+  const saved = loadFilters()
   const state: ListState = {
-    q: '',
-    category: '',
-    draft: 'all',
+    q: saved.q,
+    category: saved.category,
+    draft: saved.draft,
     categories: [],
     view: loadView(),
-    sort: 'default',
+    sort: saved.sort,
     articles: [],
     batchMode: false,
     selected: new Set(),
@@ -142,8 +196,10 @@ export async function renderList(root: HTMLElement) {
           class: 'input input-search',
           type: 'search',
           placeholder: '搜索标题 / 描述 / 路径 / 分类…',
+          value: state.q,
           oninput: (e: Event) => {
             state.q = (e.target as HTMLInputElement).value
+            saveFilters(state)
             debouncedReload()
           },
         }),
@@ -153,11 +209,13 @@ export async function renderList(root: HTMLElement) {
           options: [{ value: '', label: '全部分类' }],
           onChange: (v: string) => {
             state.category = v
+            saveFilters(state)
             reload()
           },
         }),
         createSelect({
           id: 'filter-draft',
+          value: state.draft,
           options: [
             { value: 'all', label: '全部状态' },
             { value: 'published', label: '已发布' },
@@ -165,12 +223,14 @@ export async function renderList(root: HTMLElement) {
           ],
           onChange: (v: string) => {
             state.draft = v
+            saveFilters(state)
             reload()
           },
         }),
         createSelect({
           id: 'sort-by',
           title: '排序方式',
+          value: state.sort,
           options: [
             { value: 'default', label: '默认（置顶+日期）' },
             { value: 'date-desc', label: '发布日期 新→旧' },
@@ -183,6 +243,7 @@ export async function renderList(root: HTMLElement) {
           ],
           onChange: (v: string) => {
             state.sort = v
+            saveFilters(state)
             renderListItems(state.articles)
           },
         }),
@@ -476,7 +537,14 @@ export async function renderList(root: HTMLElement) {
       sel?.setOptions([
         { value: '', label: '全部分类' },
         ...meta.categories.map((c) => ({ value: c.name, label: `${c.name} (${c.count})` })),
-      ])
+      ], state.category)
+      // 上次选中的分类可能已被删掉 / 改名：下拉归一化到「全部分类」后同步 state 并重新拉列表
+      const normalized = sel?.value ?? ''
+      if (sel && normalized !== state.category) {
+        state.category = normalized
+        saveFilters(state)
+        void reload()
+      }
       batchCategory.setOptions(
         [
           { value: CATEGORY_NONE, label: '批量设置分类…' },
