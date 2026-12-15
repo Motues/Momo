@@ -16,7 +16,7 @@ export const siteConfig: SiteConfig = {
     },
     rootSiteUrl: "https://momo.motues.top", // Root URL, used for absolute URLs in SEO and social sharing
 
-    favicon: "/favicon/favicon.ico", // Favicon path, relative to the /public directory
+    favicon: "/favicon/favicon.svg", // Favicon path, relative to the /public directory
 
     // Top-left logo. Off by default: the site title is shown instead.
     // When on, the image replaces the title; set `text: true` to show both side by side.

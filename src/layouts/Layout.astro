@@ -215,7 +215,7 @@ const photoCoverOn = photoCoverEnabled();
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">
     <!-- 订阅源按语言分开：/rss.xml 是默认语言，/<lang>/rss.xml 是其它语言 -->
     <link rel="alternate" type="application/rss+xml" title={getSiteTitle()} href={absoluteUrl(withTrailingSlash(getRelativeLocaleUrl(lang || i18n?.defaultLocale || 'zh-cn', '/rss.xml')))} >
-    <link rel="icon" href={siteConfig.favicon} type="image/x-icon">
+    <link rel="icon" href={siteConfig.favicon} type="image/svg+xml">
 
     <!-- OverlayScrollbars 样式：必须阻塞，桥接属性要在首屏前藏掉原生滚动条 -->
     {osEnabled && <link rel="stylesheet" href={osCss}>}
