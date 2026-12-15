@@ -1,7 +1,7 @@
 // theme.ts —— CMS 深浅色主题：跟随系统 / 浅色 / 深色，选择存 localStorage。
+// 顶栏按钮每点一次按 CHOICES 顺序切到下一档（不再弹菜单），悬停提示下一档是什么。
 // 首屏由 index.html 里的内联脚本先写好 data-theme（避免先画浅色再跳成深色），这里再兜一次。
 import { el } from './dom'
-import { createPopover } from './popover'
 
 export type ThemeChoice = 'auto' | 'light' | 'dark'
 export type ResolvedTheme = 'light' | 'dark'
@@ -100,56 +100,31 @@ function choiceLabel(choice: ThemeChoice): string {
   return CHOICES.find((c) => c.value === choice)?.label ?? '跟随系统'
 }
 
-/** 顶栏右侧的主题按钮：点开可选「跟随系统 / 浅色 / 深色」，图标显示当前选择 */
+function nextChoice(choice: ThemeChoice): ThemeChoice {
+  const index = CHOICES.findIndex((c) => c.value === choice)
+  return CHOICES[(Math.max(index, 0) + 1) % CHOICES.length].value
+}
+
+/** 顶栏右侧的主题按钮：点击按「跟随系统 → 浅色 → 深色 → 跟随系统」循环，图标显示当前选择 */
 export function createThemeButton(): HTMLButtonElement {
   const btn = el('button', {
     type: 'button',
     class: 'icon-btn theme-btn',
-    'aria-haspopup': 'menu',
   })
-  const pop = createPopover()
 
   const sync = () => {
     const choice = readThemeChoice()
     const label = `主题：${choiceLabel(choice)}`
+    const tip = `${label}（点击切换为${choiceLabel(nextChoice(choice))}）`
     btn.replaceChildren(themeIcon(choice))
-    btn.title = `${label}（点击选择）`
-    btn.setAttribute('aria-label', `${label}（点击选择）`)
+    btn.title = tip
+    btn.setAttribute('aria-label', tip)
+    btn.dataset.themeChoice = choice
   }
 
   btn.addEventListener('click', () => {
-    pop.open(
-      btn,
-      (box) => {
-        box.append(el('div', { class: 'cms-pop-head' }, ['外观主题']))
-        for (const choice of CHOICES) {
-          const active = readThemeChoice() === choice.value
-          box.append(
-            el(
-              'button',
-              {
-                type: 'button',
-                class: 'cms-pop-item',
-                role: 'menuitemradio',
-                'aria-checked': String(active),
-                onclick: () => {
-                  setThemeChoice(choice.value)
-                  pop.close()
-                  sync()
-                  btn.focus()
-                },
-              },
-              [
-                el('span', { class: 'cms-pop-icon' }, [themeIcon(choice.value)]),
-                el('span', { class: 'cms-pop-label' }, [choice.label]),
-                active ? el('span', { class: 'cms-pop-current' }, ['✓']) : null,
-              ],
-            ),
-          )
-        }
-      },
-      'right',
-    )
+    setThemeChoice(nextChoice(readThemeChoice()))
+    sync()
   })
 
   sync()

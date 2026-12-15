@@ -104,6 +104,19 @@ if (app.querySelector('.article-table')) throw new Error('FAIL: 切回卡片视�
 if (app.querySelector('#article-list').classList.contains('is-table')) throw new Error('FAIL: 卡片视图容器仍带表格样式')
 console.log('PASS: 卡片视图切换成功')
 
+// ---------- 1.3 主题按钮：按 跟随系统 → 浅色 → 深色 顺序循环，不弹菜单 ----------
+const themeBtn = app.querySelector('.theme-btn')
+if (!themeBtn) throw new Error('FAIL: 顶栏缺少主题按钮')
+window.localStorage.setItem('cms-theme', 'auto')
+for (const expected of ['light', 'dark', 'auto']) {
+  themeBtn.click()
+  const actual = window.localStorage.getItem('cms-theme')
+  if (actual !== expected) throw new Error(`FAIL: 主题切换顺序错误（期望 ${expected}，实际 ${actual}）`)
+  if (document.querySelector('.cms-popover')) throw new Error('FAIL: 点击主题按钮不应再弹出菜单')
+}
+window.localStorage.setItem('cms-theme', 'auto')
+console.log('PASS: 主题按钮按顺序循环切换，无弹窗')
+
 // ---------- 2. 点击「新建文章」打开弹窗 ----------
 btnNew.click()
 await sleep(300)
