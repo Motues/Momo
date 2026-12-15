@@ -9,8 +9,10 @@ import { PRIVATE_UNLOCKED_EVENT, readSessionMeta } from '@utils/private/privateP
 
 /** Svelte `cubicOut` 的等价贝塞尔（ease-out cubic） */
 const CUBIC_OUT = 'cubic-bezier(0.33, 1, 0.68, 1)';
-/** collapse：slide 260ms cubicOut；筛选：flip 380ms cubicOut、in:fade 180ms cubicOut、out:fade 150ms linear */
-const SLIDE_DURATION = 260;
+const SLIDE_MIN_DURATION = 260;
+const SLIDE_MAX_DURATION = 1100;
+const SLIDE_MS_PER_PX = 0.28;
+const SLIDE_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)';
 const FLIP_DURATION = 380;
 const FADE_IN_DURATION = 180;
 const FADE_OUT_DURATION = 150;
@@ -48,7 +50,13 @@ export function initArchive(): void {
   let mutationObserver: MutationObserver | null = null;
 
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-  const collapseDuration = () => (reduced() ? 0 : SLIDE_DURATION);
+  /** 列表越长动画越久，并设上限避免长年份拖沓 */
+  const slideDuration = (height = 0) =>
+    reduced()
+      ? 0
+      : Math.round(
+          Math.min(SLIDE_MAX_DURATION, Math.max(SLIDE_MIN_DURATION, height * SLIDE_MS_PER_PX)),
+        );
 
   const rows = () => Array.from(root.querySelectorAll<HTMLElement>('[data-post-row]'));
   const sections = () => Array.from(root.querySelectorAll<HTMLElement>('section[data-year]'));
@@ -127,10 +135,10 @@ export function initArchive(): void {
     aside.style.height = `${root.offsetHeight}px`;
   }
 
-  /** slide 播放期间高度一直在变，等动画结束再量（与迁移前一致的 260+40ms 定时器） */
-  function scheduleAsideSync(): void {
+  /** slide 播放期间高度一直在变，等本次动画结束再量 */
+  function scheduleAsideSync(duration = 0): void {
     window.clearTimeout(asideTimer);
-    asideTimer = window.setTimeout(syncAsideHeight, collapseDuration() + 40);
+    asideTimer = window.setTimeout(syncAsideHeight, duration + 40);
   }
 
   /**
@@ -283,31 +291,31 @@ export function initArchive(): void {
     syncAsideHeight();
   }
 
-  function slideYear(body: HTMLElement, expand: boolean): void {
+  /** 折叠 / 展开年份正文，返回本次动画的时长（ms），供侧栏高度在结束后对齐 */
+  function slideYear(body: HTMLElement, expand: boolean): number {
     slides.get(body)?.cancel();
     slides.delete(body);
     body.style.removeProperty('height');
     body.style.removeProperty('overflow');
 
-    const duration = collapseDuration();
-
     if (expand) body.hidden = false;
+
+    const from = expand ? 0 : body.getBoundingClientRect().height;
+    const to = expand ? body.scrollHeight : 0;
+    const duration = slideDuration(Math.abs(to - from));
 
     if (duration === 0) {
       body.hidden = !expand;
       syncAsideHeight();
-      return;
+      return 0;
     }
-
-    const from = expand ? 0 : body.getBoundingClientRect().height;
-    const to = expand ? body.scrollHeight : 0;
 
     if (expand) body.style.height = '0px';
     body.style.overflow = 'hidden';
 
     const animation = body.animate(
       [{ height: `${from}px` }, { height: `${to}px` }],
-      { duration, easing: CUBIC_OUT },
+      { duration, easing: SLIDE_EASING },
     );
     slides.set(body, animation);
     animation.addEventListener(
@@ -321,6 +329,7 @@ export function initArchive(): void {
       },
       { once: true },
     );
+    return duration;
   }
 
   function toggleYear(year: string, button: HTMLElement): void {
@@ -332,8 +341,8 @@ export function initArchive(): void {
     button.setAttribute('aria-expanded', String(!collapsing));
 
     const body = document.getElementById(`archive-year-${year}`);
-    if (body) slideYear(body, !collapsing);
-    scheduleAsideSync();
+    const duration = body ? slideYear(body, !collapsing) : slideDuration();
+    scheduleAsideSync(duration);
   }
 
   function syncUrl(): void {
