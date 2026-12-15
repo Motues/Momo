@@ -505,6 +505,34 @@ const restored = reordered.slice(0, patch2.start) + patch2.text + reordered.slic
 if (restored !== sampleBody) throw new Error('FAIL: 连续两次拖拽未能还原顺序：' + JSON.stringify(restored))
 console.log('PASS: 拖拽排序可精确改写源码（含连续两次、非法输入拒绝）')
 
+// ---------- 12.1 视频引用：默认属性与 <source> 类型 / 路径 ----------
+const { videoEmbed, markdownFor, mediaKindOfFile } = await import('./src/media-shared.ts')
+const sampleVideo = {
+  kind: 'video',
+  path: 'videos/VID_20261215_164924.mp4',
+  name: 'VID_20261215_164924.mp4',
+  dir: 'videos',
+  articleDir: null,
+  url: '',
+  size: 0,
+  width: null,
+  height: null,
+  mtime: '',
+  altName: 'VID_20261215_164924',
+}
+const expectedVideo =
+  '<video muted loop playsinline controls>\n' +
+  '<source src="/videos/VID_20261215_164924.mp4" type="video/mp4">\n' +
+  '您的浏览器不支持 HTML5 视频。\n' +
+  '</video>'
+if (videoEmbed(sampleVideo, 'public') !== expectedVideo || markdownFor(sampleVideo, 'public') !== expectedVideo) {
+  throw new Error('FAIL: 视频 HTML5 片段生成错误: ' + videoEmbed(sampleVideo, 'public'))
+}
+if (mediaKindOfFile({ name: 'clip.mp4', type: '' }) !== 'video' || mediaKindOfFile({ name: 'a.png', type: '' }) !== 'image') {
+  throw new Error('FAIL: 文件类型识别错误')
+}
+console.log('PASS: 视频 HTML5 片段与媒体类型识别正确')
+
 // ---------- 13. 碎碎念：列表 / 新建 / 预览 / 编辑 / 删除 ----------
 // 只有 config 里 memos.enable 打开且 provider 为 local 时才可编辑；未启用时页面只显示
 // 启用提示，这一节退化为断言该提示（两种配置下都要通过）

@@ -3,7 +3,7 @@ import type { ArticleDetail, FrontmatterData, PreviewImageGroup, PreviewResult }
 import { navigate } from '../router'
 import { el, encodePath, escapeHtml } from '../dom'
 import { toast } from '../ui'
-import { closeActiveOverlays, stripExt } from '../media-shared'
+import { closeActiveOverlays, stripExt, videoEmbed } from '../media-shared'
 import { reorderImageTokens } from '../image-order'
 import { createComboSelect, type ComboSelectControl } from '../select'
 import { createDatePicker, type DatePickerControl } from '../date-picker'
@@ -142,6 +142,8 @@ const ICONS: Record<string, string> = {
     '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.4"/><path d="m4 17 3.9-3.9a1.6 1.6 0 0 1 2.2 0l5.4 5.4"/><path d="m13.6 14.2 2-2a1.6 1.6 0 0 1 2.2 0l2.6 2.6"/>',
   images:
     '<rect x="3" y="7" width="12.5" height="12.5" rx="2"/><path d="M7.5 3.5h9A4 4 0 0 1 20.5 7.5v9"/><circle cx="6.8" cy="10.8" r="1.1"/><path d="m3 16 3-2.8 2.7 2.4"/>',
+  video:
+    '<rect x="3" y="5.5" width="13" height="13" rx="2.5"/><path d="m16 10 5-3v10l-5-3"/>',
   quote: '<path d="M6.5 5.5v13"/><path d="M11 7.5h9M11 12h9M11 16.5h5.5"/>',
   codeblock: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m9.5 10.5-2.2 2 2.2 2"/><path d="m14.5 10.5 2.2 2-2.2 2"/>',
   underline: '<path d="M7 4.5v6.5a5 5 0 0 0 10 0V4.5"/><path d="M5.5 20h13"/>',
@@ -222,7 +224,7 @@ interface ToolDef extends InsertTool {
   icon: string
   filled?: boolean
   id?: string
-  kind?: 'media' | 'callout' | 'link'
+  kind?: 'media' | 'callout' | 'link' | 'video'
 }
 
 // 分组顺序即工具栏里被竖线切开的位置
@@ -236,6 +238,7 @@ const TOOL_GROUPS: ToolDef[][] = [
     { tip: '链接', hint: linkHint(false), icon: 'link', kind: 'link' },
     { tip: '图片', hint: '![描述](./图片.png)', icon: 'image', template: '![{sel}]({cur}./图片.png)' },
     { tip: '媒体库', hint: '本文图片 / public 图片', icon: 'images', id: 'tool-media', kind: 'media' },
+    { tip: '视频', hint: '从 public 媒体库插入 HTML5 视频', icon: 'video', id: 'tool-video', kind: 'video' },
   ],
   [
     { tip: '引用', hint: '> 文字（多行逐行加）', icon: 'quote', linePrefix: '> ' },
@@ -302,6 +305,10 @@ function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTML
     btn.addEventListener('click', () => {
       if (def.kind === 'media') {
         pickMedia(root, state)
+        return
+      }
+      if (def.kind === 'video') {
+        pickVideo(root, state)
         return
       }
       if (def.kind === 'callout') {
@@ -1554,6 +1561,24 @@ function pickMedia(root: HTMLElement, state: EditorState) {
         return `![${alt}](${ref})`
       })
       // 多张之间空一行：源码更好读，博客的拼图插件仍会把连续的图片块合并
+      insertMarkdown(md, blocks.join('\n\n'))
+    },
+  })
+}
+
+// 从 media 库插入视频：只列 public 下的视频，片段默认 muted loop playsinline controls
+function pickVideo(root: HTMLElement, state: EditorState) {
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  if (!md) return
+  openMediaPicker({
+    root,
+    articleDir: state.path,
+    title: '从媒体库插入视频',
+    multiple: true,
+    scopes: ['public'],
+    kinds: ['video'],
+    onPick: (picked) => {
+      const blocks = picked.map(({ item, scope }) => videoEmbed(item, scope, state.path))
       insertMarkdown(md, blocks.join('\n\n'))
     },
   })

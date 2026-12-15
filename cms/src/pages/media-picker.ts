@@ -1,12 +1,12 @@
-// media-picker.ts — 编辑器里的「从媒体库导入」选图弹窗（支持一次插入多张）
+// media-picker.ts — 编辑器里的「从媒体库导入」选媒体弹窗（默认选图片，可只列视频）
 import { api } from '../api'
-import type { MediaItem, MediaScope } from '../types'
+import type { MediaItem, MediaKind, MediaScope } from '../types'
 import { el } from '../dom'
 import { toast } from '../ui'
 import {
   createOverlay,
   formatSize,
-  imageThumb,
+  mediaThumb,
   mediaRef,
 } from '../media-shared'
 
@@ -26,12 +26,19 @@ interface PickerOptions {
   multiple?: boolean
   /** 可选的图片来源（默认两个都有）：配置页选 Logo 时只给 public，因为配置里要写 /xxx */
   scopes?: MediaScope[]
+  /** 只列出这些类型的媒体（默认只列图片）：插入视频时传 ['video'] */
+  kinds?: MediaKind[]
   onPick: (picked: PickedMedia[]) => void
 }
 
 export function openMediaPicker(opts: PickerOptions) {
   // 允许的来源与初始标签：只有一个来源时连标签栏都不用画
   const scopes: MediaScope[] = opts.scopes && opts.scopes.length ? opts.scopes : ['blog', 'public']
+  const kinds: MediaKind[] = opts.kinds && opts.kinds.length ? opts.kinds : ['image']
+  const allowedKinds = new Set<MediaKind>(kinds)
+  const videoOnly = kinds.length === 1 && kinds[0] === 'video'
+  const unit = videoOnly ? '个' : '张'
+  const kindLabel = videoOnly ? '视频' : '图片'
   let scope: MediaScope = scopes[0]
   let q = ''
   let loadSeq = 0
@@ -48,8 +55,8 @@ export function openMediaPicker(opts: PickerOptions) {
 
   const scopeTabs = (
     [
-      { scope: 'blog', label: '本文图片' },
-      { scope: 'public', label: 'public 图片' },
+      { scope: 'blog', label: videoOnly ? '本文视频' : '本文图片' },
+      { scope: 'public', label: videoOnly ? 'public 视频' : 'public 图片' },
     ] as const
   )
     .filter((tab) => scopes.includes(tab.scope))
@@ -66,7 +73,7 @@ export function openMediaPicker(opts: PickerOptions) {
   const search = el('input', {
     class: 'input input-search',
     type: 'search',
-    placeholder: '搜索文件名 / 路径…',
+    placeholder: videoOnly ? '搜索视频文件名 / 路径…' : '搜索文件名 / 路径…',
     oninput: (e: Event) => {
       q = (e.target as HTMLInputElement).value
       clearTimeout(timer)
@@ -154,15 +161,29 @@ export function openMediaPicker(opts: PickerOptions) {
     actions.hidden = !multiMode
     hint.textContent = ''
     if (multiMode) {
-      hint.append('点选多张图片后点「插入 N 张」；插入顺序就是点选顺序。')
-    } else {
       hint.append(
-        '点击图片插入引用：',
-        el('code', {}, ['./images/xxx.png']),
-        '（public 图片用 ',
-        el('code', {}, ['/xxx.png']),
-        '）',
+        videoOnly
+          ? '点选多个视频后点「插入 N 个」；插入顺序就是点选顺序，每个视频插入一段 HTML5 <video>。'
+          : '点选多张图片后点「插入 N 张」；插入顺序就是点选顺序。',
       )
+    } else {
+      if (videoOnly) {
+        hint.append(
+          '点击视频插入 HTML5 片段：',
+          el('code', {}, ['<video muted loop playsinline controls>']),
+          '，来源写 ',
+          el('code', {}, ['/videos/xxx.mp4']),
+          '。',
+        )
+      } else {
+        hint.append(
+          '点击图片插入引用：',
+          el('code', {}, ['./images/xxx.png']),
+          '（public 图片用 ',
+          el('code', {}, ['/xxx.png']),
+          '）',
+        )
+      }
     }
     updateSelectionUi()
   }
@@ -183,8 +204,8 @@ export function openMediaPicker(opts: PickerOptions) {
 
   function updateSelectionUi() {
     const count = picked.size
-    selectedCount.textContent = `已选 ${count} 张`
-    insertBtn.textContent = count ? `插入 ${count} 张` : '插入所选'
+    selectedCount.textContent = `已选 ${count} ${unit}`
+    insertBtn.textContent = count ? `插入 ${count} ${unit}` : '插入所选'
     insertBtn.disabled = count === 0
     selectCurrentBtn.disabled = items.length === 0
     clearBtn.disabled = count === 0
@@ -216,16 +237,18 @@ export function openMediaPicker(opts: PickerOptions) {
 
   function render() {
     grid.textContent = ''
-    countEl.textContent = items.length ? `${items.length} 张` : ''
+    countEl.textContent = items.length ? `${items.length} ${unit}` : ''
 
     if (!items.length) {
       grid.append(
         el('div', { class: 'picker-empty' }, [
           q
-            ? '没有匹配的图片'
+            ? `没有匹配的${kindLabel}`
             : scope === 'blog'
-              ? `本文（${opts.articleDir}）还没有图片，可以在媒体库把图片移动/上传到这里。`
-              : 'public 下还没有图片。',
+              ? `本文（${opts.articleDir}）还没有${kindLabel}，可以在媒体库把${kindLabel}移动/上传到这里。`
+              : videoOnly
+                ? 'public 下还没有视频，请先到媒体库上传视频（推荐 public/videos）。'
+                : 'public 下还没有图片。',
         ]),
       )
       updateSelectionUi()
@@ -243,7 +266,9 @@ export function openMediaPicker(opts: PickerOptions) {
         'aria-pressed': multiMode ? String(selected) : undefined,
         title: multiMode
           ? `${item.path}\n点击${selected ? '取消选择' : '选择'}（可多选）`
-          : `${item.path}\n点击插入 ${ref}`,
+          : videoOnly
+            ? `${item.path}\n点击插入视频片段`
+            : `${item.path}\n点击插入 ${ref}`,
         onclick: () => {
           const current = { item, scope, ref }
           if (multiMode) {
@@ -263,13 +288,15 @@ export function openMediaPicker(opts: PickerOptions) {
               'aria-hidden': 'true',
             })
           : null,
-        imageThumb(item, 'picker-thumb'),
+        mediaThumb(item, 'picker-thumb'),
         el('div', { class: 'picker-name' }, [item.name]),
         el('div', { class: 'picker-sub' }, [
-          [
-            item.width && item.height ? `${item.width}×${item.height}` : '尺寸未知',
-            formatSize(item.size),
-          ].join(' · '),
+          item.kind === 'video'
+            ? ['视频', formatSize(item.size)].join(' · ')
+            : [
+                item.width && item.height ? `${item.width}×${item.height}` : '尺寸未知',
+                formatSize(item.size),
+              ].join(' · '),
         ]),
         el('div', { class: 'picker-ref' }, [ref]),
       ])
@@ -289,7 +316,8 @@ export function openMediaPicker(opts: PickerOptions) {
       const list = await api.mediaList({ scope, q })
       if (seq !== loadSeq) return
       const all = list.groups.flatMap((group) => group.items)
-      items = scope === 'blog' ? all.filter(inCurrentArticle) : all
+      const matching = all.filter((item) => allowedKinds.has(item.kind))
+      items = scope === 'blog' ? matching.filter(inCurrentArticle) : matching
       render()
     } catch (e) {
       if (seq !== loadSeq) return

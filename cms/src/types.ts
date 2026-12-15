@@ -71,8 +71,11 @@ export interface FriendLinkItem {
 export type MediaScope = 'blog' | 'public'
 /** 媒体库分组顺序：blog = 博客顺序（置顶 → 发布日期倒序），id = 文章路径字母序 */
 export type MediaOrder = 'blog' | 'id'
+/** 媒体类型：文章目录只放图片，视频统一放在 public（默认 public/videos） */
+export type MediaKind = 'image' | 'video'
 
 export interface MediaItem {
+  kind: MediaKind
   path: string
   name: string
   /** blog：所在文章目录；public：文件所在目录（根目录为 "."） */
@@ -127,6 +130,7 @@ export interface MediaUploadResult extends MediaItem {
 
 /** 上传前的压缩预估（/api/media/estimate，不写盘） */
 export interface MediaEstimate {
+  kind?: MediaKind
   name: string
   ext: string
   quality: number

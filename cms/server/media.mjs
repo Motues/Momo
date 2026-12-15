@@ -1,4 +1,4 @@
-// media.mjs — 媒体库 API：统一管理 src/content/blog/** 与 public/** 下的图片
+// media.mjs — 媒体库 API：管理 src/content/blog/** 下的图片，以及 public/** 下的图片与视频
 // 所有路径都必须经 safeRel + 根目录边界双重校验，禁止目录穿越。
 import { Hono } from 'hono'
 import { createHash } from 'node:crypto'
@@ -7,6 +7,7 @@ import { join, dirname, basename, extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BLOG_DIR, safeRel, scanArticles } from './store.mjs'
 import { getImageBedStatus, saveImageBedConfig, uploadToImageBed } from './imagebed.mjs'
+import { serveFile } from './serve-file.mjs'
 
 export const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 // 引用扫描范围：文章 / 页面文案、组件、样式与根目录配置（构建期真正会读到图片的地方）
@@ -18,6 +19,8 @@ const ROOT_CONFIG_FILES = ['astro.config.mjs', 'ec.config.mjs']
 const MEDIA_ROOTS = { blog: BLOG_DIR, public: PUBLIC_DIR }
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.ico'])
+const VIDEO_EXTS = new Set(['.mp4', '.m4v', '.webm', '.ogv', '.mov'])
+const MEDIA_EXTS = new Set([...IMAGE_EXTS, ...VIDEO_EXTS])
 const IGNORED_DIRS = new Set([
   'node_modules', 'dist', '.astro', '.git', '.backup', '.momo', '.cache', '.vite',
 ])
@@ -30,10 +33,16 @@ const MIME = {
   '.avif': 'image/avif',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.ogv': 'video/ogg',
+  '.mov': 'video/quicktime',
 }
 
 const MAX_FILES = 2000
 const MAX_UPLOAD = 20 * 1024 * 1024 // 20MB
+const MAX_VIDEO_UPLOAD = 512 * 1024 * 1024 // 512MB，视频原样保存不压缩
 const LONG_EDGE = 2400
 const QUALITY = 82
 const IO_CONCURRENCY = 8
@@ -74,6 +83,23 @@ function inside(root, rel) {
 
 function isImageName(name) {
   return IMAGE_EXTS.has(extname(name).toLowerCase())
+}
+
+function isVideoName(name) {
+  return VIDEO_EXTS.has(extname(name).toLowerCase())
+}
+
+function isMediaName(name) {
+  return isImageName(name) || isVideoName(name)
+}
+
+function kindOfName(name) {
+  return isVideoName(name) ? 'video' : 'image'
+}
+
+// 文章目录只放图片；视频只允许放在 public（默认 public/videos）
+function allowedInScope(scope, name) {
+  return isImageName(name) || (scope === 'public' && isVideoName(name))
 }
 
 function altNameOf(rel) {
@@ -132,7 +158,7 @@ async function scanScope(scope) {
       ) {
         articleDirs.add(relOf(root, dir))
       }
-      if (!isImageName(entry.name)) continue
+      if (!allowedInScope(scope, entry.name)) continue
       if (files.length >= MAX_FILES) {
         truncated = true
         break
@@ -300,9 +326,11 @@ async function toItem(scope, root, file, articleDirs) {
   const st = await stat(file).catch(() => null)
   if (!st?.isFile()) return null
   const rel = relOf(root, file)
-  const meta = await imageMeta(file, st)
+  const kind = kindOfName(rel)
+  const meta = kind === 'video' ? { width: null, height: null } : await imageMeta(file, st)
   const articleDir = scope === 'blog' ? articleDirOf(rel, articleDirs) : null
   return {
+    kind,
     path: rel,
     name: basename(rel),
     dir: scope === 'blog' ? (articleDir ?? '.') : dirOf(rel),
@@ -369,7 +397,7 @@ async function listMedia(scope, q, order = ORDER_DEFAULT) {
   // 即使某个目录还没有图片（例如刚建好文章）也要能作为上传目标出现
   const uploadDirs = scope === 'blog'
     ? [...new Set([...articleDirs, ...dirs])].filter((dir) => dir !== '').sort((a, b) => a.localeCompare(b))
-    : [...dirs].sort((a, b) => a.localeCompare(b))
+    : [...new Set([...dirs, 'videos'])].sort((a, b) => a.localeCompare(b))
 
   return {
     scope,
@@ -435,18 +463,28 @@ async function prepareImage(buf, ext, { force = false, quality = QUALITY } = {})
   }
 }
 
-// 只保留安全字符：沿用原名，非法字符换成连字符；扩展名必须是图片
-function safeName(raw) {
-  const base = basename(String(raw || 'image').replace(/\\/g, '/'))
+// 只保留安全字符：沿用原名，非法字符换成连字符；扩展名必须在允许集合内
+function sanitizeName(raw, allowed) {
+  const base = basename(String(raw || 'media').replace(/\\/g, '/'))
   const ext = extname(base).toLowerCase()
-  if (!IMAGE_EXTS.has(ext)) return null
+  if (!allowed.has(ext)) return null
   const stem = basename(base, extname(base))
     .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '-')
     .replace(/[^\p{L}\p{N}._ -]+/gu, '-')
     .replace(/\s+/g, ' ')
     .replace(/^[.\s-]+|[.\s-]+$/g, '')
-  const safe = stem && stem !== '.' && stem !== '..' ? stem : 'image'
+  const safe = stem && stem !== '.' && stem !== '..' ? stem : VIDEO_EXTS.has(ext) ? 'video' : 'image'
   return `${safe}${ext}`
+}
+
+// 图片上传（封面 / 碎碎念沿用）：只接受图片扩展名
+function safeName(raw) {
+  return sanitizeName(raw, IMAGE_EXTS)
+}
+
+// 媒体库上传 / 估算：scope=public 时同时接受视频；blog 仅图片
+function safeMediaName(raw, scope = 'public') {
+  return sanitizeName(raw, scope === 'public' ? MEDIA_EXTS : IMAGE_EXTS)
 }
 
 async function uniqueName(dir, name) {
@@ -474,12 +512,13 @@ async function hashFile(file, st) {
   return hash
 }
 
-// 在整个 scope 内按内容哈希找重复图片
-async function findByHash(scope, hash) {
+// 在整个 scope 内按内容哈希找重复媒体：先按文件大小过滤，避免每次上传都去读大视频
+async function findByHash(scope, hash, size) {
   const { root, files, articleDirs } = await scanScope(scope)
   const matches = await mapLimit(files, IO_CONCURRENCY, async (file) => {
     const st = await stat(file).catch(() => null)
     if (!st?.isFile()) return null
+    if (typeof size === 'number' && st.size !== size) return null
     return (await hashFile(file, st)) === hash ? file : null
   })
   const found = matches.find(Boolean)
@@ -538,7 +577,7 @@ async function textHaystack() {
   return parts.join('\n')
 }
 
-const IMAGE_TOKEN = /[\w.\-\u4e00-\u9fff]+\.(?:png|jpe?g|gif|webp|avif|svg|ico)/gi
+const MEDIA_TOKEN = /[\w.\-\u4e00-\u9fff]+\.(?:png|jpe?g|gif|webp|avif|svg|ico|mp4|m4v|webm|ogv|mov)/gi
 
 // Markdown 图片 / 链接：![alt](./images/a.png "title")、[x](../b/a.png)
 const MD_IMAGE_REF = /!?\[[^\]]*\]\(\s*(?:<([^>\s]+)>|([^\s)]+))(?:\s+["'][^"']*["'])?\s*\)/g
@@ -550,7 +589,7 @@ const ATTR_IMAGE_REF = /\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi
 const CSS_IMAGE_REF = /url\(\s*["']?([^"')]+)["']?\s*\)/gi
 // frontmatter 封面：image: ./cover.jpg
 const FRONTMATTER_IMAGE = /^\s*image\s*:\s*["']?([^"'\r\n#]+?)["']?\s*$/gm
-const IMAGE_EXT_SUFFIX = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)(?:[?#].*)?$/i
+const MEDIA_EXT_SUFFIX = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|mp4|m4v|webm|ogv|mov)(?:[?#].*)?$/i
 
 // 从一段 Markdown 文本里收集所有可能是图片引用的候选串（srcset 会拆成多项）
 function collectImageRefs(text) {
@@ -560,7 +599,7 @@ function collectImageRefs(text) {
     if (!value) return
     for (const part of value.split(',')) {
       const token = part.trim().split(/\s+/)[0]
-      if (token && IMAGE_EXT_SUFFIX.test(token)) out.push(token)
+      if (token && MEDIA_EXT_SUFFIX.test(token)) out.push(token)
     }
   }
   for (const m of text.matchAll(MD_IMAGE_REF)) push(m[1] || m[2])
@@ -569,7 +608,7 @@ function collectImageRefs(text) {
   for (const m of text.matchAll(CSS_IMAGE_REF)) push(m[1])
   for (const m of text.matchAll(FRONTMATTER_IMAGE)) push(m[1])
   // 兜底：不依赖语法结构出现的裸路径（如 HTML 里没有引号的 src），按 md 所在目录解析
-  for (const m of text.matchAll(IMAGE_TOKEN)) push(m[0])
+  for (const m of text.matchAll(MEDIA_TOKEN)) push(m[0])
   return out
 }
 
@@ -629,7 +668,7 @@ async function listUnused(scope) {
   const { root, files, articleDirs } = await scanScope(scope)
   const haystack = await textHaystack()
   const tokens = new Set()
-  for (const match of haystack.matchAll(IMAGE_TOKEN)) tokens.add(match[0].toLowerCase())
+  for (const match of haystack.matchAll(MEDIA_TOKEN)) tokens.add(match[0].toLowerCase())
   const lowerHaystack = haystack.toLowerCase()
 
   const parsed = await mapLimit(files, IO_CONCURRENCY, async (file) => {
@@ -656,16 +695,14 @@ media.get('/', async (c) => {
   return c.json(await listMedia(scope, q, order))
 })
 
-// GET /api/media/file?scope=&path= —— 媒体库缩略图与原图（只读两个根目录内的图片）
+// GET /api/media/file?scope=&path= —— 媒体库缩略图 / 原图 / 视频（只读两个根目录内的媒体，支持 Range）
 media.get('/file', async (c) => {
   const scope = normalizeScope(c.req.query('scope'))
   const rel = safeRel(c.req.query('path') || '')
-  if (!scope || !rel || !isImageName(rel)) return c.json({ error: '无效的图片路径' }, 400)
+  if (!scope || !rel || !allowedInScope(scope, rel)) return c.json({ error: '无效的媒体路径' }, 400)
   const abs = inside(MEDIA_ROOTS[scope], rel)
-  if (!abs) return c.json({ error: '无效的图片路径' }, 400)
-  const buf = await readFile(abs).catch(() => null)
-  if (!buf) return c.json({ error: '图片不存在' }, 404)
-  return c.body(new Uint8Array(buf), 200, {
+  if (!abs) return c.json({ error: '无效的媒体路径' }, 400)
+  return serveFile(c, abs, {
     'Content-Type': MIME[extname(rel).toLowerCase()] || 'application/octet-stream',
     'Cache-Control': 'no-cache',
     'Access-Control-Allow-Origin': '*',
@@ -681,8 +718,6 @@ media.post('/upload', async (c) => {
   if (typeof File === 'undefined' || !(file instanceof File)) {
     return c.json({ error: '缺少文件字段 file' }, 400)
   }
-  if (file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
-
   const scope = normalizeScope(form['scope'])
   if (!scope) return c.json({ error: 'scope 只能是 blog 或 public' }, 400)
 
@@ -693,15 +728,37 @@ media.post('/upload', async (c) => {
   const target = inside(root, dir)
   if (!target) return c.json({ error: '无效的上传目录' }, 400)
 
-  const name = safeName(file.name)
-  if (!name) return c.json({ error: '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片' }, 400)
+  const isVideo = isVideoName(String(file.name || ''))
+  if (isVideo && scope !== 'public') {
+    return c.json({ error: '视频只能上传到 public 目录（推荐 public/videos）' }, 400)
+  }
+  if (isVideo && file.size > MAX_VIDEO_UPLOAD) return c.json({ error: '视频大小不能超过 512MB' }, 400)
+  if (!isVideo && file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
+
+  const name = safeMediaName(file.name, scope)
+  if (!name) {
+    return c.json(
+      {
+        error:
+          scope === 'public'
+            ? '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片与 mp4 / m4v / webm / mov / ogv 视频'
+            : '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片',
+      },
+      400,
+    )
+  }
 
   const original = Buffer.from(await file.arrayBuffer())
-  const quality = normalizeQuality(form['quality'])
-  const prepared = await prepareImage(original, extname(name), { quality })
+  const video = isVideoName(name)
+  const quality = video ? undefined : normalizeQuality(form['quality'])
+  const prepared = video
+    ? { data: original, compressed: false, width: null, height: null }
+    : await prepareImage(original, extname(name), { quality })
   const hash = createHash('sha256').update(prepared.data).digest('hex')
-  const duplicate = await findByHash(scope, hash)
-  if (duplicate) return c.json({ ...duplicate, duplicate, compressed: prepared.compressed, quality })
+  const duplicate = await findByHash(scope, hash, prepared.data.length)
+  if (duplicate) {
+    return c.json({ ...duplicate, duplicate, compressed: prepared.compressed, ...(video ? {} : { quality }) })
+  }
 
   await mkdir(target, { recursive: true })
   const finalName = await uniqueName(target, name)
@@ -716,7 +773,7 @@ media.post('/upload', async (c) => {
     if (articleDir !== null) articleDirs.add(articleDir)
   }
   const item = await toItem(scope, root, abs, articleDirs)
-  return c.json({ ...item, compressed: prepared.compressed, quality })
+  return c.json({ ...item, compressed: prepared.compressed, ...(video ? {} : { quality }) })
 })
 
 // POST /api/media/estimate  (multipart: file + quality) —— 只预估压缩后大小，不写盘
@@ -728,9 +785,26 @@ media.post('/estimate', async (c) => {
   if (typeof File === 'undefined' || !(file instanceof File)) {
     return c.json({ error: '缺少文件字段 file' }, 400)
   }
+  const name = safeMediaName(file.name)
+  if (!name) {
+    return c.json({ error: '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片与 mp4 / m4v / webm / mov / ogv 视频' }, 400)
+  }
+  if (isVideoName(name)) {
+    if (file.size > MAX_VIDEO_UPLOAD) return c.json({ error: '视频大小不能超过 512MB' }, 400)
+    return c.json({
+      kind: 'video',
+      name,
+      ext: extname(name).toLowerCase(),
+      quality: normalizeQuality(form['quality']),
+      size: file.size,
+      originalSize: file.size,
+      width: null,
+      height: null,
+      compressed: false,
+      compressible: false,
+    })
+  }
   if (file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
-  const name = safeName(file.name)
-  if (!name) return c.json({ error: '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片' }, 400)
 
   const ext = extname(name).toLowerCase()
   const quality = normalizeQuality(form['quality'])
@@ -738,6 +812,7 @@ media.post('/estimate', async (c) => {
   const prepared = await prepareImage(original, ext, { quality })
   const size = prepared.data.length
   return c.json({
+    kind: 'image',
     name,
     ext,
     quality,
@@ -751,7 +826,7 @@ media.post('/estimate', async (c) => {
   })
 })
 
-// POST /api/media/replace  (multipart: file + scope + path) —— 原路径替换图片内容
+// POST /api/media/replace  (multipart: file + scope + path) —— 原路径替换图片 / 视频内容
 media.post('/replace', async (c) => {
   const form = await c.req.parseBody().catch(() => null)
   if (!form) return c.json({ error: '无法解析表单' }, 400)
@@ -760,21 +835,34 @@ media.post('/replace', async (c) => {
   if (typeof File === 'undefined' || !(file instanceof File)) {
     return c.json({ error: '缺少文件字段 file' }, 400)
   }
-  if (file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
 
   const scope = normalizeScope(form['scope'])
   const rel = safeRel(String(form['path'] || ''))
-  if (!scope || !rel || !isImageName(rel)) return c.json({ error: '无效的图片路径' }, 400)
+  if (!scope || !rel || !allowedInScope(scope, rel)) return c.json({ error: '无效的媒体路径' }, 400)
   const root = MEDIA_ROOTS[scope]
   const abs = inside(root, rel)
-  if (!abs) return c.json({ error: '无效的图片路径' }, 400)
+  if (!abs) return c.json({ error: '无效的媒体路径' }, 400)
   const st = await stat(abs).catch(() => null)
-  if (!st?.isFile()) return c.json({ error: '图片不存在' }, 404)
+  if (!st?.isFile()) return c.json({ error: '媒体文件不存在' }, 404)
 
   const sourceExt = extname(String(file.name || '')).toLowerCase()
-  if (!IMAGE_EXTS.has(sourceExt)) return c.json({ error: '只能上传图片文件' }, 400)
-  // 路径（含扩展名）保持不变：格式不同时按目标扩展名重编码，GIF / SVG / ICO 只能同格式替换
   const targetExt = extname(abs).toLowerCase()
+  if (isVideoName(rel)) {
+    if (!VIDEO_EXTS.has(sourceExt)) return c.json({ error: '替换视频只能上传视频文件' }, 400)
+    if (sourceExt !== targetExt) {
+      return c.json({ error: `替换视频需要相同格式的视频（${targetExt}）` }, 400)
+    }
+    if (file.size > MAX_VIDEO_UPLOAD) return c.json({ error: '视频大小不能超过 512MB' }, 400)
+    const original = Buffer.from(await file.arrayBuffer())
+    await writeFile(abs, original)
+    hashCache.delete(abs)
+    metaCache.delete(abs)
+    const item = await toItem(scope, root, abs, new Set())
+    return c.json({ ...item, compressed: false })
+  }
+  if (file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
+  if (!IMAGE_EXTS.has(sourceExt)) return c.json({ error: '替换图片只能上传图片文件' }, 400)
+  // 路径（含扩展名）保持不变：格式不同时按目标扩展名重编码，GIF / SVG / ICO 只能同格式替换
   const converting = sourceExt !== targetExt
   if (converting && !compressible(targetExt)) {
     return c.json({ error: `替换需要相同格式的图片（${targetExt}）` }, 400)
@@ -809,13 +897,16 @@ media.post('/move', async (c) => {
   const scope = normalizeScope(body.scope)
   const targetScope = normalizeScope(body.targetScope)
   const rel = safeRel(body.path || '')
-  if (!scope || !targetScope || !rel || !isImageName(rel)) {
-    return c.json({ error: '无效的图片路径' }, 400)
+  if (!scope || !targetScope || !rel || !allowedInScope(scope, rel)) {
+    return c.json({ error: '无效的媒体路径' }, 400)
+  }
+  if (isVideoName(rel) && targetScope !== 'public') {
+    return c.json({ error: '视频只能放在 public 目录（推荐 public/videos）' }, 400)
   }
   const srcAbs = inside(MEDIA_ROOTS[scope], rel)
-  if (!srcAbs) return c.json({ error: '无效的图片路径' }, 400)
+  if (!srcAbs) return c.json({ error: '无效的媒体路径' }, 400)
   const st = await stat(srcAbs).catch(() => null)
-  if (!st?.isFile()) return c.json({ error: '图片不存在' }, 404)
+  if (!st?.isFile()) return c.json({ error: '媒体文件不存在' }, 404)
 
   const rawDir = String(body.targetDir || '').trim().replace(/^\/+|\/+$/g, '')
   const dirRel = rawDir ? safeRel(rawDir) : ''
@@ -890,11 +981,11 @@ media.post('/host/upload', async (c) => {
   }
 })
 
-// GET /api/media/refs?scope=&path= —— 该图片被哪些 markdown 引用
+// GET /api/media/refs?scope=&path= —— 该图片 / 视频被哪些 markdown 引用
 media.get('/refs', async (c) => {
   const scope = normalizeScope(c.req.query('scope'))
   const rel = safeRel(c.req.query('path') || '')
-  if (!scope || !rel || !isImageName(rel)) return c.json({ error: '无效的图片路径' }, 400)
+  if (!scope || !rel || !allowedInScope(scope, rel)) return c.json({ error: '无效的媒体路径' }, 400)
   return c.json({ path: rel, refs: await findReferences(scope, rel) })
 })
 
@@ -905,15 +996,15 @@ media.get('/unused', async (c) => {
   return c.json(await listUnused(scope))
 })
 
-// DELETE /api/media?scope=&path= —— 删除单张图片
+// DELETE /api/media?scope=&path= —— 删除单个图片 / 视频
 media.delete('/', async (c) => {
   const scope = normalizeScope(c.req.query('scope'))
   const rel = safeRel(c.req.query('path') || '')
-  if (!scope || !rel || !isImageName(rel)) return c.json({ error: '无效的图片路径' }, 400)
+  if (!scope || !rel || !allowedInScope(scope, rel)) return c.json({ error: '无效的媒体路径' }, 400)
   const abs = inside(MEDIA_ROOTS[scope], rel)
-  if (!abs) return c.json({ error: '无效的图片路径' }, 400)
+  if (!abs) return c.json({ error: '无效的媒体路径' }, 400)
   const st = await stat(abs).catch(() => null)
-  if (!st?.isFile()) return c.json({ error: '图片不存在' }, 404)
+  if (!st?.isFile()) return c.json({ error: '媒体文件不存在' }, 404)
   await unlink(abs)
   hashCache.delete(abs)
   metaCache.delete(abs)
@@ -926,14 +1017,18 @@ media.patch('/', async (c) => {
   if (!body || typeof body !== 'object') return c.json({ error: '无效请求体' }, 400)
   const scope = normalizeScope(body.scope)
   const rel = safeRel(body.path || '')
-  if (!scope || !rel || !isImageName(rel)) return c.json({ error: '无效的图片路径' }, 400)
+  if (!scope || !rel || !allowedInScope(scope, rel)) return c.json({ error: '无效的媒体路径' }, 400)
   const abs = inside(MEDIA_ROOTS[scope], rel)
-  if (!abs) return c.json({ error: '无效的图片路径' }, 400)
+  if (!abs) return c.json({ error: '无效的媒体路径' }, 400)
   const st = await stat(abs).catch(() => null)
-  if (!st?.isFile()) return c.json({ error: '图片不存在' }, 404)
+  if (!st?.isFile()) return c.json({ error: '媒体文件不存在' }, 404)
 
-  const name = safeName(body.name)
+  const video = isVideoName(rel)
+  const name = video ? sanitizeName(body.name, VIDEO_EXTS) : safeName(body.name)
   if (!name) return c.json({ error: '无效的文件名' }, 400)
+  if (video && extname(name).toLowerCase() !== extname(rel).toLowerCase()) {
+    return c.json({ error: `视频重命名请保留原扩展名 ${extname(rel)}` }, 400)
+  }
 
   let next = abs
   if (basename(abs) !== name) {

@@ -1,5 +1,5 @@
 // media-shared.ts — 媒体库 / 编辑器选图共用的路径、格式化与弹窗工具
-import type { MediaItem, MediaScope } from './types'
+import type { MediaItem, MediaKind, MediaScope } from './types'
 import { el } from './dom'
 import { toast } from './ui'
 
@@ -28,8 +28,42 @@ export function mediaRef(item: MediaItem, scope: MediaScope, fromArticleDir?: st
 }
 
 export function markdownFor(item: MediaItem, scope: MediaScope, fromArticleDir?: string | null) {
+  if (item.kind === 'video') return videoEmbed(item, scope, fromArticleDir)
   const alt = item.altName || stripExt(item.name)
   return `![${alt}](${mediaRef(item, scope, fromArticleDir)})`
+}
+
+// 视频统一用 public 目录：src 用浏览器可请求的绝对路径（空格 / 中文按段编码）
+// 例如 public/videos/VID_20261215_164924.mp4 → /videos/VID_20261215_164924.mp4
+export function mediaSrc(item: MediaItem, scope: MediaScope, fromArticleDir?: string | null) {
+  if (scope === 'public') {
+    return '/' + item.path.split('/').map(encodeURIComponent).join('/')
+  }
+  return mediaRef(item, scope, fromArticleDir)
+}
+
+const VIDEO_MIME: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.ogv': 'video/ogg',
+  '.mov': 'video/quicktime',
+}
+
+export function videoMime(name: string) {
+  const match = /\.([^.]+)$/.exec(name)
+  return VIDEO_MIME[`.${(match?.[1] || '').toLowerCase()}`] || 'video/mp4'
+}
+
+/** 编辑器 / 媒体库复制的 HTML5 视频片段（与用户给定的默认属性一致） */
+export function videoEmbed(item: MediaItem, scope: MediaScope, fromArticleDir?: string | null) {
+  const src = mediaSrc(item, scope, fromArticleDir)
+  return (
+    `<video muted loop playsinline controls>\n` +
+    `<source src="${src}" type="${videoMime(item.name)}">\n` +
+    `您的浏览器不支持 HTML5 视频。\n` +
+    `</video>`
+  )
 }
 
 // alt 建议文案：文件名（去扩展名 / 连字符）+ 宽高
@@ -72,7 +106,22 @@ export async function copyText(text: string, label = '已复制') {
   ta.remove()
 }
 
-export function imageThumb(item: MediaItem, className = 'media-thumb') {
+// 卡片 / 列表缩略图：图片用 img，视频用静音 video 取首帧并叠一个播放角标（不自动播放）
+export function mediaThumb(item: MediaItem, className = 'media-thumb') {
+  if (item.kind === 'video') {
+    const video = el('video', {
+      src: `${item.url}#t=0.1`,
+      muted: true,
+      preload: 'metadata',
+      playsInline: true,
+      tabIndex: -1,
+      'aria-hidden': 'true',
+    })
+    return el('div', { class: `${className} is-video` }, [
+      video,
+      el('span', { class: 'media-video-badge', 'aria-hidden': 'true' }, ['▶']),
+    ])
+  }
   const img = el('img', {
     src: item.url,
     alt: altFor(item),
@@ -83,11 +132,27 @@ export function imageThumb(item: MediaItem, className = 'media-thumb') {
   return el('div', { class: className }, [img])
 }
 
+// 旧名字保留，避免外部脚本引用失效
+export const imageThumb = mediaThumb
+
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg|ico)$/i
+const VIDEO_EXT_RE = /\.(mp4|m4v|webm|ogv|mov)$/i
 
 // 拖拽回来的文件有时 type 为空，再按扩展名兜一层
 export function isImageFile(file: File) {
   return file.type.startsWith('image/') || IMAGE_EXT_RE.test(file.name)
+}
+
+export function isVideoFile(file: File) {
+  return file.type.startsWith('video/') || VIDEO_EXT_RE.test(file.name)
+}
+
+export function isMediaFile(file: File) {
+  return isImageFile(file) || isVideoFile(file)
+}
+
+export function mediaKindOfFile(file: File): MediaKind {
+  return isVideoFile(file) ? 'video' : 'image'
 }
 
 // 当前页面打开着的弹窗关闭函数：换路由时统一强制关掉，避免残留 Esc 监听与 blob URL

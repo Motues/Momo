@@ -7,6 +7,7 @@ import type {
   MediaArticleTarget,
   MediaEstimate,
   MediaItem,
+  MediaKind,
   MediaList,
   MediaOrder,
   MediaScope,
@@ -22,9 +23,10 @@ import {
   createOverlay,
   formatDate,
   formatSize,
-  imageThumb,
-  isImageFile,
+  isMediaFile,
   markdownFor,
+  mediaKindOfFile,
+  mediaThumb,
   stripExt,
 } from '../media-shared'
 import { pageHeader } from './header'
@@ -57,6 +59,7 @@ interface QueueItem {
   url: string
   name: string
   size: number
+  kind: MediaKind
   status: QueueStatus
   error?: string
   result?: MediaItem
@@ -65,6 +68,7 @@ interface QueueItem {
 interface UploadResult {
   key: string
   name: string
+  kind: MediaKind
   /** 预览地址（本地图片走 /api/media/file，外链直接用原地址） */
   url: string
   markdown: string
@@ -77,7 +81,7 @@ const STATUS_TEXT: Record<QueueStatus, string> = {
   pending: '等待上传',
   uploading: '上传中…',
   done: '已完成',
-  duplicate: '已存在同一张图',
+  duplicate: '已存在同一文件',
   error: '上传失败',
 }
 
@@ -109,7 +113,7 @@ export async function renderMedia(root: HTMLElement) {
     class: 'btn btn-primary',
     id: 'media-upload',
     onclick: () => openUploadModal({ scope: state.scope }),
-  }, ['＋ 上传图片'])
+  }, ['＋ 上传图片 / 视频'])
 
   const batchToggle = el('button', {
     class: 'btn btn-sm',
@@ -124,7 +128,7 @@ export async function renderMedia(root: HTMLElement) {
     class: 'btn btn-sm',
     id: 'media-unused',
     type: 'button',
-    title: '扫描没有被任何文章 / 页面引用的图片',
+    title: '扫描没有被任何文章 / 页面引用的图片和视频',
     onclick: () => openUnusedModal(),
   }, ['清理未引用'])
 
@@ -137,7 +141,7 @@ export async function renderMedia(root: HTMLElement) {
   }, ['图床设置'])
 
   const tabBlog = el('button', { class: 'media-tab active', type: 'button', 'aria-selected': 'true' }, ['博客图片'])
-  const tabPublic = el('button', { class: 'media-tab', type: 'button', 'aria-selected': 'false' }, ['public 图片'])
+  const tabPublic = el('button', { class: 'media-tab', type: 'button', 'aria-selected': 'false' }, ['public 图片 / 视频'])
   tabBlog.addEventListener('click', () => setScope('blog'))
   tabPublic.addEventListener('click', () => setScope('public'))
 
@@ -177,13 +181,13 @@ export async function renderMedia(root: HTMLElement) {
   const countEl = el('span', { class: 'cms-count', id: 'media-count' })
   const notice = el('div', { class: 'media-notice', id: 'media-notice', hidden: true })
   const truncatedEl = el('div', { class: 'media-truncated', hidden: true }, [
-    '图片数量超过 2000 张，列表只显示前 2000 张。',
+    '媒体文件超过 2000 个，列表只显示前 2000 个。',
   ])
 
   const selectAllBox = el('input', {
     type: 'checkbox',
     id: 'media-select-all',
-    'aria-label': '全选当前范围的全部图片',
+    'aria-label': '全选当前范围的全部媒体',
   })
   const batchCount = el('span', { class: 'batch-count' })
   const batchDeleteBtn = el('button', {
@@ -195,7 +199,7 @@ export async function renderMedia(root: HTMLElement) {
   const batchBar = el('div', { class: 'batch-bar', id: 'media-batch-bar', hidden: true }, [
     el('span', { class: 'batch-title' }, ['批量选择']),
     batchCount,
-    el('label', { class: 'select-all', title: '全选当前范围的全部图片' }, [
+    el('label', { class: 'select-all', title: '全选当前范围的全部媒体' }, [
       selectAllBox,
       el('span', {}, ['全选']),
     ]),
@@ -210,7 +214,7 @@ export async function renderMedia(root: HTMLElement) {
 
   const grid = el('div', { class: 'media-groups', id: 'media-groups' })
   const emptyEl = el('div', { class: 'cms-empty', id: 'media-empty', hidden: true }, [
-    '这个范围内还没有图片，点右上角「上传图片」或把图片拖进来。',
+    '这个范围内还没有图片，点右上角「上传图片 / 视频」或把图片拖进来。',
   ])
   const dropHint = el('div', { class: 'media-drop-hint', hidden: true }, ['松开鼠标，选择要上传到的博客'])
   const dropZone = el('div', { class: 'media-drop' }, [grid, truncatedEl, emptyEl, dropHint])
@@ -232,7 +236,11 @@ export async function renderMedia(root: HTMLElement) {
       el('code', {}, ['./images/xxx.png']),
       '；public 图片引用写 ',
       el('code', {}, ['/xxx.png']),
-      '。上传时自动压缩长边超过 2400px 的图片，并按内容去重。',
+      '。视频放在 public 的 ',
+      el('code', {}, ['videos/']),
+      ' 下，用 ',
+      el('code', {}, ['/videos/xxx.mp4']),
+      ' 引用。图片上传时自动压缩长边超过 2400px 的图片，视频原样保存，均按内容去重。',
     ]),
     notice,
     batchBar,
@@ -337,7 +345,7 @@ export async function renderMedia(root: HTMLElement) {
 
   function updateBatchUi() {
     const count = state.selected.size
-    batchCount.textContent = `已选 ${count} 张`
+    batchCount.textContent = `已选 ${count} 项`
     batchBar.hidden = !state.batchMode
     batchDeleteBtn.disabled = count === 0
     const paths = visiblePaths()
@@ -361,7 +369,7 @@ export async function renderMedia(root: HTMLElement) {
   async function removeSelected() {
     const paths = [...state.selected]
     if (!paths.length) return
-    if (!window.confirm(`确定删除选中的 ${paths.length} 张图片？\n此操作不可恢复，文章里的引用会变成裂图。`)) return
+    if (!window.confirm(`确定删除选中的 ${paths.length} 个媒体文件？\n此操作不可恢复，文章里的引用会失效。`)) return
     const failed: string[] = []
     const failedPaths = new Set<string>()
     let ok = 0
@@ -374,8 +382,8 @@ export async function renderMedia(root: HTMLElement) {
         failedPaths.add(path)
       }
     }
-    if (failed.length) toast(`成功 ${ok} 张，失败 ${failed.length} 张`, 'error')
-    else toast(`已删除 ${ok} 张图片`)
+    if (failed.length) toast(`成功 ${ok} 个，失败 ${failed.length} 个`, 'error')
+    else toast(`已删除 ${ok} 个媒体文件`)
     // 失败项保持选中，方便重试
     state.selected = failedPaths
     await load()
@@ -388,13 +396,13 @@ export async function renderMedia(root: HTMLElement) {
     notice.hidden = false
     notice.append(
       el('span', { class: 'media-notice-text' }, [
-        `已存在同一张图：${item.path}，可直接复用。`,
+        `已存在相同文件：${item.path}，可直接复用。`,
       ]),
       el('button', {
         class: 'btn btn-sm',
         type: 'button',
-        onclick: () => copyText(markdownFor(item, state.scope), '已复制 Markdown 片段'),
-      }, ['复制 Markdown']),
+        onclick: () => copyText(markdownFor(item, state.scope), item.kind === 'video' ? '已复制视频代码' : '已复制 Markdown 片段'),
+      }, [item.kind === 'video' ? '复制视频代码' : '复制 Markdown']),
       el('button', {
         class: 'btn btn-sm',
         type: 'button',
@@ -410,10 +418,12 @@ export async function renderMedia(root: HTMLElement) {
 
   function mediaCard(item: MediaItem) {
     const selected = state.selected.has(item.path)
-    const subParts = [
-      item.width && item.height ? `${item.width}×${item.height}` : '尺寸未知',
-      formatSize(item.size),
-    ]
+    const subParts = item.kind === 'video'
+      ? ['视频', formatSize(item.size)]
+      : [
+          item.width && item.height ? `${item.width}×${item.height}` : '尺寸未知',
+          formatSize(item.size),
+        ]
 
     const check = state.batchMode
       ? el('input', {
@@ -429,13 +439,13 @@ export async function renderMedia(root: HTMLElement) {
     const thumb = el('button', {
       class: 'media-thumb',
       type: 'button',
-      title: '查看大图与操作',
+      title: item.kind === 'video' ? '查看视频与操作' : '查看大图与操作',
       onclick: (e: Event) => {
         e.stopPropagation()
         if (state.batchMode) toggleItem(item.path, !state.selected.has(item.path))
         else openLightbox(item)
       },
-    }, [imageThumb(item, 'media-thumb-inner')])
+    }, [mediaThumb(item, 'media-thumb-inner')])
 
     return el('figure', {
       class: 'media-card' + (selected ? ' is-selected' : ''),
@@ -458,7 +468,8 @@ export async function renderMedia(root: HTMLElement) {
     const list = state.list
     grid.textContent = ''
     if (!list) return
-    countEl.textContent = `共 ${list.total} 张`
+    const hasVideo = list.groups.some((group) => group.items.some((item) => item.kind === 'video'))
+    countEl.textContent = `共 ${list.total} ${hasVideo ? '项' : '张'}`
     truncatedEl.hidden = !list.truncated
     emptyEl.hidden = list.total > 0
 
@@ -469,13 +480,15 @@ export async function renderMedia(root: HTMLElement) {
       const cards = el('div', { class: 'media-grid' }, group.items.map(mediaCard))
       const head = el('div', { class: 'media-group-head' }, [
         el('span', { class: 'media-group-dir' }, [label]),
-        el('span', { class: 'media-group-count' }, [`${group.items.length} 张`]),
+        el('span', { class: 'media-group-count' }, [
+          `${group.items.length} ${group.items.some((item) => item.kind === 'video') ? '项' : '张'}`,
+        ]),
         group.dir === '.' && state.scope === 'blog'
           ? null
           : el('button', {
               class: 'media-group-upload',
               type: 'button',
-              title: '上传图片到这个目录',
+              title: '上传图片 / 视频到这个目录',
               onclick: () => openUploadModal({ scope: state.scope, dir: group.dir === '.' ? '' : group.dir }),
             }, ['＋ 上传到这里']),
       ])
@@ -489,6 +502,9 @@ export async function renderMedia(root: HTMLElement) {
         '当前环境未能加载 sharp，上传的图片不会压缩，宽高改用文件头解析（响应里 compressed 为 false）。',
       ]))
     }
+    emptyEl.textContent = state.scope === 'blog'
+      ? '这个范围内还没有图片，点右上角「上传图片 / 视频」或把图片拖进来。'
+      : '这个范围内还没有图片或视频，点右上角「上传图片 / 视频」或把文件拖进来。'
     pruneSelection()
     updateBatchUi()
   }
@@ -535,7 +551,7 @@ export async function renderMedia(root: HTMLElement) {
   // ---------------- 单张操作 ----------------
 
   async function removeItem(item: MediaItem) {
-    if (!window.confirm(`确定删除图片「${item.path}」？\n此操作不可恢复。`)) return
+    if (!window.confirm(`确定删除${item.kind === 'video' ? '视频' : '图片'}「${item.path}」？\n此操作不可恢复。`)) return
     try {
       await api.mediaRemove(state.scope, item.path)
       toast('已删除')
@@ -546,7 +562,8 @@ export async function renderMedia(root: HTMLElement) {
   }
 
   async function renameItem(item: MediaItem) {
-    const next = window.prompt('重命名图片（不会自动更新文章里的引用）', item.name)
+    const kindLabel = item.kind === 'video' ? '视频（保留扩展名）' : '图片'
+    const next = window.prompt(`重命名${kindLabel}（不会自动更新文章里的引用）`, item.name)
     if (next === null) return
     const name = next.trim()
     if (!name || name === item.name) return
@@ -560,14 +577,17 @@ export async function renderMedia(root: HTMLElement) {
   }
 
   function replaceItem(item: MediaItem) {
-    const input = el('input', { type: 'file', accept: 'image/*' }) as HTMLInputElement
+    const input = el('input', {
+      type: 'file',
+      accept: item.kind === 'video' ? 'video/*' : 'image/*',
+    }) as HTMLInputElement
     input.addEventListener('change', () => {
       const file = input.files?.[0]
       if (!file) return
       void (async () => {
         try {
           const res = await api.mediaReplace(state.scope, item.path, file)
-          toast(`已替换 ${res.name}${res.compressed ? '（已压缩）' : ''}`)
+          toast(`已替换 ${res.name}${item.kind === 'video' ? '（视频原样保存）' : res.compressed ? '（已压缩）' : ''}`)
           await load()
         } catch (e) {
           toast((e as Error).message, 'error')
@@ -581,10 +601,11 @@ export async function renderMedia(root: HTMLElement) {
 
   function openLightbox(item: MediaItem) {
     const refsEl = el('div', { class: 'media-detail-refs' }, ['正在查找引用…'])
+    const isVideo = item.kind === 'video'
     const info = el('div', { class: 'media-detail-info' }, [
       el('div', { class: 'media-detail-title' }, [item.name]),
       el('div', { class: 'media-detail-sub' }, [
-        item.width && item.height ? `${item.width}×${item.height}` : '尺寸未知',
+        isVideo ? '视频' : item.width && item.height ? `${item.width}×${item.height}` : '尺寸未知',
         ' · ',
         formatSize(item.size),
         ' · ',
@@ -596,13 +617,16 @@ export async function renderMedia(root: HTMLElement) {
         el('button', {
           class: 'btn btn-sm',
           type: 'button',
-          onclick: () => copyText(markdownFor(item, state.scope), '已复制 Markdown 片段'),
-        }, ['复制 Markdown']),
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: () => copyText(altFor(item), '已复制 alt 建议'),
-        }, ['复制 alt']),
+          onclick: () =>
+            copyText(markdownFor(item, state.scope), isVideo ? '已复制视频代码' : '已复制 Markdown 片段'),
+        }, [isVideo ? '复制视频代码' : '复制 Markdown']),
+        isVideo
+          ? null
+          : el('button', {
+              class: 'btn btn-sm',
+              type: 'button',
+              onclick: () => copyText(altFor(item), '已复制 alt 建议'),
+            }, ['复制 alt']),
         el('button', {
           class: 'btn btn-sm',
           type: 'button',
@@ -616,7 +640,7 @@ export async function renderMedia(root: HTMLElement) {
             close()
             replaceItem(item)
           },
-        }, ['替换图片']),
+        }, [isVideo ? '替换视频' : '替换图片']),
         el('button', {
           class: 'btn btn-sm',
           type: 'button',
@@ -653,7 +677,15 @@ export async function renderMedia(root: HTMLElement) {
           'aria-label': '关闭',
           onclick: () => close(),
         }, ['×']),
-        el('img', { class: 'media-lightbox-img', src: item.url, alt: altFor(item) }),
+        isVideo
+          ? el('video', {
+              class: 'media-lightbox-media',
+              src: item.url,
+              controls: true,
+              playsInline: true,
+              preload: 'metadata',
+            })
+          : el('img', { class: 'media-lightbox-img', src: item.url, alt: altFor(item) }),
         info,
       ]),
     )
@@ -679,7 +711,8 @@ export async function renderMedia(root: HTMLElement) {
   // ---------------- 移动到其他目录 ----------------
 
   function openMoveModal(item: MediaItem) {
-    let targetScope: MediaScope = state.scope
+    const isVideo = item.kind === 'video'
+    let targetScope: MediaScope = isVideo ? 'public' : state.scope
     let targetDirValue = ''
 
     const targetSelect: SelectControl = createSelect({
@@ -693,6 +726,9 @@ export async function renderMedia(root: HTMLElement) {
 
     const blogTab = el('button', { class: 'media-tab' + (targetScope === 'blog' ? ' active' : ''), type: 'button' }, ['博客目录'])
     const publicTab = el('button', { class: 'media-tab' + (targetScope === 'public' ? ' active' : ''), type: 'button' }, ['public 目录'])
+    if (isVideo) {
+      blogTab.hidden = true
+    }
 
     const refsHint = el('div', { class: 'media-move-refs' }, ['正在检查引用…'])
     const targetHint = el('small', { class: 'modal-hint' })
@@ -714,7 +750,7 @@ export async function renderMedia(root: HTMLElement) {
           [{ value: '', label: 'public 根目录' }, ...dirs.map((d) => ({ value: d, label: d }))],
           preselect ?? '',
         )
-        targetHint.textContent = 'public 图片会放进所选目录。'
+        targetHint.textContent = 'public 图片 / 视频会放进所选目录。'
       }
       targetDirValue = targetSelect.value
       blogTab.classList.toggle('active', targetScope === 'blog')
@@ -722,6 +758,7 @@ export async function renderMedia(root: HTMLElement) {
     }
 
     blogTab.addEventListener('click', () => {
+      if (isVideo) return
       targetScope = 'blog'
       syncTargets()
     })
@@ -740,7 +777,7 @@ export async function renderMedia(root: HTMLElement) {
 
     overlay.append(
       el('div', { class: 'media-dialog media-dialog-sm' }, [
-        el('h2', { class: 'modal-title' }, ['移动图片']),
+        el('h2', { class: 'modal-title' }, [isVideo ? '移动视频' : '移动图片']),
         el('div', { class: 'media-dialog-path' }, [item.path]),
         el('label', { class: 'modal-field' }, [
           '目标范围',
@@ -766,8 +803,8 @@ export async function renderMedia(root: HTMLElement) {
     api.mediaRefs(state.scope, item.path)
       .then((res) => {
         refsHint.textContent = res.refs.length
-          ? `该图片当前被 ${res.refs.length} 个文件引用：${res.refs.join('、')}`
-          : '该图片当前没有被任何 Markdown 引用，移动不会影响文章。'
+          ? `该${isVideo ? '视频' : '图片'}当前被 ${res.refs.length} 个文件引用：${res.refs.join('、')}`
+          : `该${isVideo ? '视频' : '图片'}当前没有被任何 Markdown 引用，移动不会影响文章。`
       })
       .catch(() => {
         refsHint.textContent = ''
@@ -1061,9 +1098,9 @@ export async function renderMedia(root: HTMLElement) {
     const { overlay, close } = createOverlay('media-unused', () => {})
     overlay.append(
       el('div', { class: 'media-dialog' }, [
-        el('h2', { class: 'modal-title' }, ['未引用的图片']),
+        el('h2', { class: 'modal-title' }, ['未引用的媒体']),
         el('p', { class: 'modal-hint' }, [
-          '扫描 src / 根目录配置里所有文本引用。只删除这里勾选的图片，删除前请确认缩略图。',
+          '扫描 src / 根目录配置里所有文本引用。只删除这里勾选的图片或视频，删除前请确认缩略图。',
         ]),
         summary,
         listEl,
@@ -1082,8 +1119,8 @@ export async function renderMedia(root: HTMLElement) {
       const selected = items.filter((i) => checked.has(i.path))
       const bytes = selected.reduce((sum, i) => sum + i.size, 0)
       summary.textContent = items.length
-        ? `共 ${items.length} 张未引用，已选 ${selected.length} 张（${formatSize(bytes)}）`
-        : '没有发现未被引用的图片。'
+        ? `共 ${items.length} 个未引用，已选 ${selected.length} 个（${formatSize(bytes)}）`
+        : '没有发现未被引用的媒体文件。'
       deleteBtn.disabled = selected.length === 0
     }
 
@@ -1101,11 +1138,11 @@ export async function renderMedia(root: HTMLElement) {
       })
       return el('div', { class: 'media-unused-row' }, [
         box,
-        imageThumb(item, 'media-unused-thumb'),
+        mediaThumb(item, 'media-unused-thumb'),
         el('div', { class: 'media-unused-meta' }, [
           el('div', { class: 'media-name', title: item.path }, [item.name]),
           el('div', { class: 'media-sub' }, [
-            `${item.width && item.height ? `${item.width}×${item.height} · ` : ''}${formatSize(item.size)} · ${item.path}`,
+            `${item.kind === 'video' ? '视频 · ' : item.width && item.height ? `${item.width}×${item.height} · ` : ''}${formatSize(item.size)} · ${item.path}`,
           ]),
         ]),
       ])
@@ -1117,7 +1154,7 @@ export async function renderMedia(root: HTMLElement) {
         items = res.unused
         checked = new Set(items.map((i) => i.path))
         listEl.textContent = ''
-        if (!items.length) listEl.append(el('div', { class: 'media-detail-muted' }, ['这个范围里没有未引用的图片。']))
+        if (!items.length) listEl.append(el('div', { class: 'media-detail-muted' }, ['这个范围里没有未引用的媒体文件。']))
         else for (const item of items) listEl.append(row(item))
         syncSummary()
       } catch (e) {
@@ -1130,7 +1167,7 @@ export async function renderMedia(root: HTMLElement) {
     async function doDelete() {
       const paths = items.filter((i) => checked.has(i.path))
       if (!paths.length) return
-      if (!window.confirm(`确定删除 ${paths.length} 张未被引用的图片？\n此操作不可恢复。`)) return
+      if (!window.confirm(`确定删除 ${paths.length} 个未被引用的媒体文件？\n此操作不可恢复。`)) return
       deleteBtn.disabled = true
       let ok = 0
       const failed: string[] = []
@@ -1142,7 +1179,7 @@ export async function renderMedia(root: HTMLElement) {
           failed.push(`${item.path}：${(e as Error).message}`)
         }
       }
-      toast(failed.length ? `成功 ${ok} 张，失败 ${failed.length} 张` : `已删除 ${ok} 张图片`, failed.length ? 'error' : 'info')
+      toast(failed.length ? `成功 ${ok} 个，失败 ${failed.length} 个` : `已删除 ${ok} 个媒体文件`, failed.length ? 'error' : 'info')
       close()
       await load()
     }
@@ -1165,6 +1202,8 @@ export async function renderMedia(root: HTMLElement) {
     const results: UploadResult[] = []
     const estimates = new Map<number, MediaEstimate>()
     const estimateCache = new Map<string, MediaEstimate>()
+    // public 上传目标目录：当前页若是博客图片，需要单独取一次 public 的目录列表（含 videos）
+    let publicDirs: string[] | null = state.list?.scope === 'public' ? [...state.list.dirs] : null
 
     // 目标选择
     const targetSelect: SelectControl = createSelect({
@@ -1200,6 +1239,9 @@ export async function renderMedia(root: HTMLElement) {
       if (targetScope === 'blog') return targetDirValue ? `${targetDirValue}/images` : ''
       return targetDirValue
     }
+
+    const pendingImages = () => queue.filter((q) => q.status === 'pending' && q.kind === 'image')
+    const pendingVideos = () => queue.filter((q) => q.status === 'pending' && q.kind === 'video')
 
     function syncTargetHint() {
       if (targetScope === 'imagebed') {
@@ -1245,9 +1287,10 @@ export async function renderMedia(root: HTMLElement) {
           preselect && articles.some((a) => a.dir === preselect) ? preselect : articles[0]?.dir ?? '',
         )
       } else {
-        const dirs = list?.dirs ?? []
+        const dirs = publicDirs?.length ? publicDirs : ['videos']
+        const options = dirs.includes('videos') ? dirs : ['videos', ...dirs]
         targetSelect.setOptions(
-          [{ value: '', label: 'public 根目录' }, ...dirs.map((d) => ({ value: d, label: d }))],
+          [{ value: '', label: 'public 根目录' }, ...options.map((d) => ({ value: d, label: d }))],
           preselect ?? '',
         )
       }
@@ -1292,7 +1335,7 @@ export async function renderMedia(root: HTMLElement) {
       ]),
       qualityInput,
       el('div', { class: 'modal-hint' }, [
-        'JPEG / WebP / AVIF 按质量重编码；PNG 低于 100 时启用调色板压缩（100 = 无损）；GIF / SVG 原样保存。',
+        'JPEG / WebP / AVIF 按质量重编码；PNG 低于 100 时启用调色板压缩（100 = 无损）；GIF / SVG / 视频原样保存。',
       ]),
       estimateSummary,
     ])
@@ -1302,8 +1345,8 @@ export async function renderMedia(root: HTMLElement) {
       qualityValue.textContent = String(quality)
       // 掉质量后旧预估作废，避免 320ms 防抖窗口里还显示上一档的大小
       estimateSeq++
-      for (const item of queue) if (item.status === 'pending') estimates.delete(item.id)
-      if (!queue.some((item) => item.status === 'pending')) estimating = false
+      for (const item of pendingImages()) estimates.delete(item.id)
+      if (!pendingImages().length) estimating = false
       scheduleEstimate()
       updateEstimateSummary()
     }
@@ -1314,7 +1357,11 @@ export async function renderMedia(root: HTMLElement) {
 
     function scheduleEstimate(delay = 320) {
       clearTimeout(estimateTimer)
-      if (!queue.some((q) => q.status === 'pending')) return
+      if (!pendingImages().length) {
+        estimating = false
+        updateEstimateSummary()
+        return
+      }
       // 防抖窗口里也显示「预估中」，避免刚拖入图片时闪一下「失败」
       estimating = true
       updateEstimateSummary()
@@ -1323,7 +1370,7 @@ export async function renderMedia(root: HTMLElement) {
 
     // 逐个问服务端要「压缩后大小」：只读内存、不写盘，所以预估与真正上传的结果一致
     async function runEstimate() {
-      const pending = queue.filter((q) => q.status === 'pending')
+      const pending = pendingImages()
       if (!pending.length || uploading) return
       const run = ++estimateSeq
       estimating = true
@@ -1358,21 +1405,30 @@ export async function renderMedia(root: HTMLElement) {
 
     function updateEstimateSummary() {
       const pending = queue.filter((q) => q.status === 'pending')
+      const images = pendingImages()
+      const videoCount = pendingVideos().length
       if (!pending.length) {
-        estimateSummary.textContent = '添加图片后显示压缩后的预估大小'
+        estimateSummary.textContent = queue.some((q) => q.kind === 'video')
+          ? '视频不经过压缩，会原样上传'
+          : '添加图片后显示压缩后的预估大小'
         estimateSummary.classList.remove('is-ready')
         return
       }
-      const ready = pending
+      if (!images.length) {
+        estimateSummary.textContent = `${videoCount} 个视频不经过压缩，会原样上传`
+        estimateSummary.classList.remove('is-ready')
+        return
+      }
+      const ready = images
         .map((q) => estimates.get(q.id))
         .filter((e): e is MediaEstimate => !!e)
       if (estimating) {
-        estimateSummary.textContent = `正在预估压缩后大小…（${ready.length}/${pending.length}）`
+        estimateSummary.textContent = `正在预估压缩后大小…（${ready.length}/${images.length}）`
         estimateSummary.classList.remove('is-ready')
         return
       }
-      if (ready.length < pending.length) {
-        estimateSummary.textContent = `有 ${pending.length - ready.length} 张图片无法预估，将按原图大小上传`
+      if (ready.length < images.length) {
+        estimateSummary.textContent = `有 ${images.length - ready.length} 张图片无法预估，将按原图大小上传`
         estimateSummary.classList.remove('is-ready')
         return
       }
@@ -1380,13 +1436,14 @@ export async function renderMedia(root: HTMLElement) {
       const totalOriginal = ready.reduce((sum, e) => sum + e.originalSize, 0)
       const saved = totalOriginal > 0 ? Math.round((1 - totalSize / totalOriginal) * 100) : 0
       estimateSummary.textContent =
-        `预估 ${pending.length} 张 · ${formatSize(totalSize)}` +
-        `（原始 ${formatSize(totalOriginal)}${saved > 0 ? `，-${saved}%` : ''}）`
+        `预估 ${images.length} 张 · ${formatSize(totalSize)}` +
+        `（原始 ${formatSize(totalOriginal)}${saved > 0 ? `，-${saved}%` : ''}）` +
+        (videoCount ? `；另有 ${videoCount} 个视频原样上传` : '')
       estimateSummary.classList.add('is-ready')
     }
 
     // 拖拽区
-    const fileInput = el('input', { type: 'file', accept: 'image/*', multiple: true }) as HTMLInputElement
+    const fileInput = el('input', { type: 'file', accept: 'image/*,video/*', multiple: true }) as HTMLInputElement
     fileInput.style.display = 'none'
     fileInput.addEventListener('change', () => {
       addFiles([...(fileInput.files || [])])
@@ -1405,8 +1462,8 @@ export async function renderMedia(root: HTMLElement) {
       },
     }, [
       el('div', { class: 'media-dropzone-icon' }, ['⬆']),
-      el('div', { class: 'media-dropzone-title' }, ['把图片拖到这里，或点击选择文件']),
-      el('div', { class: 'media-dropzone-sub' }, ['支持多张，自动压缩长边超过 2400px 的图片，重复图片会提示复用']),
+      el('div', { class: 'media-dropzone-title' }, ['把图片或视频拖到这里，或点击选择文件']),
+      el('div', { class: 'media-dropzone-sub' }, ['图片自动压缩长边超过 2400px；视频原样保存到 public/videos；重复文件会提示复用']),
       fileInput,
     ])
 
@@ -1464,19 +1521,33 @@ export async function renderMedia(root: HTMLElement) {
 
     function addFiles(files: File[]) {
       if (uploading) return
-      const images = files.filter(isImageFile)
-      if (images.length !== files.length) toast('只能上传图片文件', 'error')
-      for (const file of images) {
-        // 同名同大小同修改时间视为同一张，避免重复拖入
+      const media = files.filter(isMediaFile)
+      if (media.length !== files.length) toast('只能上传图片或视频文件', 'error')
+      const hadQueue = queue.length > 0
+      let addedVideo = false
+      for (const file of media) {
+        // 同名同大小同修改时间视为同一个文件，避免重复拖入
         if (queue.some((q) => q.name === file.name && q.size === file.size && q.file.lastModified === file.lastModified)) continue
+        const kind = mediaKindOfFile(file)
+        if (kind === 'video') addedVideo = true
         queue.push({
           id: ++seq,
           file,
           url: URL.createObjectURL(file),
           name: file.name,
           size: file.size,
+          kind,
           status: 'pending',
         })
+      }
+      // 视频只放在 public：首次加入视频时自动切到 public/videos（用户此前已经选了 public 子目录则尊重原选择）
+      if (addedVideo && !hadQueue) {
+        if (targetScope === 'blog' || targetScope === 'imagebed') {
+          targetScope = 'public'
+          syncTargets('videos')
+        } else if (targetScope === 'public' && !targetDirValue) {
+          syncTargets('videos')
+        }
       }
       renderQueue()
       syncFooter()
@@ -1494,7 +1565,9 @@ export async function renderMedia(root: HTMLElement) {
         } else {
           statusParts.push(STATUS_TEXT[item.status])
           if (item.status === 'pending') {
-            if (estimate) {
+            if (item.kind === 'video') {
+              statusParts.push(`${formatSize(item.size)} · 视频原样上传`)
+            } else if (estimate) {
               const saved = estimate.originalSize > 0
                 ? Math.round((1 - estimate.size / estimate.originalSize) * 100)
                 : 0
@@ -1532,7 +1605,15 @@ export async function renderMedia(root: HTMLElement) {
         }, ['×'])
         queueEl.append(
           el('div', { class: `media-queue-row is-${item.status}` }, [
-            el('img', { class: 'media-queue-thumb', src: item.url, alt: item.name }),
+            item.kind === 'video'
+              ? el('video', {
+                  class: 'media-queue-thumb',
+                  src: item.url,
+                  muted: true,
+                  preload: 'metadata',
+                  playsInline: true,
+                })
+              : el('img', { class: 'media-queue-thumb', src: item.url, alt: item.name }),
             el('div', { class: 'media-queue-info' }, [
               el('div', { class: 'media-queue-name', title: item.name }, [item.name]),
               el('div', { class: 'media-queue-status' }, [statusParts.join(' · ')]),
@@ -1547,6 +1628,7 @@ export async function renderMedia(root: HTMLElement) {
       results.unshift({
         key: `${item.path}:${results.length}`,
         name: item.name,
+        kind: item.kind,
         url: item.url,
         markdown: markdownFor(item, scope),
         path: item.path,
@@ -1560,6 +1642,7 @@ export async function renderMedia(root: HTMLElement) {
       results.unshift({
         key: `host:${Date.now()}:${results.length}`,
         name: res.name,
+        kind: 'image',
         url: res.url,
         markdown: `![${alt}](${res.url})`,
         path: '',
@@ -1579,6 +1662,7 @@ export async function renderMedia(root: HTMLElement) {
       results.unshift({
         key: `external:${Date.now()}:${results.length}`,
         name,
+        kind: 'image',
         url,
         markdown: `![${alt}](${url})`,
         path: '',
@@ -1598,14 +1682,24 @@ export async function renderMedia(root: HTMLElement) {
       resultEl.hidden = false
       resultEl.append(el('div', { class: 'media-results-title' }, ['可复制的引用']))
       for (const item of results) {
-        const img = el('img', { class: 'media-result-thumb', src: item.url, alt: item.name })
-        img.addEventListener('error', () => img.classList.add('is-broken'))
+        const img = item.kind === 'video'
+          ? el('video', {
+              class: 'media-result-thumb',
+              src: item.url,
+              muted: true,
+              preload: 'metadata',
+              playsInline: true,
+            })
+          : el('img', { class: 'media-result-thumb', src: item.url, alt: item.name })
+        if (item.kind !== 'video') {
+          img.addEventListener('error', () => img.classList.add('is-broken'))
+        }
         const actions: HTMLElement[] = [
           el('button', {
             class: 'btn btn-sm',
             type: 'button',
-            onclick: () => copyText(item.markdown, '已复制 Markdown 片段'),
-          }, ['复制 MD']),
+            onclick: () => copyText(item.markdown, item.kind === 'video' ? '已复制视频代码' : '已复制 Markdown 片段'),
+          }, [item.kind === 'video' ? '复制代码' : '复制 MD']),
         ]
         if (item.path) {
           actions.push(el('button', {
@@ -1635,16 +1729,20 @@ export async function renderMedia(root: HTMLElement) {
     }
 
     function syncFooter() {
-      const pending = queue.filter((q) => q.status === 'pending').length
-      submitBtn.textContent = uploading ? '上传中…' : pending ? `上传 ${pending} 张` : '上传'
+      const pending = queue.filter((q) => q.status === 'pending')
+      const videoCount = pending.filter((q) => q.kind === 'video').length
+      const unit = videoCount === pending.length && videoCount > 0 ? '个视频' : videoCount > 0 ? '个文件' : '张'
+      submitBtn.textContent = uploading ? '上传中…' : pending.length ? `上传 ${pending.length} ${unit}` : '上传'
+      const videoBlocked = videoCount > 0 && (targetScope === 'blog' || targetScope === 'imagebed')
       submitBtn.disabled =
         uploading ||
-        pending === 0 ||
+        pending.length === 0 ||
         (targetScope === 'blog' && !finalDir()) ||
-        (targetScope === 'imagebed' && !state.host?.configured)
-      blogTab.disabled = uploading
+        (targetScope === 'imagebed' && !state.host?.configured) ||
+        videoBlocked
+      blogTab.disabled = uploading || videoCount > 0
       publicTab.disabled = uploading
-      hostTab.disabled = uploading
+      hostTab.disabled = uploading || videoCount > 0
       targetSelect.disabled = uploading || targetScope === 'imagebed'
       qualityInput.disabled = uploading
     }
@@ -1663,12 +1761,21 @@ export async function renderMedia(root: HTMLElement) {
       }
       const pending = queue.filter((q) => q.status === 'pending')
       if (!pending.length) return
+      if (scopeAtStart === 'blog' && pending.some((q) => q.kind === 'video')) {
+        toast('视频只能上传到 public 目录（推荐 public/videos）', 'error')
+        return
+      }
+      if (scopeAtStart === 'imagebed' && pending.some((q) => q.kind === 'video')) {
+        toast('图床只支持图片，请把视频上传到 public/videos', 'error')
+        return
+      }
       // 上传一开始就锁定质量，并取消还在跑的预估
       clearTimeout(estimateTimer)
       estimateSeq++
       estimating = false
       const qualityAtStart = quality
       uploading = true
+      let uploadedVideo = false
       syncFooter()
       renderQueue()
       for (const item of pending) {
@@ -1684,12 +1791,20 @@ export async function renderMedia(root: HTMLElement) {
             if (res.duplicate) {
               item.status = 'duplicate'
               item.result = res.duplicate
-              pushResult(res.duplicate, scopeAtStart, '内容重复，已复用已有图片')
+              if (res.duplicate.kind === 'video') uploadedVideo = true
+              pushResult(res.duplicate, scopeAtStart, res.duplicate.kind === 'video' ? '内容重复，已复用已有视频' : '内容重复，已复用已有图片')
               showDuplicate(res.duplicate)
             } else {
               item.status = 'done'
               item.result = res
-              pushResult(res, scopeAtStart, res.compressed ? '已上传（已压缩）' : '已上传（原样保存）')
+              if (res.kind === 'video') uploadedVideo = true
+              pushResult(
+                res,
+                scopeAtStart,
+                res.kind === 'video'
+                  ? '已上传（视频原样保存）'
+                  : res.compressed ? '已上传（已压缩）' : '已上传（原样保存）',
+              )
             }
           }
         } catch (e) {
@@ -1699,7 +1814,9 @@ export async function renderMedia(root: HTMLElement) {
         renderQueue()
       }
       uploading = false
-      if (scopeAtStart !== 'imagebed') await load()
+      // 在「博客图片」页上传视频时视频会落到 public：传完自动切到 public 标签让用户马上看到
+      if (uploadedVideo && state.scope !== 'public') setScope('public')
+      else if (scopeAtStart !== 'imagebed') await load()
       syncFooter()
       updateEstimateSummary()
     }
@@ -1722,7 +1839,7 @@ export async function renderMedia(root: HTMLElement) {
 
     overlay.append(
       el('div', { class: 'media-dialog media-upload-dialog' }, [
-        el('h2', { class: 'modal-title' }, ['上传图片']),
+        el('h2', { class: 'modal-title' }, ['上传图片 / 视频']),
         el('div', { class: 'media-upload-target' }, [
           el('label', { class: 'modal-field' }, [
             '上传到',
@@ -1745,8 +1862,20 @@ export async function renderMedia(root: HTMLElement) {
     syncTargets(opts.dir)
     // 从「上传到这里」或整页拖拽打开时预先塞入文件
     if (opts.files?.length) addFiles(opts.files)
-    if (!state.list) void load().then(() => syncTargets(opts.dir))
-    if (!state.host) void loadHost().then(() => syncTargets(opts.dir))
+    const refreshTargets = () => syncTargets(targetDirValue || opts.dir)
+    if (!state.list) void load().then(refreshTargets)
+    if (!state.host) void loadHost().then(refreshTargets)
+    if (!publicDirs) {
+      api
+        .mediaList({ scope: 'public' })
+        .then((res) => {
+          publicDirs = res.dirs
+          if (targetScope === 'public') syncTargets(targetDirValue || opts.dir)
+        })
+        .catch(() => {
+          publicDirs = ['videos']
+        })
+    }
     dropBox.focus()
   }
 
@@ -1775,9 +1904,9 @@ export async function renderMedia(root: HTMLElement) {
     e.preventDefault()
     dragging = 0
     dropHint.hidden = true
-    const files = [...(e.dataTransfer?.files || [])].filter(isImageFile)
+    const files = [...(e.dataTransfer?.files || [])].filter(isMediaFile)
     if (files.length) openUploadModal({ scope: state.scope, files })
-    else toast('只能上传图片文件', 'error')
+    else toast('只能上传图片或视频文件', 'error')
   })
 
   selectAllBox.addEventListener('change', () => toggleAll(selectAllBox.checked))

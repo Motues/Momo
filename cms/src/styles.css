@@ -2497,6 +2497,54 @@ body {
 
 .media-thumb img.is-broken { opacity: 0.25; }
 
+/* 视频缩略图：静音 video 取首帧，卡片 / 列表 / 选图弹窗共用同一套填充规则 */
+.media-thumb video,
+.picker-thumb video,
+.media-unused-thumb video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0b0d10;
+}
+
+video.media-result-thumb,
+video.media-queue-thumb {
+  display: block;
+  object-fit: cover;
+  background: #0b0d10;
+}
+
+.media-thumb-inner.is-video,
+.picker-thumb.is-video,
+.media-unused-thumb.is-video {
+  position: relative;
+}
+
+.media-thumb-inner.is-video video,
+.picker-thumb.is-video video,
+.media-unused-thumb.is-video video {
+  pointer-events: none;
+}
+
+.media-video-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding-left: 2px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .media-meta { padding: 9px 10px 10px; }
 
 .media-name {
@@ -2890,6 +2938,16 @@ button.media-thumb {
   max-height: calc(100vh - 300px);
   margin: 0 auto;
   object-fit: contain;
+}
+
+.media-lightbox-media {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 300px);
+  margin: 0 auto;
+  border-radius: 8px;
+  background: #000;
 }
 
 .media-lightbox-close {
