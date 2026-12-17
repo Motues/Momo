@@ -24,10 +24,11 @@ const prevPrivate = !!prev?.data?.password;
 const nextPrivate = !!next?.data?.password;
 ---
 
+{(prev || next) && (
 <nav data-reveal="rise" class="mt-8 border-t border-[var(--button-border-color)] pt-4 ">
     <div class="flex flex-row items-stretch gap-2 sm:gap-4">
+        {prev && (
         <div class="flex-1 min-w-0">
-            {prev && (
             <a 
                 href={getPostUrl(prev.id)} 
                 data-private-navi={prevPrivate ? '' : undefined}
@@ -42,10 +43,10 @@ const nextPrivate = !!next?.data?.password;
                     {prev.data.password ? t("privatePost.lockedTitle") : prev.data.title}
                 </span>
             </a>
-            )}
         </div>
+        )}
+        {next && (
         <div class="flex-1 min-w-0">
-            {next && (
             <a 
                 href={getPostUrl(next.id)} 
                 data-private-navi={nextPrivate ? '' : undefined}
@@ -60,10 +61,11 @@ const nextPrivate = !!next?.data?.password;
                     {next.data.password ? t("privatePost.lockedTitle") : next.data.title}
                 </span>
             </a>
-            )}
         </div>
+        )}
     </div>
 </nav>
+)}
 
 <script>
     import { registerPageInit } from '@utils/client/pageInit';
