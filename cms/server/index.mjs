@@ -16,11 +16,29 @@ import { reveal } from './reveal.mjs'
 import { media } from './media.mjs'
 import { batch } from './batch.mjs'
 import { memos, memoContent } from './memos.mjs'
+import { localizePayload } from './error-i18n.mjs'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const indexHtml = await readFile(join(__dirname, '..', 'index.html'), 'utf-8')
 
 const app = new Hono()
+
+// 接口错误文案按 X-CMS-Locale 本地化（文案字典见 error-i18n.mjs，页面 DOM 文案走 src/i18n）
+app.use('/api/*', async (c, next) => {
+  await next()
+  const res = c.res
+  if (!(res.headers.get('content-type') || '').includes('application/json')) return
+  const locale = c.req.header('x-cms-locale') || ''
+  const raw = await res
+    .clone()
+    .json()
+    .catch(() => null)
+  if (!raw || typeof raw !== 'object') return
+  const nextBody = localizePayload(raw, { locale, path: c.req.path })
+  if (nextBody === raw) return
+  const headers = new Headers(res.headers)
+  c.res = new Response(JSON.stringify(nextBody), { status: res.status, headers })
+})
 
 app.route('/api/articles', articles)
 app.route('/api/preview', preview)

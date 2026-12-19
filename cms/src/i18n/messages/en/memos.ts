@@ -1,0 +1,42 @@
+import type zh from '../zh-cn/memos'
+
+const en: Record<keyof typeof zh, string> = {
+  'memos.searchPlaceholder': 'Search content / date / filename…',
+  'memos.new': '+ New memo',
+  'memos.notEditableProvider': 'Memos are not editable right now: the data source is {provider}.',
+  'memos.notEditableDisabled': 'Memos are not editable right now: the feature is disabled.',
+  'memos.notEditableHint': 'Open "Site Config → Memos" to turn it on and set provider to local.',
+  'memos.goConfig': 'Open Site Config',
+  'memos.count': 'Total: {count}',
+  'memos.emptySearch': 'No matching memos',
+  'memos.empty': 'No memos yet. Click the top-right button to create one.',
+  'memos.edit': 'Edit',
+  'memos.words': 'Words: {count}',
+  'memos.deleteConfirm': 'Delete {file}? This cannot be undone.',
+  'memos.deleted': 'Deleted',
+  'memos.placeholder':
+    'Write something…\n\nBasic Markdown supported: **bold**, *italic*, [link](https://), images, quotes and code blocks',
+  'memos.previewTitle': 'Memo preview',
+  'memos.uploadTooltip': 'Upload an image and insert a reference',
+  'memos.image': 'Image',
+  'memos.bold': 'Bold',
+  'memos.italic': 'Italic',
+  'memos.inlineCode': 'Inline code',
+  'memos.quoteTooltip': 'Quote (prefix each line with >)',
+  'memos.quote': 'Quote',
+  'memos.link': 'Link',
+  'memos.newTitle': 'New memo',
+  'memos.editTitle': 'Edit memo',
+  'memos.date': 'Date',
+  'memos.unsavedConfirm': 'You have unsaved changes. Close anyway?',
+  'memos.rendering': 'Rendering…',
+  'memos.rendered': '✓ Updated',
+  'memos.renderFailed': '✗ Render failed',
+  'memos.imageInserted': 'Image inserted',
+  'memos.dateRequired': 'Please choose a date',
+  'memos.contentRequired': 'Memo content cannot be empty',
+  'memos.saved': 'Saved',
+  'memos.imageAlt': '[image]',
+}
+
+export default en

@@ -2,6 +2,7 @@
 // 顶栏按钮每点一次按 CHOICES 顺序切到下一档（不再弹菜单），悬停提示下一档是什么。
 // 首屏由 index.html 里的内联脚本先写好 data-theme（避免先画浅色再跳成深色），这里再兜一次。
 import { el } from './dom'
+import { t } from './i18n'
 
 export type ThemeChoice = 'auto' | 'light' | 'dark'
 export type ResolvedTheme = 'light' | 'dark'
@@ -13,11 +14,7 @@ const DARK_QUERY = '(prefers-color-scheme: dark)'
 // 主题变化的订阅者（编辑器预览 iframe 靠它同步深浅色）
 const listeners = new Set<ThemeListener>()
 
-const CHOICES: { value: ThemeChoice; label: string }[] = [
-  { value: 'auto', label: '跟随系统' },
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' },
-]
+const CHOICES: ThemeChoice[] = ['auto', 'light', 'dark']
 
 function darkMedia(): MediaQueryList | null {
   return typeof window.matchMedia === 'function' ? window.matchMedia(DARK_QUERY) : null
@@ -97,12 +94,14 @@ function themeIcon(choice: ThemeChoice): SVGSVGElement {
 }
 
 function choiceLabel(choice: ThemeChoice): string {
-  return CHOICES.find((c) => c.value === choice)?.label ?? '跟随系统'
+  if (choice === 'light') return t('common.theme.light')
+  if (choice === 'dark') return t('common.theme.dark')
+  return t('common.theme.auto')
 }
 
 function nextChoice(choice: ThemeChoice): ThemeChoice {
-  const index = CHOICES.findIndex((c) => c.value === choice)
-  return CHOICES[(Math.max(index, 0) + 1) % CHOICES.length].value
+  const index = CHOICES.indexOf(choice)
+  return CHOICES[(Math.max(index, 0) + 1) % CHOICES.length]
 }
 
 /** 顶栏右侧的主题按钮：点击按「跟随系统 → 浅色 → 深色 → 跟随系统」循环，图标显示当前选择 */
@@ -114,8 +113,8 @@ export function createThemeButton(): HTMLButtonElement {
 
   const sync = () => {
     const choice = readThemeChoice()
-    const label = `主题：${choiceLabel(choice)}`
-    const tip = `${label}（点击切换为${choiceLabel(nextChoice(choice))}）`
+    const label = t('common.theme.current', { label: choiceLabel(choice) })
+    const tip = t('common.theme.next', { label, next: choiceLabel(nextChoice(choice)) })
     btn.replaceChildren(themeIcon(choice))
     btn.title = tip
     btn.setAttribute('aria-label', tip)

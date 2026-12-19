@@ -16,6 +16,7 @@
 // 合成 input + change 两个事件，父页面的绑定因此完全不用改。
 import { el } from './dom'
 import { claimOpenPanel, releaseOpenPanel } from './select'
+import { intlLocale, t } from './i18n'
 
 export interface DatePickerConfig {
   id?: string
@@ -34,7 +35,15 @@ export interface DatePickerControl extends HTMLDivElement {
   closePanel(): void
 }
 
-const WEEK = ['一', '二', '三', '四', '五', '六', '日']
+function weekdays(): string[] {
+  return t('common.date.weekdays').split(',')
+}
+
+function monthTitle(year: number, month: number): string {
+  return new Intl.DateTimeFormat(intlLocale(), { year: 'numeric', month: 'long' }).format(
+    new Date(year, month - 1, 1),
+  )
+}
 
 // 日历按钮图标：静态内联 SVG（不接任何外部输入）
 const CALENDAR_ICON =
@@ -117,8 +126,8 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   const toggle = el('button', {
     type: 'button',
     class: 'cms-date-toggle',
-    'aria-label': '打开日历',
-    title: '选择日期',
+    'aria-label': t('common.date.openCalendar'),
+    title: t('common.date.selectDate'),
     tabindex: '-1',
     // 不让按钮抢走输入框焦点：抢走会触发 blur，面板还没开就先收起了
     onmousedown: (event: Event) => event.preventDefault(),
@@ -153,14 +162,14 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     type: 'button',
     class: 'cms-date-nav',
     tabindex: '-1',
-    'aria-label': '上一页',
+    'aria-label': t('common.date.prev'),
     onmousedown: (event: Event) => event.preventDefault(),
   }, ['‹'])
   const nextBtn = el('button', {
     type: 'button',
     class: 'cms-date-nav',
     tabindex: '-1',
-    'aria-label': '下一页',
+    'aria-label': t('common.date.next'),
     onmousedown: (event: Event) => event.preventDefault(),
   }, ['›'])
   const head = el('div', { class: 'cms-date-head' }, [prevBtn, titleBtn, nextBtn])
@@ -173,7 +182,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
       tabindex: '-1',
       onmousedown: (event: Event) => event.preventDefault(),
     },
-    ['今天'],
+    [t('common.date.today')],
   )
   const footText = el('span', { class: 'cms-date-foot-text' })
   const foot = el('div', { class: 'cms-date-foot' }, [todayBtn, footText])
@@ -183,7 +192,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
       class: 'cms-date-panel',
       id: panelId,
       role: 'dialog',
-      'aria-label': '选择日期',
+      'aria-label': t('common.date.selectDate'),
       hidden: true,
     },
     [head, bodyEl, foot],
@@ -192,7 +201,15 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   panel.addEventListener('mousedown', (event) => event.preventDefault())
 
   function labelOf(date: Date): string {
-    return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 周${WEEK[mondayIndex(date)]}`
+    const formatted = new Intl.DateTimeFormat(intlLocale(), {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(date)
+    return t('common.date.fullLabel', {
+      date: formatted,
+      weekday: weekdays()[mondayIndex(date)],
+    })
   }
 
   function committedDate(): Date | null {
@@ -202,7 +219,11 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   /** 渲染当前视图（日 / 月 / 年） */
   function render() {
     const horizontal =
-      mode === 'day' ? ['上个月', '下个月'] : mode === 'month' ? ['上一年', '下一年'] : ['上一组年份', '下一组年份']
+      mode === 'day'
+        ? [t('common.date.prevMonth'), t('common.date.nextMonth')]
+        : mode === 'month'
+          ? [t('common.date.prevYear'), t('common.date.nextYear')]
+          : [t('common.date.prevYears'), t('common.date.nextYears')]
     prevBtn.setAttribute('aria-label', horizontal[0])
     nextBtn.setAttribute('aria-label', horizontal[1])
     bodyEl.textContent = ''
@@ -215,10 +236,11 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   }
 
   function renderDays() {
-    titleBtn.textContent = `${viewYear} 年 ${viewMonth + 1} 月`
+    const title = monthTitle(viewYear, viewMonth)
+    titleBtn.textContent = title
     const week = el('div', { class: 'cms-date-week', 'aria-hidden': 'true' })
-    for (const name of WEEK) week.append(el('span', {}, [name]))
-    const grid = el('div', { class: 'cms-date-grid', role: 'group', 'aria-label': `${viewYear} 年 ${viewMonth + 1} 月` })
+    for (const name of weekdays()) week.append(el('span', {}, [name]))
+    const grid = el('div', { class: 'cms-date-grid', role: 'group', 'aria-label': title })
     const first = new Date(viewYear, viewMonth, 1)
     const start = new Date(viewYear, viewMonth, 1 - mondayIndex(first))
     const todayIso = isoOf(new Date())
@@ -254,21 +276,28 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   }
 
   function renderMonths() {
-    titleBtn.textContent = `${viewYear} 年`
-    const grid = el('div', { class: 'cms-date-months', role: 'group', 'aria-label': `${viewYear} 年月份` })
+    titleBtn.textContent = t('common.date.yearTitle', { year: viewYear })
+    const grid = el('div', {
+      class: 'cms-date-months',
+      role: 'group',
+      'aria-label': t('common.date.yearTitle', { year: viewYear }),
+    })
     const selected = committedDate()
+    const short = new Intl.DateTimeFormat(intlLocale(), { month: 'short' })
+    const long = new Intl.DateTimeFormat(intlLocale(), { year: 'numeric', month: 'long' })
     for (let month = 0; month < 12; month++) {
       const active = !!selected && selected.getFullYear() === viewYear && selected.getMonth() === month
+      const date = new Date(viewYear, month, 1)
       const cell = el(
         'button',
         {
           type: 'button',
           class: `cms-date-month${active ? ' is-selected' : ''}`,
           tabindex: '-1',
-          'aria-label': `${viewYear} 年 ${month + 1} 月`,
+          'aria-label': long.format(date),
           'aria-pressed': active ? 'true' : 'false',
         },
-        [`${month + 1} 月`],
+        [short.format(date)],
       )
       cell.addEventListener('click', () => {
         viewMonth = month
@@ -282,7 +311,11 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   function renderYears() {
     titleBtn.textContent = `${yearStart} – ${yearStart + 11}`
-    const grid = el('div', { class: 'cms-date-years', role: 'group', 'aria-label': `${yearStart} 至 ${yearStart + 11} 年` })
+    const grid = el('div', {
+      class: 'cms-date-years',
+      role: 'group',
+      'aria-label': t('common.date.yearRange', { start: yearStart, end: yearStart + 11 }),
+    })
     const selected = committedDate()
     for (let i = 0; i < 12; i++) {
       const year = yearStart + i
@@ -293,7 +326,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
           type: 'button',
           class: `cms-date-year${active ? ' is-selected' : ''}`,
           tabindex: '-1',
-          'aria-label': `${year} 年`,
+          'aria-label': t('common.date.yearAria', { year }),
           'aria-pressed': active ? 'true' : 'false',
         },
         [String(year)],
@@ -490,7 +523,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     open = true
     root.classList.add('is-open')
     input.setAttribute('aria-expanded', 'true')
-    toggle.setAttribute('aria-label', '收起日历')
+    toggle.setAttribute('aria-label', t('common.date.closeCalendar'))
     render()
     document.addEventListener('pointerdown', onDocPointerDown, true)
     document.addEventListener('keydown', onDocKeyDown, true)
@@ -506,7 +539,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     releaseOpenPanel(close)
     root.classList.remove('is-open')
     input.setAttribute('aria-expanded', 'false')
-    toggle.setAttribute('aria-label', '打开日历')
+    toggle.setAttribute('aria-label', t('common.date.openCalendar'))
     panel.hidden = true
     panel.remove()
     document.removeEventListener('pointerdown', onDocPointerDown, true)

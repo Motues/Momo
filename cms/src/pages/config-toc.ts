@@ -1,6 +1,7 @@
 // 网站配置页的悬浮目录栏（贴在表单右侧）
 // renderBody 每次重建表单后调一次 setSections()；滚动监听只注册一次
 import { el } from '../dom'
+import { t } from '../i18n'
 
 export interface TocSection {
   id: string
@@ -29,11 +30,11 @@ export function createConfigToc(): ConfigToc {
   const toggle = el('button', {
     type: 'button',
     class: 'cfg-toc-toggle',
-    title: '收起 / 展开目录',
-    'aria-label': '收起或展开目录',
+    title: t('common.toc.collapse'),
+    'aria-label': t('common.toc.toggle'),
   })
   const root = el('aside', { class: 'cfg-toc' }, [
-    el('div', { class: 'cfg-toc-head' }, [el('span', { class: 'cfg-toc-title' }, ['目录']), toggle]),
+    el('div', { class: 'cfg-toc-head' }, [el('span', { class: 'cfg-toc-title' }, [t('common.toc.title')]), toggle]),
     list,
   ])
 

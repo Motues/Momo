@@ -9,6 +9,7 @@ import {
   mediaThumb,
   mediaRef,
 } from '../media-shared'
+import { t } from '../i18n'
 
 export interface PickedMedia {
   item: MediaItem
@@ -37,8 +38,6 @@ export function openMediaPicker(opts: PickerOptions) {
   const kinds: MediaKind[] = opts.kinds && opts.kinds.length ? opts.kinds : ['image']
   const allowedKinds = new Set<MediaKind>(kinds)
   const videoOnly = kinds.length === 1 && kinds[0] === 'video'
-  const unit = videoOnly ? '个' : '张'
-  const kindLabel = videoOnly ? '视频' : '图片'
   let scope: MediaScope = scopes[0]
   let q = ''
   let loadSeq = 0
@@ -55,8 +54,8 @@ export function openMediaPicker(opts: PickerOptions) {
 
   const scopeTabs = (
     [
-      { scope: 'blog', label: videoOnly ? '本文视频' : '本文图片' },
-      { scope: 'public', label: videoOnly ? 'public 视频' : 'public 图片' },
+      { scope: 'blog', label: videoOnly ? t('mediaPicker.tabBlogVideo') : t('mediaPicker.tabBlogImage') },
+      { scope: 'public', label: videoOnly ? t('mediaPicker.tabPublicVideo') : t('mediaPicker.tabPublicImage') },
     ] as const
   )
     .filter((tab) => scopes.includes(tab.scope))
@@ -73,7 +72,7 @@ export function openMediaPicker(opts: PickerOptions) {
   const search = el('input', {
     class: 'input input-search',
     type: 'search',
-    placeholder: videoOnly ? '搜索视频文件名 / 路径…' : '搜索文件名 / 路径…',
+    placeholder: videoOnly ? t('mediaPicker.searchVideoPlaceholder') : t('mediaPicker.searchPlaceholder'),
     oninput: (e: Event) => {
       q = (e.target as HTMLInputElement).value
       clearTimeout(timer)
@@ -82,7 +81,9 @@ export function openMediaPicker(opts: PickerOptions) {
   })
 
   const countEl = el('span', { class: 'cms-count' })
-  const grid = el('div', { class: 'picker-grid' }, [el('div', { class: 'picker-empty' }, ['加载中…'])])
+  const grid = el('div', { class: 'picker-grid' }, [
+    el('div', { class: 'picker-empty' }, [t('common.loading')]),
+  ])
 
   const multiBtn = allowMultiple
     ? el('button', {
@@ -90,9 +91,9 @@ export function openMediaPicker(opts: PickerOptions) {
         id: 'picker-multi',
         type: 'button',
         'aria-pressed': String(multiMode),
-        title: '开启后点选多张图片，再统一插入正文；关闭后点一张即插入',
+        title: t('mediaPicker.multiTooltip'),
         onclick: () => setMultiMode(!multiMode),
-      }, ['多选'])
+      }, [t('mediaPicker.multi')])
     : null
 
   // 多选时的底部操作条：已选数量 / 全选当前 / 清空 / 插入
@@ -101,19 +102,19 @@ export function openMediaPicker(opts: PickerOptions) {
     class: 'btn btn-sm',
     type: 'button',
     onclick: () => selectCurrent(),
-  }, ['全选当前'])
+  }, [t('mediaPicker.selectCurrent')])
   const clearBtn = el('button', {
     class: 'btn btn-sm',
     type: 'button',
     onclick: () => clearPicked(),
-  }, ['清空'])
+  }, [t('mediaPicker.clear')])
   const insertBtn = el('button', {
     class: 'btn btn-primary btn-sm',
     id: 'picker-insert',
     type: 'button',
     disabled: true,
     onclick: () => commit(),
-  }, ['插入所选'])
+  }, [t('mediaPicker.insertSelected')])
   const actions = el('div', { class: 'picker-actions', id: 'picker-actions', hidden: !multiMode }, [
     selectedCount,
     selectCurrentBtn,
@@ -163,29 +164,32 @@ export function openMediaPicker(opts: PickerOptions) {
     if (multiMode) {
       hint.append(
         videoOnly
-          ? '点选多个视频后点「插入 N 个」；插入顺序就是点选顺序，每个视频插入一段 HTML5 <video>。'
-          : '点选多张图片后点「插入 N 张」；插入顺序就是点选顺序。',
+          ? t('mediaPicker.hintMultiVideo')
+          : t('mediaPicker.hintMultiImage'),
       )
     } else {
       if (videoOnly) {
-        hint.append(
-          '点击视频插入 HTML5 片段：',
-          el('code', {}, ['<video muted loop playsinline controls>']),
-          '，来源写 ',
-          el('code', {}, ['/videos/xxx.mp4']),
-          '。',
-        )
+        appendHint(t('mediaPicker.hintVideo'), {
+          tag: '<video muted loop playsinline controls>',
+          src: '/videos/xxx.mp4',
+        })
       } else {
-        hint.append(
-          '点击图片插入引用：',
-          el('code', {}, ['./images/xxx.png']),
-          '（public 图片用 ',
-          el('code', {}, ['/xxx.png']),
-          '）',
-        )
+        appendHint(t('mediaPicker.hintImage'), {
+          path: './images/xxx.png',
+          publicPath: '/xxx.png',
+        })
       }
     }
     updateSelectionUi()
+  }
+
+  // 提示模板里嵌入代码片段：按 {name} 占位符切分，其余文字原样保留
+  function appendHint(template: string, slots: Record<string, string>) {
+    for (const part of template.split(/(\{\w+\})/)) {
+      const name = part.slice(1, -1)
+      if (part.startsWith('{') && name in slots) hint.append(el('code', {}, [slots[name]]))
+      else if (part) hint.append(part)
+    }
   }
 
   function syncCard(card: HTMLElement, key: string) {
@@ -204,8 +208,14 @@ export function openMediaPicker(opts: PickerOptions) {
 
   function updateSelectionUi() {
     const count = picked.size
-    selectedCount.textContent = `已选 ${count} ${unit}`
-    insertBtn.textContent = count ? `插入 ${count} ${unit}` : '插入所选'
+    selectedCount.textContent = videoOnly
+      ? t('mediaPicker.selectedVideos', { count })
+      : t('mediaPicker.selectedImages', { count })
+    insertBtn.textContent = count
+      ? videoOnly
+        ? t('mediaPicker.insertVideos', { count })
+        : t('mediaPicker.insertImages', { count })
+      : t('mediaPicker.insertSelected')
     insertBtn.disabled = count === 0
     selectCurrentBtn.disabled = items.length === 0
     clearBtn.disabled = count === 0
@@ -237,18 +247,26 @@ export function openMediaPicker(opts: PickerOptions) {
 
   function render() {
     grid.textContent = ''
-    countEl.textContent = items.length ? `${items.length} ${unit}` : ''
+    countEl.textContent = items.length
+      ? videoOnly
+        ? t('mediaPicker.videosCount', { count: items.length })
+        : t('mediaPicker.imagesCount', { count: items.length })
+      : ''
 
     if (!items.length) {
       grid.append(
         el('div', { class: 'picker-empty' }, [
           q
-            ? `没有匹配的${kindLabel}`
+            ? videoOnly
+              ? t('mediaPicker.emptySearchVideo')
+              : t('mediaPicker.emptySearchImage')
             : scope === 'blog'
-              ? `本文（${opts.articleDir}）还没有${kindLabel}，可以在媒体库把${kindLabel}移动/上传到这里。`
+              ? videoOnly
+                ? t('mediaPicker.emptyBlogVideo', { dir: opts.articleDir })
+                : t('mediaPicker.emptyBlogImage', { dir: opts.articleDir })
               : videoOnly
-                ? 'public 下还没有视频，请先到媒体库上传视频（推荐 public/videos）。'
-                : 'public 下还没有图片。',
+                ? t('mediaPicker.emptyPublicVideo')
+                : t('mediaPicker.emptyPublicImage'),
         ]),
       )
       updateSelectionUi()
@@ -265,10 +283,12 @@ export function openMediaPicker(opts: PickerOptions) {
         'data-key': key,
         'aria-pressed': multiMode ? String(selected) : undefined,
         title: multiMode
-          ? `${item.path}\n点击${selected ? '取消选择' : '选择'}（可多选）`
+          ? selected
+            ? t('mediaPicker.cardDeselect', { path: item.path })
+            : t('mediaPicker.cardSelect', { path: item.path })
           : videoOnly
-            ? `${item.path}\n点击插入视频片段`
-            : `${item.path}\n点击插入 ${ref}`,
+            ? t('mediaPicker.cardInsertVideo', { path: item.path })
+            : t('mediaPicker.cardInsertImage', { path: item.path, ref }),
         onclick: () => {
           const current = { item, scope, ref }
           if (multiMode) {
@@ -292,9 +312,9 @@ export function openMediaPicker(opts: PickerOptions) {
         el('div', { class: 'picker-name' }, [item.name]),
         el('div', { class: 'picker-sub' }, [
           item.kind === 'video'
-            ? ['视频', formatSize(item.size)].join(' · ')
+            ? [t('mediaPicker.kindVideo'), formatSize(item.size)].join(' · ')
             : [
-                item.width && item.height ? `${item.width}×${item.height}` : '尺寸未知',
+                item.width && item.height ? `${item.width}×${item.height}` : t('mediaPicker.unknownSize'),
                 formatSize(item.size),
               ].join(' · '),
         ]),
@@ -311,7 +331,7 @@ export function openMediaPicker(opts: PickerOptions) {
     items = []
     updateSelectionUi()
     grid.textContent = ''
-    grid.append(el('div', { class: 'picker-empty' }, ['加载中…']))
+    grid.append(el('div', { class: 'picker-empty' }, [t('common.loading')]))
     try {
       const list = await api.mediaList({ scope, q })
       if (seq !== loadSeq) return
@@ -334,10 +354,10 @@ export function openMediaPicker(opts: PickerOptions) {
       el('button', {
         class: 'media-lightbox-close',
         type: 'button',
-        'aria-label': '关闭',
+        'aria-label': t('common.close'),
         onclick: () => close(),
       }, ['×']),
-      el('h2', { class: 'modal-title' }, [opts.title || '从媒体库选择图片']),
+      el('h2', { class: 'modal-title' }, [opts.title || t('mediaPicker.defaultTitle')]),
       el('div', { class: 'picker-toolbar' }, [
         scopeTabs.length > 1
           ? el('div', { class: 'media-tabs', role: 'tablist' }, scopeTabs.map((tab) => tab.btn))

@@ -23,14 +23,20 @@ import type {
   PreviewResult,
   Stats,
 } from './types'
+import { getLocale, t } from './i18n'
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
-    headers: init?.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+    headers:
+      init?.body instanceof FormData
+        ? { 'X-CMS-Locale': getLocale() }
+        : { 'Content-Type': 'application/json', 'X-CMS-Locale': getLocale() },
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error((data as { error?: string }).error || `请求失败 (${res.status})`)
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || t('common.api.requestFailed', { status: res.status }))
+  }
   return data as T
 }
 
@@ -75,15 +81,17 @@ export const api = {
     base: string
     lang?: string
     scope?: 'memos'
+    mode?: 'body' | 'full'
+    uiLang?: string
   }) {
     const res = await fetch('/api/preview', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CMS-Locale': getLocale() },
       body: JSON.stringify(body),
     })
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
-      throw new Error((data as { error?: string }).error || '预览失败')
+      throw new Error((data as { error?: string }).error || t('common.api.previewFailed'))
     }
     return (await res.json()) as PreviewResult
   },

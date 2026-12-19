@@ -1,6 +1,7 @@
 import { el } from '../dom'
 import { memosEditable } from '../memo-status'
 import { createThemeButton } from '../theme'
+import { createLanguageButton, t } from '../i18n'
 
 export type PageKey = 'overview' | 'list' | 'media' | 'memos' | 'config'
 
@@ -14,7 +15,7 @@ function memosLink(active: boolean) {
       href: '#/memos',
       'data-memos-nav': '',
     },
-    ['碎碎念'],
+    [t('common.nav.memos')],
   )
   link.hidden = !memosEditable()
   return link
@@ -38,16 +39,18 @@ export function pageHeader(active: PageKey, right: HTMLElement) {
         el('span', { class: 'cms-logo-sub' }, ['CMS']),
       ]),
       el('nav', { class: 'cms-nav' }, [
-        el('a', { class: 'cms-nav-link' + (active === 'overview' ? ' active' : ''), href: '#/' }, ['概览']),
-        el('a', { class: 'cms-nav-link' + (active === 'list' ? ' active' : ''), href: '#/list' }, ['文章列表']),
+        el('a', { class: 'cms-nav-link' + (active === 'overview' ? ' active' : ''), href: '#/' }, [t('common.nav.overview')]),
+        el('a', { class: 'cms-nav-link' + (active === 'list' ? ' active' : ''), href: '#/list' }, [t('common.nav.list')]),
         memosLink(active === 'memos'),
-        el('a', { class: 'cms-nav-link' + (active === 'media' ? ' active' : ''), href: '#/media' }, ['媒体库']),
-        el('a', { class: 'cms-nav-link' + (active === 'config' ? ' active' : ''), href: '#/config' }, ['网站配置']),
+        el('a', { class: 'cms-nav-link' + (active === 'media' ? ' active' : ''), href: '#/media' }, [t('common.nav.media')]),
+        el('a', { class: 'cms-nav-link' + (active === 'config' ? ' active' : ''), href: '#/config' }, [t('common.nav.config')]),
       ]),
       el('div', { class: 'cms-header-right' }, [
         right,
         el('span', { class: 'header-sep' }),
         createThemeButton(),
+        el('span', { class: 'header-sep' }),
+        createLanguageButton(),
       ]),
     ]),
   ])

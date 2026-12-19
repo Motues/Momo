@@ -7,6 +7,7 @@
 // 不开搜索框时焦点留在触发器上、键盘交互都挂在触发器上；开 search 后打开面板焦点进入
 // 顶部搜索框，方向键 / Enter / Esc 由输入框接管。Esc 额外用 document 捕获监听兜底。
 import { el } from './dom'
+import { t } from './i18n'
 
 export interface SelectOption {
   value: string
@@ -114,10 +115,10 @@ export function createSelect(config: SelectConfig = {}): SelectControl {
     ? (el('input', {
         type: 'search',
         class: 'cms-select-search',
-        placeholder: config.searchPlaceholder || '搜索…',
+        placeholder: config.searchPlaceholder || t('common.select.searchPlaceholder'),
         autocomplete: 'off',
         spellcheck: false,
-        'aria-label': config.searchPlaceholder || '搜索选项',
+        'aria-label': config.searchPlaceholder || t('common.select.searchLabel'),
         'aria-controls': listId,
       }) as HTMLInputElement)
     : null
@@ -166,7 +167,9 @@ export function createSelect(config: SelectConfig = {}): SelectControl {
     listEl.textContent = ''
     if (!visibleOptions.length) {
       listEl.append(
-        el('div', { class: 'cms-select-empty' }, [query.trim() ? '没有匹配的选项' : '暂无可选项']),
+        el('div', { class: 'cms-select-empty' }, [
+          query.trim() ? t('common.select.noMatch') : t('common.select.empty'),
+        ]),
       )
       activeIndex = -1
       return
@@ -496,9 +499,9 @@ export function createComboSelect(config: ComboSelectConfig = {}): ComboSelectCo
   const toggle = el('button', {
     type: 'button',
     class: 'cms-combo-toggle',
-    'aria-label': '展开选项',
+    'aria-label': t('common.select.expand'),
     tabindex: '-1',
-    title: '展开选项',
+    title: t('common.select.expand'),
     onmousedown: (e: Event) => e.preventDefault(),
   }, [el('span', { class: 'cms-select-arrow' })])
 
@@ -535,7 +538,7 @@ export function createComboSelect(config: ComboSelectConfig = {}): ComboSelectCo
     )
     const list: ComboRow[] = matched.map((o) => ({ value: o.value, label: o.label }))
     if (query && !options.some((o) => o.value.toLowerCase() === needle)) {
-      list.unshift({ value: query, label: `使用「${query}」`, create: true })
+      list.unshift({ value: query, label: t('common.select.useQuery', { query }), create: true })
     }
     return list
   }
@@ -544,7 +547,7 @@ export function createComboSelect(config: ComboSelectConfig = {}): ComboSelectCo
     rows = buildRows()
     panel.textContent = ''
     if (!rows.length) {
-      panel.append(el('div', { class: 'cms-select-empty' }, ['暂无可选项，直接输入即可']))
+      panel.append(el('div', { class: 'cms-select-empty' }, [t('common.select.comboEmpty')]))
       activeIndex = -1
       return
     }

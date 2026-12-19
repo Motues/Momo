@@ -4,6 +4,7 @@ import { el } from '../dom'
 import { toast } from '../ui'
 import { closeActiveOverlays, createOverlay } from '../media-shared'
 import { createDatePicker } from '../date-picker'
+import { t } from '../i18n'
 import { pageHeader } from './header'
 
 interface AppRoot extends HTMLElement {
@@ -33,7 +34,7 @@ export async function renderMemos(root: HTMLElement) {
     class: 'input input-search',
     id: 'memo-search',
     type: 'search',
-    placeholder: '搜索内容 / 日期 / 文件名…',
+    placeholder: t('memos.searchPlaceholder'),
   })
   search.addEventListener('input', () => {
     view.query = search.value.trim().toLowerCase()
@@ -48,7 +49,7 @@ export async function renderMemos(root: HTMLElement) {
       type: 'button',
       onclick: () => openEditor(),
     },
-    ['＋ 新建碎碎念'],
+    [t('memos.new')],
   )
 
   root.append(
@@ -68,11 +69,13 @@ export async function renderMemos(root: HTMLElement) {
     countEl.remove()
     listEl.replaceWith(
       el('div', { class: 'cms-empty' }, [
-        `碎碎念当前不可编辑：${status.enabled ? `数据源是 ${status.provider}` : '开关未打开'}。`,
+        status.enabled
+          ? t('memos.notEditableProvider', { provider: status.provider })
+          : t('memos.notEditableDisabled'),
         el('p', { class: 'memo-notice-line' }, [
-          '请到「网站配置 → 碎碎念」打开开关，并把 provider 设为 local。',
+          t('memos.notEditableHint'),
         ]),
-        el('a', { class: 'btn', href: '#/config' }, ['去网站配置']),
+        el('a', { class: 'btn', href: '#/config' }, [t('memos.goConfig')]),
       ]),
     )
     return
@@ -86,12 +89,12 @@ export async function renderMemos(root: HTMLElement) {
         )
       : view.memos
 
-    countEl.textContent = `${filtered.length} 条`
+    countEl.textContent = t('memos.count', { count: filtered.length })
     listEl.textContent = ''
     if (!filtered.length) {
       listEl.append(
         el('div', { class: 'cms-empty' }, [
-          view.memos.length ? '没有匹配的碎碎念' : '还没有碎碎念，点右上角新建一条',
+          view.memos.length ? t('memos.emptySearch') : t('memos.empty'),
         ]),
       )
       return
@@ -104,7 +107,7 @@ export async function renderMemos(root: HTMLElement) {
       el('div', { class: 'article-card-head' }, [
         el('span', { class: 'memo-admin-date' }, [memo.date]),
         el('div', { class: 'memo-admin-actions' }, [
-          el('button', { class: 'btn btn-sm', type: 'button', onclick: () => openEditor(memo) }, ['编辑']),
+          el('button', { class: 'btn btn-sm', type: 'button', onclick: () => openEditor(memo) }, [t('memos.edit')]),
           el(
             'button',
             {
@@ -112,23 +115,23 @@ export async function renderMemos(root: HTMLElement) {
               type: 'button',
               onclick: () => void remove(memo),
             },
-            ['删除'],
+            [t('common.delete')],
           ),
         ]),
       ]),
       el('p', { class: 'article-card-desc memo-admin-excerpt' }, [excerpt(memo.content)]),
       el('div', { class: 'article-card-meta' }, [
         el('span', { class: 'article-card-path' }, [memo.file]),
-        el('span', {}, [`${memo.words} 字`]),
+        el('span', {}, [t('memos.words', { count: memo.words })]),
       ]),
     ])
   }
 
   async function remove(memo: MemoSummary) {
-    if (!window.confirm(`删除 ${memo.file}？此操作不可撤销。`)) return
+    if (!window.confirm(t('memos.deleteConfirm', { file: memo.file }))) return
     try {
       await api.removeMemo(memo.file)
-      toast('已删除')
+      toast(t('memos.deleted'))
       await reload()
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -155,7 +158,7 @@ export async function renderMemos(root: HTMLElement) {
       class: 'memo-editor',
       id: 'memo-editor',
       spellcheck: false,
-      placeholder: '写点什么…\n\n支持基础 Markdown：**加粗**、*斜体*、[链接](https://)、图片、引用与代码块',
+      placeholder: t('memos.placeholder'),
     }) as HTMLTextAreaElement
     textarea.value = memo?.content ?? ''
 
@@ -164,18 +167,18 @@ export async function renderMemos(root: HTMLElement) {
       class: 'preview-frame',
       id: 'memo-preview-frame',
       sandbox: 'allow-scripts',
-      title: '碎碎念预览',
+      title: t('memos.previewTitle'),
     }) as HTMLIFrameElement
 
     const saveBtn = el(
       'button',
       { class: 'btn btn-primary', id: 'memo-save', type: 'button', onclick: () => void save() },
-      ['保存'],
+      [t('common.save')],
     ) as HTMLButtonElement
     const cancelBtn = el(
       'button',
       { class: 'btn', type: 'button', onclick: () => requestClose() },
-      ['取消'],
+      [t('common.cancel')],
     )
     const deleteBtn = memo
       ? el(
@@ -185,7 +188,7 @@ export async function renderMemos(root: HTMLElement) {
             type: 'button',
             onclick: () => void removeFromEditor(memo),
           },
-          ['删除'],
+          [t('common.delete')],
         )
       : null
 
@@ -193,18 +196,18 @@ export async function renderMemos(root: HTMLElement) {
     const fileInput = el('input', { type: 'file', accept: 'image/*', hidden: true }) as HTMLInputElement
     const uploadBtn = el(
       'button',
-      { class: 'btn btn-sm memo-tool', type: 'button', title: '上传图片并插入引用' },
-      ['图片'],
+      { class: 'btn btn-sm memo-tool', type: 'button', title: t('memos.uploadTooltip') },
+      [t('memos.image')],
     ) as HTMLButtonElement
     uploadBtn.addEventListener('click', () => fileInput.click())
     fileInput.addEventListener('change', () => void uploadImage())
 
     const toolbar = el('div', { class: 'memo-toolbar' }, [
-      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: '加粗', onclick: () => wrapSelection('**', '**') }, ['B']),
-      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: '斜体', onclick: () => wrapSelection('*', '*') }, ['I']),
-      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: '行内代码', onclick: () => wrapSelection('`', '`') }, ['</>']),
-      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: '引用（逐行加 >）', onclick: () => prefixLines('> ') }, ['引用']),
-      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: '链接', onclick: () => wrapSelection('[', '](https://)') }, ['链接']),
+      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: t('memos.bold'), onclick: () => wrapSelection('**', '**') }, ['B']),
+      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: t('memos.italic'), onclick: () => wrapSelection('*', '*') }, ['I']),
+      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: t('memos.inlineCode'), onclick: () => wrapSelection('`', '`') }, ['</>']),
+      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: t('memos.quoteTooltip'), onclick: () => prefixLines('> ') }, [t('memos.quote')]),
+      el('button', { class: 'btn btn-sm memo-tool', type: 'button', title: t('memos.link'), onclick: () => wrapSelection('[', '](https://)') }, [t('memos.link')]),
       uploadBtn,
     ])
 
@@ -215,8 +218,8 @@ export async function renderMemos(root: HTMLElement) {
       'aria-labelledby': 'memo-dialog-title',
     }, [
       el('div', { class: 'memo-dialog-head' }, [
-        el('h2', { class: 'modal-title', id: 'memo-dialog-title' }, [isNew ? '新建碎碎念' : '编辑碎碎念']),
-        el('label', { class: 'memo-date-field' }, ['日期', datePicker]),
+        el('h2', { class: 'modal-title', id: 'memo-dialog-title' }, [isNew ? t('memos.newTitle') : t('memos.editTitle')]),
+        el('label', { class: 'memo-date-field' }, [t('memos.date'), datePicker]),
         el('span', { class: 'memo-head-spacer' }),
         previewStatus,
         cancelBtn,
@@ -248,7 +251,7 @@ export async function renderMemos(root: HTMLElement) {
 
     function requestClose() {
       if (closed) return
-      if (dirty && !window.confirm('有未保存的修改，确定关闭？')) return
+      if (dirty && !window.confirm(t('memos.unsavedConfirm'))) return
       close(true)
     }
 
@@ -262,7 +265,7 @@ export async function renderMemos(root: HTMLElement) {
 
     const { overlay, close } = createOverlay('memo-overlay', cleanup, () => {
       if (!dirty) return true
-      return window.confirm('有未保存的修改，确定关闭？')
+      return window.confirm(t('memos.unsavedConfirm'))
     })
 
     overlay.append(dialog)
@@ -304,7 +307,7 @@ export async function renderMemos(root: HTMLElement) {
 
     async function renderPreview() {
       const seq = ++previewSeq
-      previewStatus.textContent = '渲染中…'
+      previewStatus.textContent = t('memos.rendering')
       try {
         const res = await api.preview({
           data: { date: dateInput.value },
@@ -315,12 +318,12 @@ export async function renderMemos(root: HTMLElement) {
         })
         if (closed || seq !== previewSeq) return
         paint(res)
-        previewStatus.textContent = '✓ 已更新'
+        previewStatus.textContent = t('memos.rendered')
       } catch (e) {
         if (closed || seq !== previewSeq) return
         previewStyle = ''
         previewReady = false
-        previewStatus.textContent = '✗ 渲染失败'
+        previewStatus.textContent = t('memos.renderFailed')
         frame.srcdoc =
           `<html><body style="font-family:system-ui;padding:24px;color:#dc2626">` +
           escapeHtml((e as Error).message) +
@@ -366,7 +369,7 @@ export async function renderMemos(root: HTMLElement) {
         textarea.setRangeText(res.markdown, start, textarea.selectionEnd, 'end')
         textarea.dispatchEvent(new Event('input', { bubbles: true }))
         textarea.focus()
-        toast('图片已插入')
+        toast(t('memos.imageInserted'))
       } catch (e) {
         toast((e as Error).message, 'error')
       } finally {
@@ -378,12 +381,12 @@ export async function renderMemos(root: HTMLElement) {
       if (busy || closed) return
       const date = dateInput.value
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-        toast('请选择日期', 'error')
+        toast(t('memos.dateRequired'), 'error')
         dateInput.focus()
         return
       }
       if (!textarea.value.trim()) {
-        toast('碎碎念内容不能为空', 'error')
+        toast(t('memos.contentRequired'), 'error')
         textarea.focus()
         return
       }
@@ -395,7 +398,7 @@ export async function renderMemos(root: HTMLElement) {
         else await api.createMemo({ date, content: textarea.value })
         dirty = false
         close(true)
-        toast('已保存')
+        toast(t('memos.saved'))
         await reload()
       } catch (e) {
         toast((e as Error).message, 'error')
@@ -406,12 +409,12 @@ export async function renderMemos(root: HTMLElement) {
     }
 
     async function removeFromEditor(item: MemoSummary) {
-      if (!window.confirm(`删除 ${item.file}？此操作不可撤销。`)) return
+      if (!window.confirm(t('memos.deleteConfirm', { file: item.file }))) return
       try {
         await api.removeMemo(item.file)
         dirty = false
         close(true)
-        toast('已删除')
+        toast(t('memos.deleted'))
         await reload()
       } catch (e) {
         toast((e as Error).message, 'error')
@@ -438,7 +441,7 @@ function excerpt(content: string): string {
     .replace(/^:::.*$/gm, ' ')
     .replace(/::[\w-]+\[[^\]]*\]/g, ' ')
     .replace(/::[\w-]+\{[^}]*\}/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '[图片]')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, t('memos.imageAlt'))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[#>*_~`|]/g, ' ')
     .replace(/\s+/g, ' ')

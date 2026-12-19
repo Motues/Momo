@@ -3,6 +3,7 @@ import { navigate } from '../router'
 import { el, encodePath } from '../dom'
 import { createSelect, createComboSelect } from '../select'
 import { toast } from '../ui'
+import { t } from '../i18n'
 
 // 新建文章弹窗（列表页 / 概览页共用）
 // 标题 / 路径 / 语言 / 分类一次填完就写进 frontmatter，创建后直接进编辑器。
@@ -10,18 +11,18 @@ export function openNewModal(root: HTMLElement, categories: string[]) {
   const titleInput = el('input', {
     class: 'input',
     id: 'new-title',
-    placeholder: '文章标题（必填）',
+    placeholder: t('newArticle.titlePlaceholder'),
     maxlength: 120,
   }) as HTMLInputElement
 
   const pathInput = el('input', {
     class: 'input',
     id: 'new-path',
-    placeholder: '如 my-post 或 category/my-post',
+    placeholder: t('newArticle.pathPlaceholder'),
   }) as HTMLInputElement
 
   const generatedHint = el('small', { class: 'modal-hint' }, [
-    '留空将按日期自动生成路径，如 ',
+    t('newArticle.pathAutoHintPrefix'),
     el('code', {}, [autoPath()]),
   ])
 
@@ -36,7 +37,7 @@ export function openNewModal(root: HTMLElement, categories: string[]) {
   // 分类：自研可输入下拉——点箭头选已有分类，也可以直接输入新分类
   const categorySelect = createComboSelect({
     id: 'new-category',
-    placeholder: '选择或输入分类（可选）',
+    placeholder: t('newArticle.categoryPlaceholder'),
     options: categories.map((c) => ({ value: c, label: c })),
   })
 
@@ -45,7 +46,7 @@ export function openNewModal(root: HTMLElement, categories: string[]) {
     id: 'modal-submit',
     type: 'button',
     onclick: () => void submit(),
-  }, ['创建'])
+  }, [t('newArticle.create')])
 
   const overlay = el('div', { class: 'modal-overlay' }, [
     el('div', {
@@ -54,17 +55,17 @@ export function openNewModal(root: HTMLElement, categories: string[]) {
       'aria-modal': 'true',
       'aria-labelledby': 'new-modal-title',
     }, [
-      el('h2', { class: 'modal-title', id: 'new-modal-title' }, ['新建文章']),
-      el('label', { class: 'modal-field' }, ['标题', titleInput]),
-      el('label', { class: 'modal-field' }, ['路径（slugId，可含多级目录）', pathInput, generatedHint]),
-      el('label', { class: 'modal-field' }, ['语言', langSelect]),
+      el('h2', { class: 'modal-title', id: 'new-modal-title' }, [t('newArticle.title')]),
+      el('label', { class: 'modal-field' }, [t('newArticle.fieldTitle'), titleInput]),
+      el('label', { class: 'modal-field' }, [t('newArticle.fieldPath'), pathInput, generatedHint]),
+      el('label', { class: 'modal-field' }, [t('newArticle.fieldLanguage'), langSelect]),
       el('label', { class: 'modal-field' }, [
-        '分类',
+        t('newArticle.fieldCategory'),
         categorySelect,
-        el('small', { class: 'modal-hint' }, ['点右侧箭头选已有分类，也可以直接输入新分类']),
+        el('small', { class: 'modal-hint' }, [t('newArticle.categoryHint')]),
       ]),
       el('div', { class: 'modal-actions' }, [
-        el('button', { class: 'btn', type: 'button', onclick: close }, ['取消']),
+        el('button', { class: 'btn', type: 'button', onclick: close }, [t('common.cancel')]),
         submitBtn,
       ]),
     ]),
@@ -99,7 +100,7 @@ export function openNewModal(root: HTMLElement, categories: string[]) {
     if (busy || closed) return
     const title = titleInput.value.trim()
     if (!title) {
-      toast('请填写文章标题', 'error')
+      toast(t('newArticle.titleRequired'), 'error')
       titleInput.focus()
       return
     }
@@ -111,7 +112,7 @@ export function openNewModal(root: HTMLElement, categories: string[]) {
     try {
       const res = await api.create({ path, lang, title, category })
       close()
-      toast(`已创建 ${res.path}`)
+      toast(t('newArticle.created', { path: res.path }))
       navigate(`#/edit/${encodePath(res.path)}`)
     } catch (e) {
       toast((e as Error).message, 'error')

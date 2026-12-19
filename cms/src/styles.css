@@ -1370,6 +1370,16 @@ body {
   stroke-linejoin: round;
 }
 
+/* 语言切换按钮（src/i18n/index.ts）：图标按钮里放当前语言的简称 */
+.lang-btn {
+  width: auto;
+  min-width: 32px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 .theme-ic .ic-solid { fill: currentColor; stroke: none; }
 
 /* 顶栏里「页面操作 | 主题」之间的分隔线 */
@@ -1677,6 +1687,39 @@ body {
 .preview-title { font-weight: 600; color: var(--text); }
 
 .preview-status { font-size: 11.5px; }
+
+.preview-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 实时预览模式切换（正文 / 完整文章） */
+.preview-modes {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.preview-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 11px;
+  line-height: 1;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.preview-mode-btn + .preview-mode-btn { border-left: 1px solid var(--border); }
+.preview-mode-btn:hover { color: var(--text); background: var(--bg-hover); }
+.preview-mode-btn.is-active { background: var(--accent); color: #fff; }
+.preview-mode-btn.is-active:hover { background: var(--accent-hover); color: #fff; }
 
 .preview-frame {
   flex: 1;
@@ -2042,6 +2085,57 @@ body {
 .cms-config {
   max-width: 900px;
   padding-bottom: 60px;
+}
+
+/* 配置搜索：输入框 + 右侧匹配计数，清空按钮贴在输入框内 */
+.cfg-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cfg-search-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.cfg-search-box .input {
+  width: 100%;
+  padding-right: 32px;
+}
+
+.cfg-search-box .input::-webkit-search-cancel-button { display: none; }
+
+.cfg-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cfg-search-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.cfg-search-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-sub);
+  white-space: nowrap;
 }
 
 /* 顶部说明：一行提示，不抢卡片的风头 */

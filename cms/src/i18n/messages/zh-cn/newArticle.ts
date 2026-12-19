@@ -1,0 +1,15 @@
+export default {
+  'newArticle.titlePlaceholder': '文章标题（必填）',
+  'newArticle.pathPlaceholder': '如 my-post 或 category/my-post',
+  'newArticle.pathAutoHintPrefix': '留空将按日期自动生成路径，如 ',
+  'newArticle.categoryPlaceholder': '选择或输入分类（可选）',
+  'newArticle.create': '创建',
+  'newArticle.title': '新建文章',
+  'newArticle.fieldTitle': '标题',
+  'newArticle.fieldPath': '路径（slugId，可含多级目录）',
+  'newArticle.fieldLanguage': '语言',
+  'newArticle.fieldCategory': '分类',
+  'newArticle.categoryHint': '点右侧箭头选已有分类，也可以直接输入新分类',
+  'newArticle.titleRequired': '请填写文章标题',
+  'newArticle.created': '已创建 {path}',
+} as const

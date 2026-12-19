@@ -7,6 +7,7 @@ import { renderEditor } from './pages/EditorPage'
 import { renderConfig } from './pages/ConfigPage'
 import { renderMemos } from './pages/MemosPage'
 import { loadMemoStatus } from './memo-status'
+import { onLocaleChange, t } from './i18n'
 
 interface AppElement extends HTMLElement {
   __cleanup?: () => void
@@ -31,7 +32,12 @@ async function render() {
 }
 
 window.addEventListener('hashchange', render)
+onLocaleChange(() => {
+  render().catch((e) => {
+    app.textContent = t('common.app.initFailed', { error: String(e) })
+  })
+})
 
 render().catch((e) => {
-  app.textContent = `初始化失败: ${String(e)}`
+  app.textContent = t('common.app.initFailed', { error: String(e) })
 })

@@ -113,7 +113,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 ## Development conventions
 
-- Style: root `src/` mostly uses 4 spaces or tabs with Chinese comments, while `cms/` is 2 spaces without semicolons — do not mix inside a package. User-facing strings are Chinese; identifiers and config keys are English. `dist/`, `.astro/`, `.backup/`, `.momo/`, `node_modules/` are generated — never commit them.
+- Style: root `src/` mostly uses 4 spaces or tabs with Chinese comments, while `cms/` is 2 spaces without semicolons — do not mix inside a package. Site user-facing strings are Chinese; CMS user-facing strings go through `cms/src/i18n/` (zh-cn / en dictionaries); identifiers and config keys are English. `dist/`, `.astro/`, `.backup/`, `.momo/`, `node_modules/` are generated — never commit them.
 - Cover images go through `buildPicture()` from `@utils/image/responsiveImage` (AVIF gets its own quality), and cards and post pages share one `widths` set; with `<Image>`, **always pass `width` matching the largest entry of `widths`**.
 - Touching `src/plugins/` or any Markdown logic **requires verifying the CMS preview too**.
 - Adding or removing config fields means updating `src/types/`, `src/config.ts`, both `src/i18n/language/*.ts` files and `doc/config_*.md`, plus an entry in `doc/release_*.md`.

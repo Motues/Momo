@@ -2,6 +2,7 @@
 import type { MediaItem, MediaKind, MediaScope } from './types'
 import { el } from './dom'
 import { toast } from './ui'
+import { t } from './i18n'
 
 export function stripExt(name: string) {
   return name.replace(/\.[^.]+$/, '')
@@ -61,7 +62,7 @@ export function videoEmbed(item: MediaItem, scope: MediaScope, fromArticleDir?: 
   return (
     `<video muted loop playsinline controls>\n` +
     `<source src="${src}" type="${videoMime(item.name)}">\n` +
-    `您的浏览器不支持 HTML5 视频。\n` +
+    `${t('common.videoFallback')}\n` +
     `</video>`
   )
 }
@@ -85,10 +86,11 @@ export function formatDate(iso: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export async function copyText(text: string, label = '已复制') {
+export async function copyText(text: string, label?: string) {
+  const done = label || t('common.copied')
   try {
     await navigator.clipboard.writeText(text)
-    toast(label)
+    toast(done)
     return
   } catch {
     /* 非安全上下文时回退到 execCommand */
@@ -99,9 +101,9 @@ export async function copyText(text: string, label = '已复制') {
   ta.select()
   try {
     document.execCommand('copy')
-    toast(label)
+    toast(done)
   } catch {
-    toast('复制失败，请手动复制', 'error')
+    toast(t('common.copyFailed'), 'error')
   }
   ta.remove()
 }

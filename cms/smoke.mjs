@@ -35,6 +35,9 @@ setGlobal('requestAnimationFrame', (cb) => setTimeout(cb, 0))
 window.confirm = () => true
 window.requestAnimationFrame = (cb) => setTimeout(cb, 0)
 
+// 默认界面语言跟随浏览器；冒烟用例的断言用中文文案，固定成 zh-cn
+window.localStorage.setItem('cms-locale', 'zh-cn')
+
 // 浏览器里相对 URL 由页面 origin 解析；node fetch 需要绝对 URL，这里模拟浏览器行为
 const realFetch = globalThis.fetch
 setGlobal('fetch', (input, init) => {
@@ -75,7 +78,7 @@ async function waitDeleted(path, timeout = 10000) {
 
 // ---------- 1. 列表页渲染 ----------
 await render(renderList)
-const btnNew = document.getElementById('btn-new')
+let btnNew = document.getElementById('btn-new')
 if (!btnNew) throw new Error('FAIL: 列表页未渲染出「新建文章」按钮')
 console.log('PASS: 列表页渲染，新建按钮存在')
 
@@ -116,6 +119,33 @@ for (const expected of ['light', 'dark', 'auto']) {
 }
 window.localStorage.setItem('cms-theme', 'auto')
 console.log('PASS: 主题按钮按顺序循环切换，无弹窗')
+
+// ---------- 1.4 中英文切换：按钮切换语言并写入 localStorage，重绘后界面文案跟着变 ----------
+const langBtn = app.querySelector('.lang-btn')
+if (!langBtn) throw new Error('FAIL: 顶栏缺少语言切换按钮')
+if (langBtn.textContent !== '中') throw new Error(`FAIL: 语言按钮应显示当前语言「中」，实际「${langBtn.textContent}」`)
+if (app.querySelector('.cms-header-right')?.lastElementChild !== langBtn) {
+  throw new Error('FAIL: 语言切换按钮应位于顶栏最右侧')
+}
+langBtn.click()
+if (window.localStorage.getItem('cms-locale') !== 'en') {
+  throw new Error('FAIL: 点击语言按钮后未切换到英文')
+}
+if (langBtn.textContent !== 'EN') throw new Error(`FAIL: 切换后语言按钮应显示当前语言「EN」，实际「${langBtn.textContent}」`)
+await render(renderList)
+if (!app.textContent.includes('Posts')) throw new Error('FAIL: 英文界面未渲染 Posts 导航')
+if (app.textContent.includes('文章列表')) throw new Error('FAIL: 英文界面仍显示中文导航')
+app.querySelector('.lang-btn').click()
+if (window.localStorage.getItem('cms-locale') !== 'zh-cn') {
+  throw new Error('FAIL: 再次点击语言按钮后未切回中文')
+}
+await render(renderList)
+if (!app.textContent.includes('文章列表')) throw new Error('FAIL: 切回中文后导航未恢复')
+if (app.querySelector('.lang-btn')?.textContent !== '中') {
+  throw new Error('FAIL: 切回中文后语言按钮未显示当前语言「中」')
+}
+btnNew = document.getElementById('btn-new')
+console.log('PASS: 中英文切换生效并持久化')
 
 // ---------- 2. 点击「新建文章」打开弹窗 ----------
 btnNew.click()
@@ -241,6 +271,30 @@ mdEditor.dispatchEvent(new window.Event('input', { bubbles: true }))
 const preview2 = await waitFor(() => previewHtml().includes('admonition-title'), 15000)
 if (!preview2) throw new Error('FAIL: 编辑后预览未更新（含 note 组件）')
 console.log('PASS: 编辑正文后实时预览更新（Alert 组件渲染成功）')
+
+// ---------- 5.1 预览模式切换：完整文章（标题 / 日期 / 封面等）+ 正文 ----------
+const fullModeBtn = app.querySelector('.preview-mode-btn[data-mode="full"]')
+const bodyModeBtn = app.querySelector('.preview-mode-btn[data-mode="body"]')
+if (!fullModeBtn || !bodyModeBtn) throw new Error('FAIL: 预览栏缺少正文 / 完整文章切换按钮')
+fullModeBtn.click()
+const fullPreview = await waitFor(
+  () => frame.srcdoc.includes('cms-article-title') && frame.srcdoc.includes('冒烟测试文章'),
+  15000,
+)
+if (!fullPreview) throw new Error('FAIL: 完整文章预览未渲染标题')
+if (!frame.srcdoc.includes('cms-article-date') || !frame.srcdoc.includes('cms-article-meta')) {
+  throw new Error('FAIL: 完整文章预览缺少日期 / 元信息')
+}
+if (window.localStorage.getItem('cms-preview-mode') !== 'full') {
+  throw new Error('FAIL: 预览模式选择未写入 localStorage')
+}
+bodyModeBtn.click()
+const bodyPreview = await waitFor(
+  () => !frame.srcdoc.includes('<h1 class="cms-article-title">') && !frame.srcdoc.includes('冒烟测试文章'),
+  15000,
+)
+if (!bodyPreview) throw new Error('FAIL: 切回正文预览失败')
+console.log('PASS: 预览支持正文 / 完整文章切换')
 
 // ---------- 6. 保存 ----------
 const saveBtn = document.getElementById('btn-save')
@@ -390,6 +444,123 @@ const analyticsEnable = analyticsSection.querySelector('.cfg-row-check input[typ
 if (!analyticsEnable || analyticsEnable.checked !== true) throw new Error('FAIL: 统计开关默认状态错误')
 console.log('PASS: 配置页可查看 / 编辑统计脚本')
 
+// ---------- 10.3 配置页搜索 + themeReveal 配置项 ----------
+const themeSection = await waitFor(() => document.getElementById('cfg-theme'), 10000)
+if (!themeSection) throw new Error('FAIL: 配置页缺少「主题与动效」分区')
+const themeRevealRow = [...themeSection.querySelectorAll('.cfg-row')].find((row) =>
+  (row.dataset.search || '').includes('themereveal'),
+)
+if (!themeRevealRow) throw new Error('FAIL: 配置页缺少 themeReveal 开关')
+for (const key of ['LQIP', 'PhotoSwipe', 'readingProgress', 'themeReveal']) {
+  const row = [...themeSection.querySelectorAll('.cfg-row')].find((item) =>
+    (item.dataset.search || '').includes(key.toLowerCase()),
+  )
+  const code = row?.querySelector('.cfg-label .cfg-key')
+  if (!code || code.textContent !== key) {
+    throw new Error(`FAIL: 配置项 ${key} 未以代码样式显示，实际「${code?.textContent ?? '无'}」`)
+  }
+}
+if ([...app.querySelectorAll('.cfg-key')].some((code) => code.textContent === 'Code')) {
+  throw new Error('FAIL: Expressive Code 是产品名，不应被当成配置键')
+}
+const searchInput = document.getElementById('cfg-search-input')
+if (!searchInput) throw new Error('FAIL: 配置页缺少搜索框')
+searchInput.value = 'themeReveal'
+searchInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+if (themeRevealRow.hidden) throw new Error('FAIL: 搜索 themeReveal 后目标行应可见')
+if (themeSection.hidden) throw new Error('FAIL: 搜索 themeReveal 后主题分区应可见')
+const searchCount = await waitFor(() => app.querySelector('.cfg-search-count')?.textContent?.includes('1'), 3000)
+if (!searchCount) throw new Error('FAIL: 搜索后未显示匹配计数')
+const analyticsHidden = document.getElementById('cfg-analytics')?.hidden
+if (analyticsHidden !== true) throw new Error('FAIL: 搜索后无关分区应隐藏')
+searchInput.value = ''
+searchInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+if (document.getElementById('cfg-analytics')?.hidden !== false) {
+  throw new Error('FAIL: 清空搜索后全部分区应恢复显示')
+}
+if (themeRevealRow.hidden) throw new Error('FAIL: 清空搜索后行显示异常')
+if (app.querySelector('.cfg-search-count')?.textContent) {
+  throw new Error('FAIL: 清空搜索后匹配计数应清空')
+}
+console.log('PASS: 配置页搜索过滤与 themeReveal 开关正常')
+
+// ---------- 10.4 配置页：开关关闭时隐藏从属配置项 ----------
+const findCfgRow = (scope, key) =>
+  [...scope.querySelectorAll('.cfg-row')].find((row) => (row.dataset.search || '').includes(key))
+const toggleCfgRow = async (row) => {
+  const checkbox = row.querySelector('input[type=checkbox]')
+  if (!checkbox) throw new Error('FAIL: 配置行缺少开关控件')
+  checkbox.click()
+  await sleep(80)
+}
+const switchChildren = [
+  ['cfg-site', 'siteconfig.logo.enable', ['siteconfig.logo.image', 'siteconfig.logo.text']],
+  ['cfg-page', 'siteconfig.toc.enable', ['siteconfig.toc.depth']],
+  ['cfg-comments', 'siteconfig.comments.enable', ['siteconfig.comments.platform', 'siteconfig.comments.backendurl']],
+  ['cfg-analytics', 'siteconfig.analytics.enable', ['siteconfig.analytics.script', 'siteconfig.analytics.spapageview']],
+  ['cfg-theme', 'siteconfig.theme.imagecollage.enable', ['siteconfig.theme.imagecollage.maxcolumns']],
+  ['cfg-theme', 'siteconfig.theme.photocover.enable', ['siteconfig.theme.photocover.image', 'siteconfig.theme.photocover.mask']],
+  ['cfg-theme', 'siteconfig.theme.overlayscrollbars.enable', ['siteconfig.theme.overlayscrollbars.autohide', 'siteconfig.theme.overlayscrollbars.size']],
+  ['cfg-code', 'siteconfig.expressivecode.enable', ['siteconfig.expressivecode.theme']],
+  ['cfg-license', 'licenseconfig.enable', ['licenseconfig.name', 'licenseconfig.url']],
+]
+for (const [sectionId, parentKey, childKeys] of switchChildren) {
+  const section = document.getElementById(sectionId)
+  const parentRow = section && findCfgRow(section, parentKey)
+  if (!parentRow) throw new Error(`FAIL: 配置页缺少开关 ${parentKey}`)
+  const children = childKeys.map((key) => {
+    const row = findCfgRow(section, key)
+    if (!row) throw new Error(`FAIL: 配置页缺少从属配置项 ${key}`)
+    return row
+  })
+  const checkbox = parentRow.querySelector('input[type=checkbox]')
+  const initial = checkbox.checked
+  if (initial) await toggleCfgRow(parentRow)
+  if (children.some((row) => !row.hidden)) {
+    throw new Error(`FAIL: ${parentKey} 关闭后仍显示从属配置项`)
+  }
+  await toggleCfgRow(parentRow)
+  if (children.some((row) => row.hidden)) {
+    throw new Error(`FAIL: ${parentKey} 打开后未显示从属配置项`)
+  }
+  if (!initial) await toggleCfgRow(parentRow)
+}
+console.log('PASS: 开关关闭隐藏从属配置项，打开后显示')
+
+// 碎碎念的 options 需要「启用 + provider 为 memos-api」两个条件同时满足
+const memosSection = document.getElementById('cfg-memos')
+const memosEnableRow = memosSection && findCfgRow(memosSection, 'siteconfig.memos.enable')
+const memosProviderRow = memosSection && findCfgRow(memosSection, 'siteconfig.memos.provider')
+const memosApiUrlRow = memosSection && findCfgRow(memosSection, 'siteconfig.memos.options.apiurl')
+if (!memosEnableRow || !memosProviderRow || !memosApiUrlRow) {
+  throw new Error('FAIL: 配置页缺少碎碎念显隐测试所需的配置项')
+}
+const memosInitial = memosEnableRow.querySelector('input[type=checkbox]').checked
+if (memosInitial) await toggleCfgRow(memosEnableRow)
+if (!memosProviderRow.hidden || !memosApiUrlRow.hidden) {
+  throw new Error('FAIL: 碎碎念关闭后仍显示 provider / options')
+}
+await toggleCfgRow(memosEnableRow)
+if (memosProviderRow.hidden) throw new Error('FAIL: 碎碎念打开后未显示 provider')
+const providerTrigger = memosProviderRow.querySelector('.cms-select-trigger')
+if (providerTrigger.value !== 'memos-api') {
+  providerTrigger.click()
+  await sleep(60)
+  const option = [...document.querySelectorAll('.cms-select-panel:not([hidden]) .cms-select-option')].find(
+    (item) => item.textContent === 'memos-api',
+  )
+  if (!option) throw new Error('FAIL: 碎碎念数据源下拉缺少 memos-api')
+  option.click()
+  await sleep(80)
+}
+if (memosApiUrlRow.hidden) throw new Error('FAIL: provider 为 memos-api 时应显示 options')
+await toggleCfgRow(memosEnableRow)
+if (!memosProviderRow.hidden || !memosApiUrlRow.hidden) {
+  throw new Error('FAIL: provider 为 memos-api 但碎碎念关闭时仍显示 provider / options')
+}
+if (memosInitial) await toggleCfgRow(memosEnableRow)
+console.log('PASS: 碎碎念配置项按启用开关与 provider 组合显隐')
+
 // ---------- 11. 编辑器：从媒体库一次插入多张图片 ----------
 await render(renderEditor, 'markdown')
 const editorMd = await waitFor(() => document.getElementById('md-editor'), 10000)
@@ -497,6 +668,45 @@ if (typeof preview.style !== 'string' || !preview.style) {
   throw new Error('FAIL: /api/preview 未返回文档外壳指纹 style')
 }
 console.log('PASS: 预览返回图片组元数据（区间 / gid / idx 均可用于排序）')
+
+// 完整文章模式：返回博客文章页结构的标题 / 日期 / 元信息 / 封面，风格指纹与正文模式不同
+const fullPreviewRes = await fetch('/api/preview', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    data: {
+      title: '完整预览测试',
+      pubDate: '2026-01-01',
+      category: '测试分类',
+      image: '/cover.jpg',
+      draft: true,
+    },
+    body: sampleBody,
+    base: '',
+    lang: 'zh-cn',
+    mode: 'full',
+    uiLang: 'zh-cn',
+  }),
+})
+if (!fullPreviewRes.ok) throw new Error('FAIL: 完整文章预览请求失败 (' + fullPreviewRes.status + ')')
+const fullPreviewData = await fullPreviewRes.json()
+if (!fullPreviewData.html.includes('cms-article-title') || !fullPreviewData.html.includes('完整预览测试')) {
+  throw new Error('FAIL: 完整文章预览未包含标题')
+}
+if (!fullPreviewData.html.includes('cms-article-date') || !fullPreviewData.html.includes('2026')) {
+  throw new Error('FAIL: 完整文章预览未包含日期')
+}
+if (!fullPreviewData.html.includes('cms-article-cover') || !fullPreviewData.html.includes('scope=public')) {
+  throw new Error('FAIL: 完整文章预览未正确解析 / 开头的封面路径')
+}
+if (!fullPreviewData.html.includes('cms-draft-banner')) throw new Error('FAIL: 完整文章预览缺少草稿提示')
+if (!fullPreviewData.doc.includes('data-cms-preview-root')) {
+  throw new Error('FAIL: 预览文档缺少统一补丁根节点')
+}
+if (fullPreviewData.style === preview.style) {
+  throw new Error('FAIL: 正文与完整文章模式的 style 指纹应不同')
+}
+console.log('PASS: 完整文章预览按博客文章页结构与样式渲染')
 
 const patch = reorderImageTokens(sampleBody, group, [2, 0, 1])
 if (!patch) throw new Error('FAIL: 拖拽排序未生成替换区间')

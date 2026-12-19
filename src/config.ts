@@ -68,7 +68,7 @@ export const siteConfig: SiteConfig = {
         PhotoSwipe: true, // Enable the image lightbox
         readingProgress: true, // Show the reading progress bar (2px) at the top of article pages
         themeReveal: {
-            enable: false // Animate light/dark switches as a circle expanding from the toggle button (View Transitions; browsers without it switch instantly)
+            enable: true // Animate light/dark switches as a circle expanding from the toggle button (View Transitions; browsers without it switch instantly)
         },
         imageCollage: {
             enable: true, // Merge consecutive images into a grid (collage)

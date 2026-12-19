@@ -3,7 +3,8 @@
  * 两件事：
  * 1. 滚动同步：把 iframe 的滚动比例 postMessage 给父窗口，并接受父窗口回写的比例；
  * 2. 增量更新（cms-render）：父窗口每次输入都会重新渲染整篇 HTML，但不再重写 srcdoc，
- *    而是把新 HTML 打补丁进现有 DOM —— 逐层比对，只改真正变了的文字 / 属性 / 节点。
+ *    而是把新 HTML 打补丁进现有 DOM 的 [data-cms-preview-root] —— 逐层比对，
+ *    只改真正变了的文字 / 属性 / 节点。
  *    所以预览不会整篇重载：不闪、字体与图片不重新加载、滚动位置不跳、代码块里的横向
  *    滚动位置与复制按钮状态也都留着（以前每次输入都整篇重建，画面会闪一下）。
  *
@@ -14,13 +15,13 @@
  * - GitHub / 音乐卡片的 id 里带随机 uuid，每渲染一次就不一样。逐节点比对会把它当成
  *   「变了」而重置成 Waiting... 并重新请求，所以这类节点按 data-repo / data-song-id 当
  *   稳定键：键没变就整块不动，键变了才整块换掉（新脚本随之执行）。
- * - 顶层比的是「服务端给的 HTML 原文」而不是 DOM（见 reconcileTop）：EC 会给能横向滚动的
+ * - 顶层比的是「服务端给的 HTML 原文」而不是 DOM（见 reconcileRoot / patchArticleChildren）：EC 会给能横向滚动的
  *   pre 补 tabindex / role，卡片会写 data-loaded，这些运行期属性让 isEqualNode 永远为 false，
  *   只要有一个就会把整段退化成逐块重写。中间那段还会识别整块插入 / 删除，所以「在文章
  *   中间插一段」不会把后面所有块都换一遍。
  */
 ;(function () {
-  var article = document.querySelector('article.markdown-content')
+  var patchRoot = document.querySelector('[data-cms-preview-root]')
   var root = document.documentElement
 
   // ---------------- 滚动同步 ----------------
@@ -57,14 +58,27 @@
     for (var i = 0; i < list.length; i++) executed.push(list[i].textContent)
   })()
 
-  // 当前 DOM 里每个顶层块的 HTML 原文，与 article 的子节点一一对应（见 reconcileTop）。
+  function htmlOf(node) {
+    return node.nodeType === 1 ? node.outerHTML : node.nodeValue || ''
+  }
+
+  // 当前 DOM 里每个顶层块的 HTML 原文，与 patchRoot 的子节点一一对应（见 reconcileRoot）。
   // 文档刚加载时还没有「服务端原文」，先用序列化结果顶上：只会让第一次补丁多干一点活。
   var applied = []
   ;(function seedBlocks() {
+    if (!patchRoot) return
+    for (var node = patchRoot.firstChild; node; node = node.nextSibling) applied.push(htmlOf(node))
+  })()
+
+  // 正文 article 的子块同样按服务端原文对账（见 patchArticleChildren）：
+  // 正文块里的 Mermaid / Expressive Code 会在运行时改 DOM，只靠 isEqualNode 会把没变的块也重新摸一遍。
+  var articleApplied = new WeakMap()
+  ;(function seedArticleBlocks() {
+    var article = patchRoot && patchRoot.querySelector('article.markdown-content')
     if (!article) return
-    for (var node = article.firstChild; node; node = node.nextSibling) {
-      applied.push(node.nodeType === 1 ? node.outerHTML : node.nodeValue || '')
-    }
+    var blocks = []
+    for (var node = article.firstChild; node; node = node.nextSibling) blocks.push(htmlOf(node))
+    articleApplied.set(article, blocks)
   })()
 
   function isExecuted(text) {
@@ -226,20 +240,60 @@
     reconcile(cur, toArray(cur.childNodes), toArray(next.childNodes), sameNode)
   }
 
+  function isArticle(node) {
+    return (
+      !!node &&
+      node.nodeType === 1 &&
+      node.tagName === 'ARTICLE' &&
+      node.classList &&
+      node.classList.contains('markdown-content')
+    )
+  }
+
+  /**
+   * 正文 article 的子块按服务端 HTML 原文对账（与顶层同一套算法）。
+   * article 现在嵌在 patchRoot 里（full 模式还多一层文章外壳），外层壳每次输入都会变，
+   * 不能因此把里面没变的正文块按 isEqualNode 重新处理 —— Mermaid / EC 的运行期状态要留着。
+   */
+  function patchArticleChildren(cur, next) {
+    var current = toArray(cur.childNodes)
+    var target = toArray(next.childNodes)
+    var blocks = []
+    var oldText = new Map()
+    var newText = new Map()
+    var i
+    for (i = 0; i < target.length; i++) {
+      var text = htmlOf(target[i])
+      blocks.push(text)
+      newText.set(target[i], text)
+    }
+    var oldBlocks = articleApplied.get(cur)
+    for (i = 0; i < current.length; i++) {
+      oldText.set(current[i], oldBlocks && i < oldBlocks.length ? oldBlocks[i] : htmlOf(current[i]))
+    }
+    reconcile(cur, current, target, function (a, b) {
+      if (oldText.get(a) === newText.get(b)) return true
+      var key = stableKey(a)
+      return !!key && key === stableKey(b)
+    })
+    articleApplied.set(cur, blocks)
+  }
+
   /**
    * 顶层对账：比的是「服务端给的 HTML 原文」而不是 DOM。
    * 运行时属性（EC 给能横向滚动的 pre 补的 tabindex、卡片的 data-loaded）会让
    * isEqualNode 永远为 false，只要有一个就整段退化成逐块重写。
    */
-  function reconcileTop(nodes, blocks) {
-    var current = toArray(article.childNodes)
+  function reconcileRoot(nodes, blocks) {
+    if (!patchRoot) return
+    var current = toArray(patchRoot.childNodes)
     var oldText = new Map()
     var newText = new Map()
     var i
     for (i = 0; i < current.length; i++) oldText.set(current[i], applied[i])
     for (i = 0; i < nodes.length; i++) newText.set(nodes[i], blocks[i])
 
-    reconcile(article, current, nodes, function (a, b) {
+    reconcile(patchRoot, current, nodes, function (a, b) {
       if (oldText.get(a) === newText.get(b)) return true
       var key = stableKey(a)
       return !!key && key === stableKey(b)
@@ -259,6 +313,13 @@
     var key = stableKey(cur)
     if (key) return key === stableKey(next) ? cur : next
 
+    // 正文 article：属性同步后按服务端原文对账它的子块（保留 Mermaid / EC 运行期状态）
+    if (isArticle(cur)) {
+      syncAttrs(cur, next)
+      patchArticleChildren(cur, next)
+      return cur
+    }
+
     // 整棵没变：一个节点都不碰（图片不会重新解码、代码块不会重排）
     if (cur.isEqualNode(next)) return cur
     syncAttrs(cur, next)
@@ -267,20 +328,20 @@
   }
 
   function applyHtml(html) {
-    if (!article) return
+    if (!patchRoot) return
     var tpl = document.createElement('template')
     tpl.innerHTML = html
     var fragment = tpl.content
     var scripts = []
     collectScripts(fragment, scripts)
-    // 顶层每个块的 HTML 原文（增量比对用，见 reconcileTop）
+    // 顶层每个块的 HTML 原文（增量比对用，见 reconcileRoot）
     var nodes = []
     var blocks = []
     for (var node = fragment.firstChild; node; node = node.nextSibling) {
       nodes.push(node)
-      blocks.push(node.nodeType === 1 ? node.outerHTML : node.nodeValue || '')
+      blocks.push(htmlOf(node))
     }
-    reconcileTop(nodes, blocks)
+    reconcileRoot(nodes, blocks)
     runScripts(scripts)
     // 拼图组可能是新加 / 换过的：拖拽脚本要重新扫一遍（它自己会跳过已绑定的节点）
     if (typeof window.__cmsPreviewDragScan === 'function') window.__cmsPreviewDragScan()

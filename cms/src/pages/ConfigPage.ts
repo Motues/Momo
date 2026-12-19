@@ -9,10 +9,16 @@ import { pageHeader, updateMemosNav } from './header'
 import { loadMemoStatus } from '../memo-status'
 import { toast } from '../ui'
 import { cmsSwitch } from '../switch'
+import { onBeforeLocaleChange, t } from '../i18n'
 
 // ---------------- 表单描述 ----------------
 
 type FieldType = 'text' | 'number' | 'bool' | 'select' | 'tags' | 'textarea'
+
+interface ShowCondition {
+  path: (string | number)[]
+  equals: string
+}
 
 interface FieldDef {
   path: (string | number)[]
@@ -32,8 +38,8 @@ interface FieldDef {
   media?: boolean
   // 同名的连续字段算一组：组前显示小标题，把「主题与动效」「Cover 文案」按语义分段
   group?: string
-  // 仅当另一个字段等于指定值时才显示（例如 memos.options 只在 provider 为 memos-api 时显示）
-  showWhen?: { path: (string | number)[]; equals: string }
+  // 仅当这些字段等于指定值时才显示（可传数组表示同时满足，例如 memos.options 需要 memos 启用且 provider 为 memos-api）
+  showWhen?: ShowCondition | ShowCondition[]
 }
 
 interface SectionDef {
@@ -53,15 +59,19 @@ interface ConfigState {
   // 本次删掉、但还留在文件里的友链（它们在原文数组里的下标）：保存时交给服务端改写成注释
   removedLinks: number[]
   toc: ConfigToc
+  // 配置搜索：当前关键词、当前可见分区（联动右侧目录）与表单容器引用
+  query: string
+  tocSections: { id: string; title: string }[]
+  main: HTMLElement | null
 }
 
 // 各页面 Cover 文案的字段（与 i18nConfig.translations 结构对应）
 const COVER_PAGES = [
-  { key: 'home', label: '首页' },
-  { key: 'archive', label: '归档页' },
-  { key: 'about', label: '关于页' },
-  { key: 'friends', label: '友链页' },
-  { key: 'memos', label: '碎碎念页' },
+  { key: 'home', label: () => t('config.coverPageHome') },
+  { key: 'archive', label: () => t('config.coverPageArchive') },
+  { key: 'about', label: () => t('config.coverPageAbout') },
+  { key: 'friends', label: () => t('config.coverPageFriends') },
+  { key: 'memos', label: () => t('config.coverPageMemos') },
 ]
 
 function buildSections(values: ConfigValues): SectionDef[] {
@@ -71,297 +81,331 @@ function buildSections(values: ConfigValues): SectionDef[] {
   const sections: SectionDef[] = [
     {
       id: 'site',
-      title: '站点信息',
-      desc: '站点的名称、域名与图标；改完需要重新构建博客才会生效',
+      title: t('config.siteSectionTitle'),
+      desc: t('config.siteSectionDesc'),
       fields: [
-        { path: ['siteConfig', 'title'], label: '站点标题 title', hint: '浏览器标签栏与搜索结果里显示的名字' },
-        { path: ['siteConfig', 'subTitle'], label: '副标题 subTitle', hint: '留空时标签栏只显示站点标题' },
+        { path: ['siteConfig', 'title'], label: t('config.siteTitleLabel'), hint: t('config.siteTitleHint') },
+        { path: ['siteConfig', 'subTitle'], label: t('config.siteSubTitleLabel'), hint: t('config.siteSubTitleHint') },
         {
           path: ['siteConfig', 'description', 'zh-cn'],
-          label: '站点描述（中文）',
+          label: t('config.siteDescZhLabel'),
           wide: true,
-          hint: '页面没有自己的描述时作为兜底，建议 80-160 字',
-          detail: '写进 meta description / og:description，搜索引擎与分享卡片都用它',
+          hint: t('config.siteDescZhHint'),
+          detail: t('config.siteDescZhDetail'),
         },
         {
           path: ['siteConfig', 'description', 'en'],
-          label: '站点描述（英文）',
+          label: t('config.siteDescEnLabel'),
           wide: true,
-          hint: '英文页面使用；description 写成单个字符串时留空即可',
+          hint: t('config.siteDescEnHint'),
         },
         {
           path: ['siteConfig', 'rootSiteUrl'],
-          label: '站点根地址 rootSiteUrl',
+          label: t('config.siteRootLabel'),
           mono: true,
           wide: true,
-          hint: '用来生成 SEO 与分享的绝对链接',
+          hint: t('config.siteRootHint'),
         },
-        { path: ['siteConfig', 'favicon'], label: 'favicon 路径', mono: true, hint: '相对 /public，如 /favicon/favicon.ico' },
+        { path: ['siteConfig', 'favicon'], label: t('config.siteFaviconLabel'), mono: true, hint: t('config.siteFaviconHint') },
         {
           path: ['siteConfig', 'logo', 'enable'],
-          label: '自定义 Logo logo.enable',
+          label: t('config.siteLogoEnableLabel'),
           type: 'bool',
-          hint: '用图片替代顶栏左上角的站点标题',
-          detail: '顶栏与移动端抽屉一起生效；关闭时与原来完全一致（需重新构建博客）',
+          hint: t('config.siteLogoEnableHint'),
+          detail: t('config.siteLogoEnableDetail'),
         },
         {
           path: ['siteConfig', 'logo', 'image'],
-          label: 'Logo 图片 logo.image',
+          label: t('config.siteLogoImageLabel'),
           mono: true,
           wide: true,
           media: true,
-          hint: '以 / 开头相对 /public，否则相对 /src（如 assets/logo.svg）',
-          detail: '支持 png / jpg / webp / svg；SVG 会内联，用 currentColor 可跟随深浅色',
+          hint: t('config.siteLogoImageHint'),
+          detail: t('config.siteLogoImageDetail'),
           showWhen: { path: ['siteConfig', 'logo', 'enable'], equals: 'true' },
         },
         {
           path: ['siteConfig', 'logo', 'text'],
-          label: '图片旁保留站点标题 logo.text',
+          label: t('config.siteLogoTextLabel'),
           type: 'bool',
-          hint: '关闭时只显示 Logo 图片',
+          hint: t('config.siteLogoTextHint'),
           showWhen: { path: ['siteConfig', 'logo', 'enable'], equals: 'true' },
         },
-        { path: ['siteConfig', 'pageSize'], label: '每页文章数 pageSize', type: 'number', hint: '首页与归档页每页显示的文章数量' },
+        { path: ['siteConfig', 'pageSize'], label: t('config.sitePageSizeLabel'), type: 'number', hint: t('config.sitePageSizeHint') },
       ],
     },
     {
       id: 'page',
-      title: '阅读与目录',
-      desc: '文章页右侧的目录，以及文章底部的上下篇导航',
+      title: t('config.pageSectionTitle'),
+      desc: t('config.pageSectionDesc'),
       fields: [
-        { path: ['siteConfig', 'toc', 'enable'], label: '目录 toc.enable', type: 'bool', hint: '文章页显示可跳转的标题目录' },
-        { path: ['siteConfig', 'toc', 'depth'], label: '目录最大层级 toc.depth', type: 'number', hint: '1 - 4，越大目录越深' },
-        { path: ['siteConfig', 'blogNavi', 'enable'], label: '底部文章导航 blogNavi', type: 'bool', hint: '文章底部显示上一篇 / 下一篇' },
+        { path: ['siteConfig', 'toc', 'enable'], label: t('config.pageTocEnableLabel'), type: 'bool', hint: t('config.pageTocEnableHint') },
+        {
+          path: ['siteConfig', 'toc', 'depth'],
+          label: t('config.pageTocDepthLabel'),
+          type: 'number',
+          hint: t('config.pageTocDepthHint'),
+          showWhen: { path: ['siteConfig', 'toc', 'enable'], equals: 'true' },
+        },
+        { path: ['siteConfig', 'blogNavi', 'enable'], label: t('config.pageBlogNaviLabel'), type: 'bool', hint: t('config.pageBlogNaviHint') },
       ],
     },
     {
       id: 'external',
-      title: '外链提示',
-      desc: '点击站外链接时先弹窗确认「继续前往 / 留在本站」',
+      title: t('config.externalSectionTitle'),
+      desc: t('config.externalSectionDesc'),
       fields: [
         {
           path: ['siteConfig', 'externalLink', 'enable'],
-          label: '外链提示弹窗 externalLink.enable',
+          label: t('config.externalEnableLabel'),
           type: 'bool',
-          hint: '关闭后点击站外链接直接跳转',
-          detail: '同一根域名下的子域名（如 www.example.com）不算站外；改动需重新构建博客才生效',
+          hint: t('config.externalEnableHint'),
+          detail: t('config.externalEnableDetail'),
         },
       ],
     },
     {
       id: 'comments',
-      title: '评论',
-      desc: '评论组件与它背后的服务地址',
+      title: t('config.commentsSectionTitle'),
+      desc: t('config.commentsSectionDesc'),
       fields: [
-        { path: ['siteConfig', 'comments', 'enable'], label: '启用评论', type: 'bool', hint: '文章页底部显示评论区' },
+        { path: ['siteConfig', 'comments', 'enable'], label: t('config.commentsEnableLabel'), type: 'bool', hint: t('config.commentsEnableHint') },
         {
           path: ['siteConfig', 'comments', 'platform'],
-          label: '评论平台 platform',
+          label: t('config.commentsPlatformLabel'),
           type: 'select',
           options: ['default', 'twikoo'],
-          hint: 'default：Momo 后端；twikoo：Twikoo',
+          hint: t('config.commentsPlatformHint'),
+          showWhen: { path: ['siteConfig', 'comments', 'enable'], equals: 'true' },
         },
-        { path: ['siteConfig', 'comments', 'backendUrl'], label: '后端地址 backendUrl', mono: true, wide: true, hint: '评论服务的接口地址' },
+        {
+          path: ['siteConfig', 'comments', 'backendUrl'],
+          label: t('config.commentsBackendLabel'),
+          mono: true,
+          wide: true,
+          hint: t('config.commentsBackendHint'),
+          showWhen: { path: ['siteConfig', 'comments', 'enable'], equals: 'true' },
+        },
       ],
     },
     {
       id: 'analytics',
-      title: '网站统计',
-      desc: '统计脚本总开关与自定义脚本；改动需要重新构建博客才会生效',
+      title: t('config.analyticsSectionTitle'),
+      desc: t('config.analyticsSectionDesc'),
       fields: [
         {
           path: ['siteConfig', 'analytics', 'enable'],
-          label: '启用统计 analytics.enable',
+          label: t('config.analyticsEnableLabel'),
           type: 'bool',
-          hint: '关闭后页面不输出任何统计脚本，也不做统计域名的预连接',
-          detail: '脚本只插入 <head> 一次；站内换页不会重复加载，PV 由下面的 spaPageView 补报',
+          hint: t('config.analyticsEnableHint'),
+          detail: t('config.analyticsEnableDetail'),
         },
         {
           path: ['siteConfig', 'analytics', 'script'],
-          label: '统计脚本 analytics.script',
+          label: t('config.analyticsScriptLabel'),
           type: 'textarea',
           rows: 4,
           wide: true,
           mono: true,
           placeholder: '<script defer src="https://umami.example.com/script.js"></script>',
-          hint: '粘贴完整的 <script> 标签，可以写多条',
-          detail:
-            '默认是 Umami；换成 Plausible / Google Analytics / 百度统计等时整段替换即可。' +
-            '保存时新起一行只是排版，脚本会被写成一行转义字符串，不影响执行',
+          hint: t('config.analyticsScriptHint'),
+          detail: t('config.analyticsScriptDetail'),
           showWhen: { path: ['siteConfig', 'analytics', 'enable'], equals: 'true' },
         },
         {
           path: ['siteConfig', 'analytics', 'spaPageView'],
-          label: '站内换页补报 PV spaPageView',
+          label: t('config.analyticsSpaLabel'),
           type: 'bool',
-          hint: '只对 Umami 生效（调用 window.umami.track）',
-          detail:
-            'swup 不整页刷新，统计脚本的自动 PV 不会触发，打开后每次站内换页补报一次；' +
-            '自定义脚本自己处理了 SPA 上报时请关闭，避免重复计数',
+          hint: t('config.analyticsSpaHint'),
+          detail: t('config.analyticsSpaDetail'),
           showWhen: { path: ['siteConfig', 'analytics', 'enable'], equals: 'true' },
         },
       ],
     },
     {
       id: 'memos',
-      title: '碎碎念',
-      desc: '默认关闭；开启后生成 /memos/ 页并在顶栏出现入口',
+      title: t('config.memosSectionTitle'),
+      desc: t('config.memosSectionDesc'),
       fields: [
         {
           path: ['siteConfig', 'memos', 'enable'],
-          label: '启用碎碎念 memos.enable',
+          label: t('config.memosEnableLabel'),
           type: 'bool',
-          hint: '开启后生成 /memos/ 页并在顶栏出现入口',
-          detail: '关闭时与原来完全一致；改动需重新构建博客才会生效',
+          hint: t('config.memosEnableHint'),
+          detail: t('config.memosEnableDetail'),
         },
         {
           path: ['siteConfig', 'memos', 'provider'],
-          label: '数据源 provider',
+          label: t('config.memosProviderLabel'),
           type: 'select',
           options: ['local', 'memos-api'],
-          hint: 'local：内容放在仓库里，可在 CMS 编辑；memos-api：运行时请求自建 Memos',
-          detail:
-            'local：一个 Markdown 文件一条（文件名 YYYY-MM-DD 是发布时间，同一天多条用 -2、-3 后缀）；' +
-            'memos-api：浏览器直接请求自建 Memos 实例，新增内容不需要重新构建，但在 CMS 里只读',
+          hint: t('config.memosProviderHint'),
+          detail: t('config.memosProviderDetail'),
+          showWhen: { path: ['siteConfig', 'memos', 'enable'], equals: 'true' },
         },
         {
           path: ['siteConfig', 'memos', 'options', 'apiUrl'],
-          label: 'Memos 地址 options.apiUrl',
+          label: t('config.memosApiUrlLabel'),
           mono: true,
           wide: true,
-          hint: '如 https://memos.example.com（也可以写到 /api）',
-          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          hint: t('config.memosApiUrlHint'),
+          showWhen: [
+            { path: ['siteConfig', 'memos', 'enable'], equals: 'true' },
+            { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          ],
         },
         {
           path: ['siteConfig', 'memos', 'options', 'filter'],
-          label: '列表过滤 options.filter',
+          label: t('config.memosFilterLabel'),
           mono: true,
           wide: true,
-          hint: 'CEL 表达式，默认 visibility == "PUBLIC"',
-          detail: '新版 Memos 可再加 parent == null 排除评论',
-          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          hint: t('config.memosFilterHint'),
+          detail: t('config.memosFilterDetail'),
+          showWhen: [
+            { path: ['siteConfig', 'memos', 'enable'], equals: 'true' },
+            { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          ],
         },
         {
           path: ['siteConfig', 'memos', 'options', 'pageSize'],
-          label: '每页条数 options.pageSize',
+          label: t('config.memosPageSizeLabel'),
           type: 'number',
-          hint: '默认 50，脚本会按 nextPageToken 继续翻页',
-          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          hint: t('config.memosPageSizeHint'),
+          showWhen: [
+            { path: ['siteConfig', 'memos', 'enable'], equals: 'true' },
+            { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          ],
         },
         {
           path: ['siteConfig', 'memos', 'options', 'token'],
-          label: '访问令牌 options.token',
+          label: t('config.memosTokenLabel'),
           mono: true,
           wide: true,
-          hint: '建议留空，改用环境变量 MEMOS_TOKEN',
-          detail: '运行时模式下 token 会出现在前端页面里，请使用可随时撤销的专用 token',
-          showWhen: { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          hint: t('config.memosTokenHint'),
+          detail: t('config.memosTokenDetail'),
+          showWhen: [
+            { path: ['siteConfig', 'memos', 'enable'], equals: 'true' },
+            { path: ['siteConfig', 'memos', 'provider'], equals: 'memos-api' },
+          ],
         },
       ],
     },
     {
       id: 'theme',
-      title: '主题与动效',
-      desc: '博客前端的入场动画、图片与滚动条；改动基本都需要重新构建博客',
+      title: t('config.themeSectionTitle'),
+      desc: t('config.themeSectionDesc'),
       // group：同名连续字段算一组，组前显示小标题
       // （动效基础 / 图片拼图 / 卡片封面 / 首页照片封面 / 悬浮滚动条）
       fields: [
-        { path: ['siteConfig', 'theme', 'AOS'], label: '入场动画（滚动显现）', type: 'bool', group: '动效基础', hint: '内容滚动进入视口时淡入上浮' },
-        { path: ['siteConfig', 'theme', 'LQIP'], label: '图片占位 LQIP', type: 'bool', group: '动效基础', hint: '图片加载前先显示一张模糊小图' },
-        { path: ['siteConfig', 'theme', 'PhotoSwipe'], label: '图片查看器 PhotoSwipe', type: 'bool', group: '动效基础', hint: '点击正文图片时全屏查看' },
+        { path: ['siteConfig', 'theme', 'AOS'], label: t('config.themeAosLabel'), type: 'bool', group: t('config.themeGroupMotion'), hint: t('config.themeAosHint') },
+        { path: ['siteConfig', 'theme', 'LQIP'], label: t('config.themeLqipLabel'), type: 'bool', group: t('config.themeGroupMotion'), hint: t('config.themeLqipHint') },
+        { path: ['siteConfig', 'theme', 'PhotoSwipe'], label: t('config.themePhotoSwipeLabel'), type: 'bool', group: t('config.themeGroupMotion'), hint: t('config.themePhotoSwipeHint') },
         {
           path: ['siteConfig', 'theme', 'readingProgress'],
-          label: '顶部阅读进度条 readingProgress',
+          label: t('config.themeReadingProgressLabel'),
           type: 'bool',
-          group: '动效基础',
-          hint: '文章页顶部显示 2px 阅读进度条',
+          group: t('config.themeGroupMotion'),
+          hint: t('config.themeReadingProgressHint'),
+        },
+        {
+          path: ['siteConfig', 'theme', 'themeReveal', 'enable'],
+          label: t('config.themeRevealLabel'),
+          type: 'bool',
+          group: t('config.themeGroupMotion'),
+          hint: t('config.themeRevealHint'),
+          detail: t('config.themeRevealDetail'),
         },
         {
           path: ['siteConfig', 'theme', 'imageCollage', 'enable'],
-          label: '连续图片自动拼图 imageCollage',
+          label: t('config.themeCollageEnableLabel'),
           type: 'bool',
-          group: '图片拼图',
-          hint: '正文里连续放置的多张图片自动排成网格',
+          group: t('config.themeGroupCollage'),
+          hint: t('config.themeCollageEnableHint'),
           detail:
-            '不显示图注；每行高度由该行最宽的图片决定并让它完整显示，其余按这个高度裁切（需重新构建博客）',
+            t('config.themeCollageEnableDetail'),
         },
         {
           path: ['siteConfig', 'theme', 'imageCollage', 'maxColumns'],
-          label: '拼图每行最多几张 maxColumns',
+          label: t('config.themeCollageMaxColumnsLabel'),
           type: 'number',
-          group: '图片拼图',
-          hint: '2 - 6，实际每行张数按图片数量自动选',
+          group: t('config.themeGroupCollage'),
+          hint: t('config.themeCollageMaxColumnsHint'),
+          showWhen: { path: ['siteConfig', 'theme', 'imageCollage', 'enable'], equals: 'true' },
         },
         {
           path: ['siteConfig', 'theme', 'postCard', 'imageMode'],
-          label: '卡片封面模式',
+          label: t('config.themeCardImageModeLabel'),
           type: 'select',
           options: ['top', 'background'],
-          group: '卡片封面',
-          hint: 'top：封面在上方；background：封面作为卡片背景',
+          group: t('config.themeGroupCardCover'),
+          hint: t('config.themeCardImageModeHint'),
         },
         {
           path: ['siteConfig', 'theme', 'photoCover', 'enable'],
-          label: '首页照片封面 photoCover',
+          label: t('config.themePhotoCoverEnableLabel'),
           type: 'bool',
-          group: '首页照片封面',
-          hint: '首页第一页用整屏照片做背景',
-          detail: '标题与副标题居中显示；向下滚动时标题落回正常位置、照片淡成底色（需重新构建博客）',
+          group: t('config.themeGroupPhotoCover'),
+          hint: t('config.themePhotoCoverEnableHint'),
+          detail: t('config.themePhotoCoverEnableDetail'),
         },
         {
           path: ['siteConfig', 'theme', 'photoCover', 'image'],
-          label: '照片路径 photoCover.image',
+          label: t('config.themePhotoCoverImageLabel'),
           mono: true,
-          group: '首页照片封面',
-          hint: '以 / 开头相对 /public，否则相对 /src（如 assets/cover.jpg）',
+          group: t('config.themeGroupPhotoCover'),
+          hint: t('config.themePhotoCoverImageHint'),
           detail:
-            '模糊底图由构建期自动生成，无需自己准备；想换成自己挑的小图，可在 public 下同名目录的 preview/ 里放一张（存在时优先用它）',
+            t('config.themePhotoCoverImageDetail'),
+          showWhen: { path: ['siteConfig', 'theme', 'photoCover', 'enable'], equals: 'true' },
         },
         {
           path: ['siteConfig', 'theme', 'photoCover', 'mask'],
-          label: '蒙版浓度 photoCover.mask',
+          label: t('config.themePhotoCoverMaskLabel'),
           type: 'number',
-          group: '首页照片封面',
-          hint: '0 - 1，越大白色标题越清楚',
+          group: t('config.themeGroupPhotoCover'),
+          hint: t('config.themePhotoCoverMaskHint'),
+          showWhen: { path: ['siteConfig', 'theme', 'photoCover', 'enable'], equals: 'true' },
         },
         {
           path: ['siteConfig', 'theme', 'overlayScrollbars', 'enable'],
-          label: '悬浮滚动条 overlayScrollbars',
+          label: t('config.themeScrollbarsEnableLabel'),
           type: 'bool',
-          group: '悬浮滚动条',
-          hint: '用悬浮式滚动条替换浏览器默认滚动条',
+          group: t('config.themeGroupScrollbars'),
+          hint: t('config.themeScrollbarsEnableHint'),
         },
         {
           path: ['siteConfig', 'theme', 'overlayScrollbars', 'autoHide'],
-          label: '滚动条自动隐藏 autoHide',
+          label: t('config.themeScrollbarsAutoHideLabel'),
           type: 'select',
           options: ['never', 'scroll', 'move', 'leave'],
-          group: '悬浮滚动条',
-          hint: 'never：常显；scroll：滚动时显示；move：指针移入或滚动时显示；leave：指针离开且不滚动时隐藏',
+          group: t('config.themeGroupScrollbars'),
+          hint: t('config.themeScrollbarsAutoHideHint'),
+          showWhen: { path: ['siteConfig', 'theme', 'overlayScrollbars', 'enable'], equals: 'true' },
         },
         {
           path: ['siteConfig', 'theme', 'overlayScrollbars', 'size'],
-          label: '滚动条粗细 size',
+          label: t('config.themeScrollbarsSizeLabel'),
           type: 'number',
-          group: '悬浮滚动条',
-          hint: '单位 px',
+          group: t('config.themeGroupScrollbars'),
+          hint: t('config.themeScrollbarsSizeHint'),
+          showWhen: { path: ['siteConfig', 'theme', 'overlayScrollbars', 'enable'], equals: 'true' },
         },
       ],
     },
     {
       id: 'code',
-      title: '代码块',
-      desc: 'Expressive Code 代码高亮；保存后需重新构建博客，CMS 预览会自动跟随',
+      title: t('config.codeSectionTitle'),
+      desc: t('config.codeSectionDesc'),
       fields: [
         {
           path: ['siteConfig', 'expressiveCode', 'enable'],
-          label: '启用 Expressive Code',
+          label: t('config.codeEnableLabel'),
           type: 'bool',
-          hint: '关闭后代码块回退为纯文本',
+          hint: t('config.codeEnableHint'),
         },
         {
           path: ['siteConfig', 'expressiveCode', 'theme'],
-          label: '代码主题 theme',
+          label: t('config.codeThemeLabel'),
           type: 'select',
           options: [
             'one-dark-pro',
@@ -376,56 +420,68 @@ function buildSections(values: ConfigValues): SectionDef[] {
             'solarized-dark',
             'solarized-light',
           ],
-          hint: 'Shiki 主题名，深浅色共用同一套主题',
+          hint: t('config.codeThemeHint'),
+          showWhen: { path: ['siteConfig', 'expressiveCode', 'enable'], equals: 'true' },
         },
       ],
     },
     {
       id: 'profile',
-      title: '个人信息',
-      desc: '页脚版权与文章署名里用到的作者信息',
+      title: t('config.profileSectionTitle'),
+      desc: t('config.profileSectionDesc'),
       fields: [
         {
           path: ['profileConfig', 'avatar'],
-          label: '头像 avatar',
+          label: t('config.profileAvatarLabel'),
           mono: true,
-          hint: '相对 /src；以 / 开头则相对 /public',
+          hint: t('config.profileAvatarHint'),
         },
-        { path: ['profileConfig', 'name'], label: '昵称 name' },
-        { path: ['profileConfig', 'description'], label: '简介 description', wide: true },
-        { path: ['profileConfig', 'indexPage'], label: '个人主页 indexPage', mono: true, wide: true },
-        { path: ['profileConfig', 'startYear'], label: '建站年份 startYear', type: 'number', hint: '用于计算建站时长' },
+        { path: ['profileConfig', 'name'], label: t('config.profileNameLabel') },
+        { path: ['profileConfig', 'description'], label: t('config.profileDescriptionLabel'), wide: true },
+        { path: ['profileConfig', 'indexPage'], label: t('config.profileIndexPageLabel'), mono: true, wide: true },
+        { path: ['profileConfig', 'startYear'], label: t('config.profileStartYearLabel'), type: 'number', hint: t('config.profileStartYearHint') },
       ],
     },
     {
       id: 'license',
-      title: '许可协议',
-      desc: '文章底部的版权声明',
+      title: t('config.licenseSectionTitle'),
+      desc: t('config.licenseSectionDesc'),
       fields: [
-        { path: ['licenseConfig', 'enable'], label: '启用许可信息', type: 'bool', hint: '文章底部显示许可信息' },
-        { path: ['licenseConfig', 'name'], label: '协议名称', wide: true },
-        { path: ['licenseConfig', 'url'], label: '协议地址', mono: true, wide: true },
+        { path: ['licenseConfig', 'enable'], label: t('config.licenseEnableLabel'), type: 'bool', hint: t('config.licenseEnableHint') },
+        {
+          path: ['licenseConfig', 'name'],
+          label: t('config.licenseNameLabel'),
+          wide: true,
+          showWhen: { path: ['licenseConfig', 'enable'], equals: 'true' },
+        },
+        {
+          path: ['licenseConfig', 'url'],
+          label: t('config.licenseUrlLabel'),
+          mono: true,
+          wide: true,
+          showWhen: { path: ['licenseConfig', 'enable'], equals: 'true' },
+        },
       ],
     },
     {
       id: 'i18n',
-      title: '国际化',
-      desc: '支持的语种与默认语言；各页面的 Cover 文案见下方分区',
+      title: t('config.i18nSectionTitle'),
+      desc: t('config.i18nSectionDesc'),
       fields: [
-        { path: ['i18nConfig', 'defaultLanguage'], label: '默认语言 defaultLanguage', type: 'select', options: langs },
+        { path: ['i18nConfig', 'defaultLanguage'], label: t('config.i18nDefaultLanguageLabel'), type: 'select', options: langs },
         {
           path: ['i18nConfig', 'supportedLanguages'],
-          label: '支持的语言 supportedLanguages',
+          label: t('config.i18nSupportedLanguagesLabel'),
           type: 'tags',
           wide: true,
-          hint: '用逗号分隔，如 zh-cn, en',
+          hint: t('config.i18nSupportedLanguagesHint'),
         },
       ],
     },
     {
       id: 'friends',
-      title: '友情链接',
-      desc: '每项包含名称、头像、地址与描述；删除时整项会注释保留在 src/config.ts 里，取消注释即可恢复',
+      title: t('config.friendsSectionTitle'),
+      desc: t('config.friendsSectionDesc'),
       kind: 'friendLinks',
     },
   ]
@@ -437,20 +493,20 @@ function buildSections(values: ConfigValues): SectionDef[] {
       const base = ['i18nConfig', 'translations', lang, 'Cover']
       fields.push({
         path: [...base, 'title', page.key],
-        label: `标题 ${page.key}.title`,
-        group: page.label,
+        label: t('config.coverTitleLabel', { key: page.key }),
+        group: page.label(),
       })
       fields.push({
         path: [...base, 'subTitle', page.key],
-        label: `副标题 ${page.key}.subTitle`,
-        group: page.label,
-        hint: page.key === 'archive' ? '支持 {count} 占位符' : undefined,
+        label: t('config.coverSubtitleLabel', { key: page.key }),
+        group: page.label(),
+        hint: page.key === 'archive' ? t('config.coverArchiveHint') : undefined,
       })
     }
     sections.push({
       id: `cover-${lang}`,
-      title: `Cover 文案 · ${lang}`,
-      desc: '各页面的大标题与副标题；改完需重新构建博客',
+      title: t('config.coverSectionTitle', { lang }),
+      desc: t('config.coverSectionDesc'),
       fields,
     })
   }
@@ -477,17 +533,29 @@ export async function renderConfig(root: HTMLElement) {
     saving: false,
     removedLinks: [],
     toc: createConfigToc(),
+    query: '',
+    tocSections: [],
+    main: null,
   }
   tagLinkOrigins(state)
   state.snapshot = snapshotOf(state)
 
-  const badge = el('span', { class: 'dirty-badge', hidden: true }, ['● 未保存'])
+  // 切换语言前拦下未保存的改动：保存或重新加载后才能切
+  const removeLocaleGuard = onBeforeLocaleChange(() => {
+    if (state.dirty) {
+      toast(t('config.saveBeforeSwitchLanguage'), 'error')
+      return false
+    }
+    return true
+  })
+
+  const badge = el('span', { class: 'dirty-badge', hidden: true }, [t('config.unsavedBadge')])
   const main = el('main', { class: 'cms-main cms-config' })
 
   const saveBtn = el('button', { class: 'btn btn-primary', onclick: () => doSave(state, main, badge) }, [
-    '保存配置',
+    t('config.save'),
   ])
-  const reloadBtn = el('button', { class: 'btn', onclick: () => doReload(state, main, badge) }, ['重新加载'])
+  const reloadBtn = el('button', { class: 'btn', onclick: () => doReload(state, main, badge) }, [t('config.reload')])
 
   root.append(
     pageHeader('config', el('div', { class: 'editor-actions' }, [badge, reloadBtn, saveBtn])),
@@ -514,6 +582,7 @@ export async function renderConfig(root: HTMLElement) {
   ;(root as HTMLElement & { __cleanup?: () => void }).__cleanup = () => {
     document.removeEventListener('keydown', onKey)
     window.removeEventListener('beforeunload', onBeforeUnload)
+    removeLocaleGuard()
     state.toc.destroy()
   }
 }
@@ -523,11 +592,54 @@ export async function renderConfig(root: HTMLElement) {
 function renderBody(main: HTMLElement, state: ConfigState, badge: HTMLElement) {
   const scrollY = window.scrollY
   main.innerHTML = ''
+  state.main = main
+  const intro = t('config.intro', { path: '\u0000' }).split('\u0000')
+  const searchInput = el('input', {
+    class: 'input cfg-search-input',
+    id: 'cfg-search-input',
+    type: 'search',
+    placeholder: t('config.searchPlaceholder'),
+    'aria-label': t('config.searchLabel'),
+    value: state.query,
+    autocomplete: 'off',
+    spellcheck: false,
+  }) as HTMLInputElement
+  const searchClear = el('button', {
+    class: 'cfg-search-clear',
+    type: 'button',
+    title: t('config.searchClear'),
+    'aria-label': t('config.searchClear'),
+    hidden: !state.query,
+  }, ['×'])
+  const searchCount = el('span', { class: 'cfg-search-count' })
+  searchInput.addEventListener('input', () => {
+    state.query = searchInput.value
+    applyConfigSearch(state)
+  })
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && searchInput.value) {
+      e.preventDefault()
+      searchInput.value = ''
+      state.query = ''
+      applyConfigSearch(state)
+    }
+  })
+  searchClear.addEventListener('click', () => {
+    searchInput.value = ''
+    state.query = ''
+    applyConfigSearch(state)
+    searchInput.focus()
+  })
+  const searchBar = el('div', { class: 'cfg-search' }, [
+    el('div', { class: 'cfg-search-box' }, [searchInput, searchClear]),
+    searchCount,
+  ])
+  main.append(searchBar)
   main.append(
     el('div', { class: 'cfg-intro' }, [
-      '配置文件 ',
+      intro[0],
       el('code', {}, ['src/config.ts']),
-      '：修改后点击右上角「保存配置」写回文件（只改写改动过的字段，注释与排版保持不变）。',
+      intro[1] ?? '',
     ]),
   )
   const sections = buildSections(state.values)
@@ -535,37 +647,113 @@ function renderBody(main: HTMLElement, state: ConfigState, badge: HTMLElement) {
     main.append(renderSection(section, state, main, badge))
   }
   main.append(renderSource(state))
-  // 有 showWhen 的字段（如 memos.options）按当前 provider 决定显隐
+  state.tocSections = sections.map((s) => ({ id: s.id, title: s.title }))
+  // 有 showWhen 的字段（如开关的从属配置项）按当前条件决定显隐；有搜索词时一起过滤
   syncFieldVisibility(state)
-  // 悬浮目录栏跟着分区列表走（保存 / 重新加载 / 改了语种都会重建表单）
-  state.toc.setSections(sections.map((s) => ({ id: s.id, title: s.title })))
   window.scrollTo(0, scrollY)
 }
 
-// 字段是否应该显示：showWhen 为空时永远显示，否则比较目标路径的当前值
-function fieldVisible(field: FieldDef, state: ConfigState): boolean {
-  if (!field.showWhen) return true
-  return String(getByPath(state.values, field.showWhen.path) ?? '') === field.showWhen.equals
+function showConditions(field: FieldDef): ShowCondition[] {
+  if (!field.showWhen) return []
+  return Array.isArray(field.showWhen) ? field.showWhen : [field.showWhen]
+}
+
+// showWhen 可以是一个条件，也可以是必须同时满足的多个条件
+function conditionsMet(conditions: ShowCondition[], values: ConfigValues): boolean {
+  return conditions.every(
+    (condition) => String(getByPath(values, condition.path) ?? '') === condition.equals,
+  )
 }
 
 // 把 showWhen 写成 data 属性，供改值时原地切换（不用整页重建，不丢焦点）
 function applyShowWhen(node: HTMLElement, field: FieldDef, state: ConfigState) {
-  if (!field.showWhen) return
-  node.dataset.showPath = JSON.stringify(field.showWhen.path)
-  node.dataset.showEquals = field.showWhen.equals
-  node.hidden = !fieldVisible(field, state)
+  const conditions = showConditions(field)
+  if (!conditions.length) return
+  node.dataset.showWhen = JSON.stringify(conditions)
+  node.hidden = !conditionsMet(conditions, state.values)
 }
 
 function syncFieldVisibility(state: ConfigState) {
-  document.querySelectorAll<HTMLElement>('.cfg-row[data-show-path]').forEach((node) => {
-    let path: (string | number)[] = []
-    try {
-      path = JSON.parse(node.dataset.showPath || '[]')
-    } catch {
+  applyConfigSearch(state)
+}
+
+// 搜索前的 showWhen 约束：由于中文全角空格等输入，按 dataset 里记录的条件重新判断
+function rowAllowedByShowWhen(node: HTMLElement, state: ConfigState): boolean {
+  if (!node.dataset.showWhen) return true
+  let conditions: ShowCondition[] = []
+  try {
+    conditions = JSON.parse(node.dataset.showWhen || '[]')
+  } catch {
+    return true
+  }
+  return conditionsMet(conditions, state.values)
+}
+
+// 按关键词过滤配置字段（匹配标签 / 说明 / 配置键 / 分组 / 分区标题），联动右侧目录与匹配计数
+function applyConfigSearch(state: ConfigState) {
+  const main = state.main
+  if (!main) return
+  const needle = state.query.trim().toLowerCase()
+  const searching = !!needle
+  const countEl = main.querySelector<HTMLElement>('.cfg-search-count')
+  const clearBtn = main.querySelector<HTMLElement>('.cfg-search-clear')
+  if (clearBtn) clearBtn.hidden = !state.query
+  let matches = 0
+  const visibleSections: { id: string; title: string }[] = []
+  main.querySelectorAll<HTMLElement>('.cfg-section').forEach((section) => {
+    const isSource = section.classList.contains('cfg-source-panel')
+    if (isSource) {
+      section.hidden = searching
       return
     }
-    node.hidden = String(getByPath(state.values, path) ?? '') !== (node.dataset.showEquals ?? '')
+    const headText = (section.querySelector('.cfg-section-head')?.textContent || '').toLowerCase()
+    const sectionMatch = searching && headText.includes(needle)
+    let sectionVisible = false
+    section.querySelectorAll<HTMLElement>('.cfg-row').forEach((row) => {
+      const showOk = rowAllowedByShowWhen(row, state)
+      const match = !searching || sectionMatch || (row.dataset.search || '').includes(needle)
+      row.hidden = !showOk || !match
+      if (!row.hidden) matches += 1
+    })
+    section.querySelectorAll<HTMLElement>('.cfg-link-row').forEach((row) => {
+      const parts: string[] = []
+      row.querySelectorAll<HTMLInputElement>('input').forEach((input) => {
+        parts.push(input.value, input.placeholder)
+      })
+      const hay = parts.join(' ').toLowerCase()
+      const match = !searching || sectionMatch || hay.includes(needle)
+      row.hidden = !match
+      if (!row.hidden) matches += 1
+    })
+    section.querySelectorAll<HTMLElement>('.cfg-group-title').forEach((title) => {
+      let node = title.nextElementSibling
+      let show = false
+      while (node && !node.classList.contains('cfg-group-title')) {
+        if (node.classList.contains('cfg-row') && !(node as HTMLElement).hidden) {
+          show = true
+          break
+        }
+        node = node.nextElementSibling
+      }
+      title.hidden = searching && !show
+    })
+    const visibleRows = section.querySelectorAll<HTMLElement>('.cfg-row:not([hidden]), .cfg-link-row:not([hidden])').length
+    sectionVisible = !searching || visibleRows > 0 || (sectionMatch && section.querySelectorAll('.cfg-row, .cfg-link-row').length === 0)
+    section.hidden = !sectionVisible
+    if (sectionVisible) {
+      const id = section.id.replace(/^cfg-/, '')
+      const tocSection = state.tocSections.find((item) => item.id === id)
+      if (tocSection) visibleSections.push(tocSection)
+    }
   })
+  if (countEl) {
+    countEl.textContent = searching
+      ? matches > 0
+        ? t('config.searchCount', { count: matches })
+        : t('config.searchEmpty')
+      : ''
+  }
+  state.toc.setSections(searching ? visibleSections : state.tocSections)
 }
 
 function renderSection(
@@ -589,17 +777,24 @@ function renderSection(
 }
 
 // 「目录最大层级 toc.depth」：把结尾的配置键拆成等宽小标签，标题本身只留中文。
-// 只认小写开头的键（toc.depth / pageSize），所以 "启用 Expressive Code" 里的 Code 不会被拆开。
-function labelParts(label: string): (string | HTMLElement)[] {
-  const matched = /^(.*\S)\s+([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*)$/.exec(label)
+// 结尾词必须出现在字段路径里（toc.depth / LQIP / PhotoSwipe / themeReveal），
+// 这样 "启用 Expressive Code" 里的 Code 和普通英文词不会被误认成配置键。
+function labelParts(label: string, path: (string | number)[]): (string | HTMLElement)[] {
+  const matched = /^(.*\S)\s+([A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)*)$/.exec(label)
   if (!matched) return [label]
+  const parts = matched[2].split('.')
+  const segments = path.map(String)
+  const isKey = segments.some((_, index) =>
+    parts.every((part, offset) => segments[index + offset] === part),
+  )
+  if (!isKey) return [label]
   return [matched[1], el('code', { class: 'cfg-key' }, [matched[2]])]
 }
 
 // 一行的左侧：标题（主文字色）+ 一句说明（灰）；detail 是省略掉的完整说明，悬停可见
 function renderRowInfo(field: FieldDef): HTMLElement {
   return el('div', { class: 'cfg-row-info' }, [
-    el('div', { class: 'cfg-label' }, labelParts(field.label)),
+    el('div', { class: 'cfg-label' }, labelParts(field.label, field.path)),
     field.hint ? el('div', { class: 'cfg-hint', title: field.detail }, [field.hint]) : null,
   ])
 }
@@ -634,6 +829,13 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
     markDirty(state, badge)
     syncFieldVisibility(state)
   }
+  const tagSearch = (row: HTMLElement) => {
+    row.dataset.search = [field.label, field.hint, field.detail, field.group, field.path.join('.')]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    return row
+  }
 
   if (field.type === 'bool') {
     // 整行都是 <label>：点标题、点开关都能切换（控件本身不再套一层 label）
@@ -649,6 +851,7 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
         ),
       ]),
     ])
+    tagSearch(wrapper)
     applyShowWhen(wrapper, field, state)
     return wrapper
   }
@@ -722,7 +925,7 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
           // 配置里写的是 /xxx（public 下的路径），所以只列 public 图片
           scopes: ['public'],
           multiple: false,
-          title: '选择图片',
+          title: t('config.pickImageTitle'),
           onPick: (picked) => {
             const ref = picked[0]?.ref ?? ''
             // 输入框是非受控的（只监听 oninput），选图后得自己把值写回去
@@ -731,13 +934,14 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
           },
         })
       },
-    }, ['从媒体库选图'])
+    }, [t('config.pickFromMedia')])
     const wrapper = el('div', { class: 'cfg-row' + (field.wide ? ' wide' : '') }, [
       renderRowInfo(field),
       el('div', { class: 'cfg-row-control' }, [
         el('div', { class: 'cfg-media-row' }, [control, pickBtn]),
       ]),
     ])
+    tagSearch(wrapper)
     applyShowWhen(wrapper, field, state)
     return wrapper
   }
@@ -746,6 +950,7 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
     renderRowInfo(field),
     el('div', { class: 'cfg-row-control' }, [control]),
   ])
+  tagSearch(wrapper)
   applyShowWhen(wrapper, field, state)
   return wrapper
 }
@@ -783,27 +988,27 @@ function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLEle
   const rows = list.map((item, index) =>
     el('div', { class: 'cfg-link-row' }, [
       el('div', { class: 'cfg-link-fields' }, [
-        linkInput(item, 'name', '名称', state, badge),
-        linkInput(item, 'url', '主页地址', state, badge, true),
-        linkInput(item, 'avatar', '头像地址', state, badge, true),
-        linkInput(item, 'description', '描述', state, badge),
+        linkInput(item, 'name', t('config.linkName'), state, badge),
+        linkInput(item, 'url', t('config.linkUrl'), state, badge, true),
+        linkInput(item, 'avatar', t('config.linkAvatar'), state, badge, true),
+        linkInput(item, 'description', t('config.linkDescription'), state, badge),
       ]),
       el('div', { class: 'cfg-link-actions' }, [
         el('button', {
           class: 'row-act',
-          title: '上移',
+          title: t('config.linkMoveUp'),
           disabled: index === 0,
           onclick: () => moveLink(state, index, -1, main, badge),
         }, ['↑']),
         el('button', {
           class: 'row-act',
-          title: '下移',
+          title: t('config.linkMoveDown'),
           disabled: index === list.length - 1,
           onclick: () => moveLink(state, index, 1, main, badge),
         }, ['↓']),
         el('button', {
           class: 'row-act row-act-danger',
-          title: '删除（在 config.ts 里注释保留）',
+          title: t('config.linkRemove'),
           onclick: () => removeLink(state, index, main, badge),
         }, ['✕']),
       ]),
@@ -813,13 +1018,13 @@ function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLEle
   return el('div', { class: 'cfg-links' }, [
     list.length ? el('div', { class: 'cfg-links-head' }, [
       el('div', { class: 'cfg-link-fields' }, [
-        el('span', {}, ['名称']),
-        el('span', {}, ['主页地址']),
-        el('span', {}, ['头像地址']),
-        el('span', {}, ['描述']),
+        el('span', {}, [t('config.linkName')]),
+        el('span', {}, [t('config.linkUrl')]),
+        el('span', {}, [t('config.linkAvatar')]),
+        el('span', {}, [t('config.linkDescription')]),
       ]),
-      el('span', { class: 'cfg-link-actions cfg-link-actions-head' }, ['操作']),
-    ]) : el('div', { class: 'panel-empty' }, ['暂无友链']),
+      el('span', { class: 'cfg-link-actions cfg-link-actions-head' }, [t('config.linkActions')]),
+    ]) : el('div', { class: 'panel-empty' }, [t('config.linkEmpty')]),
     ...rows,
     el('button', {
       class: 'btn btn-sm',
@@ -828,7 +1033,7 @@ function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLEle
         markDirty(state, badge)
         renderBody(main, state, badge)
       },
-    }, ['＋ 添加友链']),
+    }, [t('config.linkAdd')]),
   ])
 }
 
@@ -864,11 +1069,8 @@ function moveLink(state: ConfigState, index: number, delta: number, main: HTMLEl
 function removeLink(state: ConfigState, index: number, main: HTMLElement, badge: HTMLElement) {
   const list = state.values.friendLinkConfig as FriendLinkItem[]
   const item = list[index]
-  const name = item?.name || `第 ${index + 1} 项`
-  const ok = window.confirm(
-    `确定删除友链「${name}」？\n\n` +
-      '它会整段注释保留在 src/config.ts 里（内容不删除），以后取消注释即可恢复。',
-  )
+  const name = item?.name || t('config.removeLinkNameFallback', { index: index + 1 })
+  const ok = window.confirm(t('config.removeLinkConfirm', { name }))
   if (!ok) return
   // 文件里已有的项记下原文下标，保存时交给服务端注释掉；本次新加、还没保存过的项直接丢弃
   const origin = (item as any)?.[LINK_ORIGIN]
@@ -885,7 +1087,7 @@ function renderSource(state: ConfigState): HTMLElement {
   const panel = el('section', { class: 'panel cfg-section cfg-source-panel collapsed' }, [
     el('button', { class: 'form-toggle', onclick: () => panel.classList.toggle('collapsed') }, [
       el('span', { class: 'form-toggle-icon' }, ['<>']),
-      el('span', { class: 'form-toggle-text' }, ['查看文件源码（只读）']),
+      el('span', { class: 'form-toggle-text' }, [t('config.sourceToggle')]),
       el('span', { class: 'form-toggle-arrow' }, ['▾']),
     ]),
     pre,
@@ -920,10 +1122,10 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
       .catch(() => null)
     toast(
       res.changed === false
-        ? '没有需要保存的改动'
+        ? t('config.toastNoChanges')
         : removed
-          ? `配置已保存到 src/config.ts（${removed} 项友链已注释保留）`
-          : '配置已保存到 src/config.ts',
+          ? t('config.toastSavedRemoved', { count: removed })
+          : t('config.toastSaved'),
     )
   } catch (e) {
     toast((e as Error).message, 'error')
@@ -933,7 +1135,7 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
 }
 
 async function doReload(state: ConfigState, main: HTMLElement, badge: HTMLElement) {
-  if (state.dirty && !window.confirm('有未保存的改动，重新加载将丢弃这些改动，继续？')) return
+  if (state.dirty && !window.confirm(t('config.reloadConfirm'))) return
   try {
     const doc = await api.getConfig()
     state.values = doc.values || {}
@@ -944,7 +1146,7 @@ async function doReload(state: ConfigState, main: HTMLElement, badge: HTMLElemen
     state.dirty = false
     badge.hidden = true
     renderBody(main, state, badge)
-    toast('已重新加载')
+    toast(t('config.reloaded'))
   } catch (e) {
     toast((e as Error).message, 'error')
   }

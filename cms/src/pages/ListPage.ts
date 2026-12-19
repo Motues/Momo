@@ -6,6 +6,7 @@ import { createSelect, type SelectControl } from '../select'
 import { toast } from '../ui'
 import { pageHeader } from './header'
 import { openNewModal } from './new-article'
+import { t } from '../i18n'
 
 type ViewMode = 'card' | 'table'
 
@@ -120,7 +121,7 @@ export async function renderList(root: HTMLElement) {
   const selectAllBox = el('input', {
     type: 'checkbox',
     id: 'select-all',
-    'aria-label': '全选当前筛选结果',
+    'aria-label': t('list.selectAllAria'),
   })
 
   const batchToggle = el('button', {
@@ -128,16 +129,16 @@ export async function renderList(root: HTMLElement) {
     id: 'batch-toggle',
     type: 'button',
     'aria-pressed': 'false',
-    title: '开启批量操作',
+    title: t('list.enableBatchTitle'),
     onclick: () => setBatchMode(!state.batchMode),
-  }, ['批量操作'])
+  }, [t('list.batchAction')])
 
   // 批量分类用哨兵值：选完一次后会复位到它，才能再次选择「未分类」（值为空串）
   const CATEGORY_NONE = '__none__'
   const batchCategory: SelectControl = createSelect({
     id: 'batch-category',
-    title: '批量修改分类',
-    options: [{ value: CATEGORY_NONE, label: '批量设置分类…' }],
+    title: t('list.batchCategoryTitle'),
+    options: [{ value: CATEGORY_NONE, label: t('list.batchCategoryPlaceholder') }],
     value: CATEGORY_NONE,
     onChange: (value: string) => {
       if (value === CATEGORY_NONE) return
@@ -160,34 +161,34 @@ export async function renderList(root: HTMLElement) {
   }
 
   const batchBar = el('div', { class: 'batch-bar', id: 'batch-bar', hidden: true }, [
-    el('span', { class: 'batch-title' }, ['批量操作']),
+    el('span', { class: 'batch-title' }, [t('list.batchAction')]),
     batchCount,
-    el('label', { class: 'select-all', title: '全选当前筛选结果' }, [
+    el('label', { class: 'select-all', title: t('list.selectAllAria') }, [
       selectAllBox,
-      el('span', {}, ['全选']),
+      el('span', {}, [t('list.selectAll')]),
     ]),
     el('button', {
       class: 'btn btn-sm',
       id: 'batch-clear',
       type: 'button',
       onclick: () => clearSelection(),
-    }, ['清空']),
+    }, [t('list.clear')]),
     el('span', { class: 'batch-sep' }),
     batchCategory,
-    batchButton('置顶', 'pin'),
-    batchButton('取消置顶', 'unpin'),
-    batchButton('设为草稿', 'draft'),
-    batchButton('发布', 'publish'),
+    batchButton(t('list.pin'), 'pin'),
+    batchButton(t('list.unpin'), 'unpin'),
+    batchButton(t('list.setDraft'), 'draft'),
+    batchButton(t('list.publish'), 'publish'),
     el('span', { class: 'batch-sep' }),
-    batchButton('导出 Markdown', 'export'),
-    batchButton('批量删除', 'delete', 'btn-danger'),
+    batchButton(t('list.exportMarkdown'), 'export'),
+    batchButton(t('list.batchDelete'), 'delete', 'btn-danger'),
   ])
 
   root.append(
     pageHeader(
       'list',
       el('button', { class: 'btn btn-primary', id: 'btn-new', onclick: () => openNewModal(root, state.categories) }, [
-        '＋ 新建文章',
+        t('list.newPost'),
       ]),
     ),
     el('main', { class: 'cms-main' }, [
@@ -195,7 +196,7 @@ export async function renderList(root: HTMLElement) {
         el('input', {
           class: 'input input-search',
           type: 'search',
-          placeholder: '搜索标题 / 描述 / 路径 / 分类…',
+          placeholder: t('list.searchPlaceholder'),
           value: state.q,
           oninput: (e: Event) => {
             state.q = (e.target as HTMLInputElement).value
@@ -206,7 +207,7 @@ export async function renderList(root: HTMLElement) {
         createSelect({
           id: 'filter-category',
           // 先占位再等 /api/meta 填真实分类，避免加载完成前宽度跳一下
-          options: [{ value: '', label: '全部分类' }],
+          options: [{ value: '', label: t('list.allCategories') }],
           onChange: (v: string) => {
             state.category = v
             saveFilters(state)
@@ -217,9 +218,9 @@ export async function renderList(root: HTMLElement) {
           id: 'filter-draft',
           value: state.draft,
           options: [
-            { value: 'all', label: '全部状态' },
-            { value: 'published', label: '已发布' },
-            { value: 'drafts', label: '草稿' },
+            { value: 'all', label: t('list.allStatus') },
+            { value: 'published', label: t('list.published') },
+            { value: 'drafts', label: t('list.drafts') },
           ],
           onChange: (v: string) => {
             state.draft = v
@@ -229,17 +230,17 @@ export async function renderList(root: HTMLElement) {
         }),
         createSelect({
           id: 'sort-by',
-          title: '排序方式',
+          title: t('list.sortTitle'),
           value: state.sort,
           options: [
-            { value: 'default', label: '默认（置顶+日期）' },
-            { value: 'date-desc', label: '发布日期 新→旧' },
-            { value: 'date-asc', label: '发布日期 旧→新' },
-            { value: 'title-asc', label: '标题 A→Z' },
-            { value: 'title-desc', label: '标题 Z→A' },
-            { value: 'path-asc', label: '路径 A→Z' },
-            { value: 'path-desc', label: '路径 Z→A' },
-            { value: 'category-asc', label: '分类 A→Z' },
+            { value: 'default', label: t('list.sortDefault') },
+            { value: 'date-desc', label: t('list.sortDateDesc') },
+            { value: 'date-asc', label: t('list.sortDateAsc') },
+            { value: 'title-asc', label: t('list.sortTitleAsc') },
+            { value: 'title-desc', label: t('list.sortTitleDesc') },
+            { value: 'path-asc', label: t('list.sortPathAsc') },
+            { value: 'path-desc', label: t('list.sortPathDesc') },
+            { value: 'category-asc', label: t('list.sortCategoryAsc') },
           ],
           onChange: (v: string) => {
             state.sort = v
@@ -247,17 +248,17 @@ export async function renderList(root: HTMLElement) {
             renderListItems(state.articles)
           },
         }),
-        el('div', { class: 'view-toggle', role: 'group', title: '切换视图模式' }, [
+        el('div', { class: 'view-toggle', role: 'group', title: t('list.viewToggleTitle') }, [
           el('button', {
             class: 'view-btn' + (state.view === 'card' ? ' active' : ''),
             id: 'view-card',
             onclick: () => setView('card'),
-          }, ['卡片']),
+          }, [t('list.viewCard')]),
           el('button', {
             class: 'view-btn' + (state.view === 'table' ? ' active' : ''),
             id: 'view-table',
             onclick: () => setView('table'),
-          }, ['表格']),
+          }, [t('list.viewTable')]),
         ]),
         batchToggle,
         el('span', { class: 'cms-count', id: 'count' }),
@@ -266,7 +267,7 @@ export async function renderList(root: HTMLElement) {
       batchErrors,
       el('div', { class: 'article-list' + (state.view === 'table' ? ' is-table' : ''), id: 'article-list' }),
       el('div', { class: 'cms-empty', id: 'empty', hidden: true }, [
-        '暂无文章，点击右上角「新建文章」开始创作',
+        t('list.empty'),
       ]),
     ]),
   )
@@ -298,10 +299,10 @@ export async function renderList(root: HTMLElement) {
     if (state.batchMode === on) return
     state.batchMode = on
     if (!on) clearSelection()
-    batchToggle.textContent = on ? '退出批量' : '批量操作'
+    batchToggle.textContent = on ? t('list.exitBatch') : t('list.batchAction')
     batchToggle.classList.toggle('is-active', on)
     batchToggle.setAttribute('aria-pressed', String(on))
-    batchToggle.title = on ? '退出批量操作' : '开启批量操作'
+    batchToggle.title = on ? t('list.exitBatchTitle') : t('list.enableBatchTitle')
     renderListItems(state.articles)
   }
 
@@ -357,7 +358,7 @@ export async function renderList(root: HTMLElement) {
 
   function updateBatchUi() {
     const count = state.selected.size
-    batchCount.textContent = `已选 ${count} 篇`
+    batchCount.textContent = t('list.selectedCount', { count })
     batchBar.hidden = !state.batchMode
     if (!state.batchMode || count === 0) batchErrors.hidden = true
     syncBatchButtons()
@@ -405,10 +406,10 @@ export async function renderList(root: HTMLElement) {
   function showBatchErrors(failed: { path: string; error: string }[]) {
     batchErrors.textContent = ''
     batchErrors.append(
-      el('div', { class: 'batch-errors-title' }, [`${failed.length} 项操作失败（失败项保持选中，可重试）：`]),
+      el('div', { class: 'batch-errors-title' }, [t('list.batchFailedTitle', { count: failed.length })]),
     )
     for (const item of failed) {
-      batchErrors.append(el('div', { class: 'batch-error-row' }, [`${item.path}：${item.error}`]))
+      batchErrors.append(el('div', { class: 'batch-error-row' }, [t('list.batchErrorRow', { path: item.path, error: item.error })]))
     }
     batchErrors.hidden = false
   }
@@ -430,14 +431,14 @@ export async function renderList(root: HTMLElement) {
       document.body.append(a)
       a.click()
       a.remove()
-      toast(`正在导出 ${paths.length} 篇文章…`)
+      toast(t('list.exporting', { count: paths.length }))
       return
     }
 
     if (action === 'delete') {
       if (
         !window.confirm(
-          `确定删除选中的 ${paths.length} 篇文章？\n将删除各自的整个文件夹及所有语言版本，不可恢复。`,
+          t('list.confirmBatchDelete', { count: paths.length }),
         )
       ) {
         return
@@ -459,9 +460,9 @@ export async function renderList(root: HTMLElement) {
       setBatchBusy(false)
       if (failed.length) {
         showBatchErrors(failed)
-        toast(`成功 ${ok} 篇，失败 ${failed.length} 篇`, 'error')
+        toast(t('list.batchPartial', { ok, failed: failed.length }), 'error')
       } else {
-        toast(`已删除 ${ok} 篇`)
+        toast(t('list.batchDeletedOk', { count: ok }))
       }
       await reload()
       updateBatchUi()
@@ -475,7 +476,7 @@ export async function renderList(root: HTMLElement) {
       const failed = res.failed || []
       if (failed.length) {
         showBatchErrors(failed)
-        toast(`成功 ${res.ok} 篇，失败 ${failed.length} 篇`, 'error')
+        toast(t('list.batchPartial', { ok: res.ok, failed: failed.length }), 'error')
         // 成功的路径移出选中集合，失败项保持选中方便重试
         const failedPaths = new Set(failed.map((f) => f.path))
         state.selected = new Set(paths.filter((p) => failedPaths.has(p)))
@@ -483,9 +484,9 @@ export async function renderList(root: HTMLElement) {
         const label =
           action === 'category'
             ? value
-              ? `已把 ${res.ok} 篇改为「${value}」`
-              : `已把 ${res.ok} 篇设为未分类`
-            : `已更新 ${res.ok} 篇`
+              ? t('list.batchCategoryChanged', { count: res.ok, value })
+              : t('list.batchCategoryCleared', { count: res.ok })
+            : t('list.batchUpdated', { count: res.ok })
         toast(label)
         state.selected.clear()
         batchErrors.hidden = true
@@ -510,7 +511,7 @@ export async function renderList(root: HTMLElement) {
     listEl.innerHTML = ''
     listEl.classList.toggle('is-batch', state.batchMode)
     emptyEl.hidden = sorted.length > 0
-    countEl.textContent = `共 ${sorted.length} 篇`
+    countEl.textContent = t('list.totalCount', { count: sorted.length })
 
     const ui: ListUi = {
       batchMode: state.batchMode,
@@ -535,7 +536,7 @@ export async function renderList(root: HTMLElement) {
       state.categories = meta.categories.map((c) => c.name)
       const sel = root.querySelector('#filter-category') as SelectControl | null
       sel?.setOptions([
-        { value: '', label: '全部分类' },
+        { value: '', label: t('list.allCategories') },
         ...meta.categories.map((c) => ({ value: c.name, label: `${c.name} (${c.count})` })),
       ], state.category)
       // 上次选中的分类可能已被删掉 / 改名：下拉归一化到「全部分类」后同步 state 并重新拉列表
@@ -547,8 +548,8 @@ export async function renderList(root: HTMLElement) {
       }
       batchCategory.setOptions(
         [
-          { value: CATEGORY_NONE, label: '批量设置分类…' },
-          { value: '', label: '未分类' },
+          { value: CATEGORY_NONE, label: t('list.batchCategoryPlaceholder') },
+          { value: '', label: t('list.uncategorized') },
           ...meta.categories.map((c) => ({ value: c.name, label: c.name })),
         ],
         CATEGORY_NONE,
@@ -630,9 +631,9 @@ function sortArticles(articles: ArticleSummary[], sort: string): ArticleSummary[
 
 function articleCard(a: ArticleSummary, ui: ListUi) {
   const badges: (HTMLElement | string)[] = []
-  if (a.draft) badges.push(el('span', { class: 'badge badge-draft' }, ['草稿']))
-  if (a.private) badges.push(el('span', { class: 'badge badge-private' }, ['私密']))
-  if (a.pinTop) badges.push(el('span', { class: 'badge badge-pin' }, ['置顶']))
+  if (a.draft) badges.push(el('span', { class: 'badge badge-draft' }, [t('list.badgeDraft')]))
+  if (a.private) badges.push(el('span', { class: 'badge badge-private' }, [t('list.badgePrivate')]))
+  if (a.pinTop) badges.push(el('span', { class: 'badge badge-pin' }, [t('list.badgePinned')]))
   for (const lang of a.langs) badges.push(el('span', { class: 'badge badge-lang' }, [lang]))
 
   // 多选框只在批量模式下渲染；平时卡片保持原有的 16px 内边距
@@ -641,7 +642,7 @@ function articleCard(a: ArticleSummary, ui: ListUi) {
         type: 'checkbox',
         class: 'card-check',
         checked: ui.isSelected(a.path),
-        'aria-label': `选择 ${a.title || a.path}`,
+        'aria-label': t('list.selectPostAria', { title: a.title || a.path }),
         onclick: (e: Event) => e.stopPropagation(),
         onchange: (e: Event) => ui.toggle(a.path, (e.target as HTMLInputElement).checked),
       })
@@ -689,15 +690,15 @@ function articleCard(a: ArticleSummary, ui: ListUi) {
 // ---------------- 表格视图 ----------------
 
 // 列定义：min/max 为列宽自适应时的下限与上限（px），列宽由 fitTableColumns 按内容分配
-const TABLE_COLUMNS: { key: string; label: string; min: number; max: number }[] = [
-  { key: 'select', label: '', min: 44, max: 44 },
-  { key: 'title', label: '标题', min: 200, max: 520 },
-  { key: 'category', label: '分类', min: 88, max: 160 },
-  { key: 'status', label: '状态', min: 104, max: 132 },
-  { key: 'langs', label: '语言', min: 106, max: 150 },
-  { key: 'date', label: '日期', min: 96, max: 124 },
-  { key: 'path', label: '路径', min: 150, max: 340 },
-  { key: 'actions', label: '操作', min: 110, max: 118 },
+const TABLE_COLUMNS: { key: string; label: () => string; min: number; max: number }[] = [
+  { key: 'select', label: () => '', min: 44, max: 44 },
+  { key: 'title', label: () => t('list.colTitle'), min: 200, max: 520 },
+  { key: 'category', label: () => t('list.colCategory'), min: 88, max: 160 },
+  { key: 'status', label: () => t('list.colStatus'), min: 104, max: 132 },
+  { key: 'langs', label: () => t('list.colLangs'), min: 106, max: 150 },
+  { key: 'date', label: () => t('list.colDate'), min: 96, max: 124 },
+  { key: 'path', label: () => t('list.colPath'), min: 150, max: 340 },
+  { key: 'actions', label: () => t('list.colActions'), min: 110, max: 118 },
 ]
 
 // 批量模式下才有多选列；列宽分配必须跟着同一份列定义走
@@ -710,7 +711,7 @@ function articleTable(articles: ArticleSummary[], onChanged: () => void, ui: Lis
   const selectAll = el('input', {
     type: 'checkbox',
     id: 'table-select-all',
-    'aria-label': '全选当前筛选结果',
+    'aria-label': t('list.selectAllAria'),
     checked: ui.allSelected(),
     indeterminate: ui.someSelected() && !ui.allSelected(),
     onchange: (e: Event) => ui.toggleAll((e.target as HTMLInputElement).checked),
@@ -723,8 +724,8 @@ function articleTable(articles: ArticleSummary[], onChanged: () => void, ui: Lis
       el('tr', {}, columns.map((c) => {
         if (c.key === 'select') return el('th', { class: 'select-col' }, [selectAll])
         return c.key === 'actions'
-          ? el('th', { class: 'actions' }, [c.label])
-          : el('th', {}, [c.label])
+          ? el('th', { class: 'actions' }, [c.label()])
+          : el('th', {}, [c.label()])
       })),
     ]),
     tbody,
@@ -785,9 +786,9 @@ function fitTableColumns(wrap: HTMLElement, columns = TABLE_COLUMNS) {
 
 function articleRow(a: ArticleSummary, onChanged: () => void, ui: ListUi) {
   const badges: (HTMLElement | string)[] = []
-  if (a.draft) badges.push(el('span', { class: 'badge badge-draft' }, ['草稿']))
-  if (a.private) badges.push(el('span', { class: 'badge badge-private' }, ['私密']))
-  if (a.pinTop) badges.push(el('span', { class: 'badge badge-pin' }, ['置顶']))
+  if (a.draft) badges.push(el('span', { class: 'badge badge-draft' }, [t('list.badgeDraft')]))
+  if (a.private) badges.push(el('span', { class: 'badge badge-private' }, [t('list.badgePrivate')]))
+  if (a.pinTop) badges.push(el('span', { class: 'badge badge-pin' }, [t('list.badgePinned')]))
   const langs = a.langs.map((l) => el('span', { class: 'badge badge-lang' }, [l]))
 
   const check = ui.batchMode
@@ -795,7 +796,7 @@ function articleRow(a: ArticleSummary, onChanged: () => void, ui: ListUi) {
         type: 'checkbox',
         class: 'row-check',
         checked: ui.isSelected(a.path),
-        'aria-label': `选择 ${a.title || a.path}`,
+        'aria-label': t('list.selectPostAria', { title: a.title || a.path }),
         onclick: (e: Event) => e.stopPropagation(),
         onchange: (e: Event) => ui.toggle(a.path, (e.target as HTMLInputElement).checked),
       })
@@ -805,7 +806,7 @@ function articleRow(a: ArticleSummary, onChanged: () => void, ui: ListUi) {
     class: 'article-table-row' + (ui.isSelected(a.path) ? ' is-selected' : ''),
     role: 'link',
     tabindex: '0',
-    title: `编辑 ${a.path}`,
+    title: t('list.editPostTitle', { path: a.path }),
     'data-path': a.path,
     // 批量模式下点整行是「选中」；平时才是打开编辑器
     onclick: () => {
@@ -839,19 +840,19 @@ function articleRow(a: ArticleSummary, onChanged: () => void, ui: ListUi) {
 function actionsCell(a: ArticleSummary, onChanged: () => void) {
   const pinBtn = rowActionBtn(
     '<path d="M12 17v5"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>',
-    a.pinTop ? '取消置顶' : '置顶',
+    a.pinTop ? t('list.unpin') : t('list.pin'),
     a.pinTop ? 'active' : '',
     () => togglePin(a, onChanged),
   )
   const draftBtn = rowActionBtn(
     '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>',
-    a.draft ? '标记为已发布' : '标记为草稿',
+    a.draft ? t('list.rowMarkPublished') : t('list.rowMarkDraft'),
     a.draft ? 'active' : '',
     () => toggleDraft(a, onChanged),
   )
   const delBtn = rowActionBtn(
     '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
-    '删除文章',
+    t('list.deletePost'),
     'row-act-danger',
     () => doRowDelete(a, onChanged),
   )
@@ -897,20 +898,20 @@ async function setFlag(
 }
 
 function togglePin(a: ArticleSummary, onChanged: () => void) {
-  return setFlag(a, 'pinTop', a.pinTop ? 0 : 1, onChanged, '已置顶', '已取消置顶')
+  return setFlag(a, 'pinTop', a.pinTop ? 0 : 1, onChanged, t('list.toastPinned'), t('list.toastUnpinned'))
 }
 
 function toggleDraft(a: ArticleSummary, onChanged: () => void) {
-  return setFlag(a, 'draft', !a.draft, onChanged, '已标记为草稿', '已发布')
+  return setFlag(a, 'draft', !a.draft, onChanged, t('list.toastDraft'), t('list.toastPublished'))
 }
 
 async function doRowDelete(a: ArticleSummary, onChanged: () => void) {
-  if (!window.confirm(`确定删除文章「${a.title || a.path}」？\n将删除整个文件夹及其所有语言版本，不可恢复。`)) {
+  if (!window.confirm(t('list.confirmDelete', { title: a.title || a.path }))) {
     return
   }
   try {
     await api.remove(a.path)
-    toast('已删除')
+    toast(t('list.deleted'))
     onChanged()
   } catch (e) {
     toast((e as Error).message, 'error')
