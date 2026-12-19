@@ -144,6 +144,7 @@ export interface Translation {
         nameRequired: string;
         emailRequired: string;
         contentRequired: string;
+        noContent: string;
         confirmDelete: string;
         delete: string;
         deleteSuccess: string;
@@ -167,6 +168,11 @@ export interface Translation {
         list: string;
         showMoreReplies: string;
         collapseReplies: string;
+        commentForm: string;
+        commentList: string;
+        pinned: string;
+        featured: string;
+        bloggerLiked: string;
         verifying: string;
         verifySuccess: string;
         verifyFailed: string;
@@ -174,6 +180,9 @@ export interface Translation {
         verifyUnsupported: string;
         verifyBackendOutdated: string;
         verifyDomainBlocked: string;
+        verifyCaptchaRequired: string;
+        verifyLoadFailed: string;
+        verifyExpired: string;
         adminKey: string;
         adminKeyPlaceholder: string;
         emoji: string;

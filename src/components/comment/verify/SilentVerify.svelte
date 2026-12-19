@@ -3,6 +3,8 @@
   import i18nit from '@i18n/translation';
   import { solvePow, PowCancelledError, PowUnsupportedError } from './hashwx';
   import { runInstrumentation } from './instrumentation';
+  import CaptchaVerify from './CaptchaVerify.svelte';
+  import type { CaptchaProvider } from './captcha';
   import type { PowChallenge } from './hashwxCore';
 
   export let apiUrl: string;
@@ -15,9 +17,15 @@
 
   const t = i18nit(language);
 
-  type Status = 'loading' | 'success' | 'error';
+  type Status = 'loading' | 'captcha' | 'success' | 'error';
   /** 失败原因决定展示哪一句提示，便于用户自助排障 */
-  type FailureKind = 'failed' | 'unsupported' | 'backendOutdated' | 'domainBlocked';
+  type FailureKind =
+    | 'failed'
+    | 'unsupported'
+    | 'backendOutdated'
+    | 'domainBlocked'
+    | 'captchaLoad'
+    | 'captchaExpired';
 
   let status: Status = 'loading';
   let failureKind: FailureKind = 'failed';
@@ -27,6 +35,14 @@
 
   // 提交给后端的蜜罐值：真人始终为空，自动填表脚本往往会填入内容
   let honeypotValue = '';
+
+  // 第三方人机验证（Turnstile / hCaptcha / Cap）：provider 非空时渲染 widget，token 回调后再换票据
+  let captchaProvider: CaptchaProvider | null = null;
+  let captchaSiteKey = '';
+  let captchaCapEndpoint = '';
+  let captchaCapWidgetUrl = '';
+  let captchaChallengeId = '';
+  let captchaStartedAt = 0;
 
   // 已验证过的文章 slug：同一篇文章不重复验证
   const verifiedSlugs = new Set<string>();
@@ -97,6 +113,44 @@
         status = 'success';
         notify('');
         verifiedSlugs.add(slug);
+        return;
+      }
+
+      // 第三方人机验证：provider 为 turnstile / hcaptcha / cap 时校验参数并渲染 widget
+      if (challenge.provider === 'turnstile' || challenge.provider === 'hcaptcha' || challenge.provider === 'cap') {
+        const siteKey = typeof challenge.site_key === 'string' ? challenge.site_key.trim() : '';
+        const challengeId =
+          typeof challenge.challenge_id === 'string' ? challenge.challenge_id.trim() : '';
+        if (!siteKey || !challengeId) {
+          fail('failed');
+          return;
+        }
+        let capEndpoint = '';
+        let capWidgetUrl = '';
+        if (challenge.provider === 'cap') {
+          capEndpoint = typeof challenge.cap_api_endpoint === 'string' ? challenge.cap_api_endpoint.trim() : '';
+          capWidgetUrl = typeof challenge.cap_widget_url === 'string' ? challenge.cap_widget_url.trim() : '';
+          if (!capEndpoint) {
+            fail('failed');
+            return;
+          }
+        }
+        captchaProvider = challenge.provider;
+        captchaSiteKey = siteKey;
+        captchaCapEndpoint = capEndpoint;
+        captchaCapWidgetUrl = capWidgetUrl;
+        captchaChallengeId = challengeId;
+        captchaStartedAt = startedAt;
+        status = 'captcha';
+        return;
+      }
+      if (
+        challenge.provider !== undefined &&
+        challenge.provider !== null &&
+        challenge.provider !== '' &&
+        challenge.provider !== 'pow'
+      ) {
+        fail('backendOutdated');
         return;
       }
 
@@ -204,9 +258,103 @@
     }
   }
 
+  async function submitCaptchaSolution(
+    token: string,
+    slug: string,
+    challengeId: string,
+    startedAt: number,
+    attemptId: number
+  ) {
+    const isCancelled = () => cancelled || attemptId !== attempt;
+    status = 'loading';
+    notify(null);
+
+    try {
+      const body = {
+        post_slug: slug,
+        post_url: location.href,
+        provider_token: token,
+        challenge_id: challengeId,
+        elapsed_ms: Date.now() - startedAt,
+        hp: honeypotValue,
+      };
+      const solutionRes = await fetch(`${apiUrl}/api/verify/solution`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (isCancelled()) return;
+
+      const solutionData = await solutionRes.json().catch(() => null);
+      if (solutionRes.ok && typeof solutionData?.data?.ticket === 'string') {
+        status = 'success';
+        notify(solutionData.data.ticket);
+        verifiedSlugs.add(slug);
+        return;
+      }
+      if (solutionData?.data?.enabled === false) {
+        status = 'success';
+        notify('');
+        verifiedSlugs.add(slug);
+        return;
+      }
+      if (solutionData?.reason === 'PROTOCOL_OUTDATED') {
+        fail('backendOutdated');
+        return;
+      }
+      if (solutionData?.reason === 'DOMAIN_NOT_ALLOWED' || solutionData?.reason === 'domain mismatch') {
+        fail('domainBlocked');
+        return;
+      }
+      if (solutionData?.reason === 'domain required') {
+        fail('failed');
+        return;
+      }
+      fail('failed');
+    } catch (e) {
+      if (isCancelled()) return;
+      console.warn('人机验证失败:', e);
+      fail('failed');
+    }
+  }
+
+  function handleCaptchaToken(token: string) {
+    if (status !== 'captcha' || !captchaProvider || !currentSlug || !token) return;
+    void submitCaptchaSolution(
+      token,
+      currentSlug,
+      captchaChallengeId,
+      captchaStartedAt,
+      attempt
+    );
+  }
+
+  function handleCaptchaExpired() {
+    if (status !== 'captcha') return;
+    notify(null);
+    fail('captchaExpired');
+  }
+
+  function handleCaptchaError(detail: { kind: 'load' | 'widget'; error?: unknown }) {
+    if (status !== 'captcha') return;
+    notify(null);
+    if (detail?.kind === 'load') {
+      fail('captchaLoad');
+      return;
+    }
+    console.warn('人机验证失败:', detail?.error);
+    fail('failed');
+  }
+
   function start(slug: string) {
     if (!slug) return;
     currentSlug = slug;
+    captchaProvider = null;
+    captchaSiteKey = '';
+    captchaCapEndpoint = '';
+    captchaCapWidgetUrl = '';
+    captchaChallengeId = '';
+    captchaStartedAt = 0;
     attempt += 1;
     runVerification(slug, attempt);
   }
@@ -218,18 +366,25 @@
 
   function handleClick() {
     // 只有「验证失败」值得重试；不支持 / 后端过旧这两类重试无用，按钮同时设为 disabled
-    if (status === 'error' && failureKind === 'failed') retry();
+    if (status === 'error' && retryableFailure) retry();
   }
+
+  $: retryableFailure =
+    failureKind === 'failed' || failureKind === 'captchaLoad' || failureKind === 'captchaExpired';
 
   /** 错误态的提示文案 */
   $: errorText =
     failureKind === 'unsupported'
-      ? t('comments.verifyUnsupported') || '浏览器版本过低，不支持验证'
+      ? t('comments.verifyUnsupported')
       : failureKind === 'backendOutdated'
-        ? t('comments.verifyBackendOutdated') || '验证服务版本过旧，请联系博主升级'
+        ? t('comments.verifyBackendOutdated')
         : failureKind === 'domainBlocked'
-          ? t('comments.verifyDomainBlocked') || '当前域名未通过验证，请在本站页面内评论'
-          : `${t('comments.verifyFailed') || '验证失败'} · ${t('comments.verifyRetry') || '点击重试'}`;
+          ? t('comments.verifyDomainBlocked')
+          : failureKind === 'captchaLoad'
+            ? `${t('comments.verifyLoadFailed')} · ${t('comments.verifyRetry')}`
+            : failureKind === 'captchaExpired'
+              ? `${t('comments.verifyExpired')} · ${t('comments.verifyRetry')}`
+              : `${t('comments.verifyFailed')} · ${t('comments.verifyRetry')}`;
 
   onMount(() => {
     const mql = window.matchMedia('(max-width: 776px)');
@@ -258,10 +413,10 @@
   <button
     type="button"
     class="verify-box relative flex items-center gap-1.5 rounded-[var(--momo-radius-sm)] px-2.5 h-[38px] border text-sm select-none verify-error
-      {failureKind === 'failed' ? 'cursor-pointer' : 'cursor-default'}"
-    class:verify-retryable={failureKind === 'failed'}
+      {retryableFailure ? 'cursor-pointer' : 'cursor-default'}"
+    class:verify-retryable={retryableFailure}
     title={errorText}
-    disabled={failureKind !== 'failed'}
+    disabled={!retryableFailure}
     on:click={handleClick}
   >
     <svg class="h-4 w-4 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -269,12 +424,36 @@
     </svg>
     {#if !isMobile}
       <span class="whitespace-nowrap">{errorText.split(' · ')[0]}</span>
-      {#if failureKind === 'failed'}
+      {#if retryableFailure}
         <span class="opacity-70">·</span>
-        <span class="whitespace-nowrap underline">{t('comments.verifyRetry') || '点击重试'}</span>
+        <span class="whitespace-nowrap underline">{t('comments.verifyRetry')}</span>
       {/if}
     {/if}
   </button>
+{:else if status === 'captcha'}
+  <div
+    class="verify-box verify-captcha relative flex flex-wrap items-center gap-2 max-w-full min-w-0 rounded-[var(--momo-radius-sm)] px-2.5 py-1.5 border text-sm select-none border-[var(--button-border-color)] text-[var(--text-color)]/70"
+    role="group"
+    aria-label={t('comments.verifyCaptchaRequired')}
+  >
+    {#if !isMobile}
+      <span class="whitespace-nowrap">{t('comments.verifyCaptchaRequired')}</span>
+    {/if}
+    {#if captchaProvider}
+      {#key `${attempt}-${captchaProvider}`}
+        <CaptchaVerify
+          provider={captchaProvider}
+          siteKey={captchaSiteKey}
+          capEndpoint={captchaCapEndpoint}
+          capWidgetUrl={captchaCapWidgetUrl}
+          {language}
+          onToken={handleCaptchaToken}
+          onExpired={handleCaptchaExpired}
+          onError={handleCaptchaError}
+        />
+      {/key}
+    {/if}
+  </div>
 {:else}
   <div
     class="verify-box relative flex items-center gap-1.5 rounded-[var(--momo-radius-sm)] px-2.5 h-[38px] border text-sm select-none
@@ -297,8 +476,8 @@
 
     {#if !isMobile}
       <span class="whitespace-nowrap">
-        {#if status === 'loading'}{t('comments.verifying') || '验证中...'}
-        {:else}{t('comments.verifySuccess') || '验证成功'}{/if}
+        {#if status === 'loading'}{t('comments.verifying')}
+        {:else}{t('comments.verifySuccess')}{/if}
       </span>
     {/if}
   </div>
@@ -343,5 +522,19 @@
   .verify-error.verify-retryable:hover,
   .verify-error.verify-retryable:active {
     background-color: color-mix(in srgb, var(--verify-error-color, #a85757) 6%, transparent);
+  }
+
+  /* 第三方 widget 不应撑破评论表单；窄屏（与 CommentItem 同一个 776px 断点）占满可用宽度 */
+  .verify-captcha {
+    max-width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 38px;
+  }
+
+  @media (max-width: 776px) {
+    .verify-captcha {
+      width: 100%;
+    }
   }
 </style>

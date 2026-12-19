@@ -19,9 +19,11 @@
     type CommentFormFieldErrors,
   } from '@utils/client/commentValidate';
   import { formatFullDate } from '@/utils/content/time';
-  import { notify } from '@utils/client/notify';
+  import { notify, type NotifyOption } from '@utils/client/notify';
   import CommentItem from './CommentItem.svelte';
   import { DEFAULT_AVATAR_URL } from '@/utils/image/avatar';
+  import type { CommentHooks, MomoErrorDetail } from './types';
+  import { highlightCommentElement } from '@utils/client/commentAnchor';
 
   export let c: any;
   export let postSlug: string;
@@ -51,6 +53,14 @@
   export let verifyReady: boolean = true;
   // 点赞总开关（由 Comments 从 meta 解析后递归传下来）：false 时不渲染点赞按钮
   export let likesEnabled: boolean = false;
+  // 提示方式：native（默认）/ toast / 自定义函数，由 Comments 逐层传下来
+  export let notifyOption: NotifyOption = 'native';
+  // 宿主渲染钩子：可选，不传时行为与历史版本一致
+  export let hooks: CommentHooks | null = null;
+  // 当前 URL hash 定位的评论 id（用于自动展开折叠的深层回复）
+  export let focusCommentId: string | null = null;
+  // 组件内部错误回调（点赞失败等），由 Comments 汇总后上报宿主
+  export let onError: ((detail: MomoErrorDetail) => void) | undefined = undefined;
 
   let isMobile = false;
 
@@ -83,7 +93,9 @@
   let replyAuthorEl: HTMLInputElement | undefined;
   let replyEmailEl: HTMLInputElement | undefined;
   let replyUrlEl: HTMLInputElement | undefined;
+  let replyButtonEl: HTMLButtonElement | undefined;
   let replyEmojiSet: EmojiSet | null = null;
+  let replyFormWasOpen = false;
 
   // 回复表单内联校验错误码（空串 = 无错误）；规则与主表单共用 utils/validate
   let replyErrors: CommentFormFieldErrors = { author: '', email: '', url: '', content: '' };
@@ -104,6 +116,26 @@
     const position = start + text.length;
     el.focus();
     el.setSelectionRange(position, position);
+  }
+
+  // 回复表单打开/关闭时的焦点管理：打开后聚焦第一个空字段（或正文），
+  // 关闭时如果焦点落回了 body（例如取消按钮被移除），把焦点还给「回复」按钮。
+  $: manageReplyFormFocus(replyingToId === c.id);
+
+  function manageReplyFormFocus(isOpen: boolean) {
+    if (isOpen === replyFormWasOpen) return;
+    replyFormWasOpen = isOpen;
+    tick().then(() => {
+      if (isOpen) {
+        if (replyingToId !== c.id) return;
+        const target =
+          replyAuthorEl && replyAuthor.trim() === '' ? replyAuthorEl : replyContentEl ?? replyAuthorEl;
+        if (target && typeof target.focus === 'function') target.focus();
+      } else if (typeof document !== 'undefined') {
+        const active = document.activeElement;
+        if ((!active || active === document.body) && replyButtonEl) replyButtonEl.focus();
+      }
+    });
   }
 
   // 提交中状态由父组件维护
@@ -151,7 +183,55 @@
   // 表情面板就绪后冒泡给 Comments；必须放在 dispatch 声明之后（避免 TDZ）
   $: if (replyEmojiSet) dispatch('emojiSetChange', replyEmojiSet);
 
-  const avatarUrl = c.avatar;
+  /** 渲染钩子：头像地址（返回空/非字符串时回落评论自带值） */
+  function resolveAvatar(comment: any): string | null | undefined {
+    const fallback = comment?.avatar;
+    if (!hooks?.avatar) return fallback;
+    try {
+      const custom = hooks.avatar(comment, fallback);
+      return typeof custom === 'string' && custom !== '' ? custom : fallback;
+    } catch (e) {
+      console.warn('[momo-comment] avatar hook failed:', e);
+      return fallback;
+    }
+  }
+
+  /** 渲染钩子：正文 HTML（返回后仍会经过 DOMPurify 清洗） */
+  function resolveContent(comment: any): string {
+    const html = typeof comment?.contentHtml === 'string' ? comment.contentHtml : '';
+    if (!hooks?.content) return html;
+    try {
+      const custom = hooks.content(comment, html);
+      return typeof custom === 'string' ? custom : html;
+    } catch (e) {
+      console.warn('[momo-comment] content hook failed:', e);
+      return html;
+    }
+  }
+
+  /** 渲染钩子：根节点追加 class */
+  function resolveExtraClass(comment: any, level: number): string {
+    if (!hooks?.className) return '';
+    try {
+      const custom = hooks.className(comment, level);
+      return typeof custom === 'string' ? custom : '';
+    } catch (e) {
+      console.warn('[momo-comment] className hook failed:', e);
+      return '';
+    }
+  }
+
+  $: avatarUrl = resolveAvatar(c);
+  $: renderedContentHtml = resolveContent(c);
+  $: extraClass = resolveExtraClass(c, depth);
+
+  /** 后端下发的可选布尔标记（缺省/false 时省略或 false，兼容 'true' 字符串） */
+  function isFlagSet(value: any): boolean {
+    return value === true || value === 'true';
+  }
+  $: isPinned = isFlagSet(c?.isPinned);
+  $: isFeatured = isFlagSet(c?.isFeatured);
+  $: isBloggerLiked = isFlagSet(c?.bloggerLiked);
 
   /** 头像加载失败时回退到内置默认头像；只兜底一次，防止死循环 */
   function handleAvatarError(event: Event) {
@@ -217,8 +297,11 @@
     closeDormantTip();
   }
 
-  function handleDormantKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') closeDormantTip();
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    closeDormantTip();
+    // 回复表单打开时按 Esc 关闭（焦点与键盘操作更符合常见弹层习惯）
+    if (replyingToId === c.id) dispatch('cancel');
   }
 
   /** 滚动 / 改变窗口大小时直接关闭浮窗（位置会脱位） */
@@ -364,7 +447,15 @@
       // 失败（含非 200 / 429 / 网络异常）回滚到点击前的状态
       liked = wasLiked;
       likeCount = prevCount;
-      notify(t('comments.likeFailed'));
+      const message = t('comments.likeFailed');
+      notify(message, notifyOption, 'error');
+      if (typeof onError === 'function') {
+        try {
+          onError({ type: 'like', message, error: err });
+        } catch (e) {
+          console.warn('[momo-comment] onError callback failed:', e);
+        }
+      }
     } finally {
       likePending = false;
     }
@@ -397,9 +488,16 @@
     return res;
   }
 
-  // 仅顶层评论（depth === 0）计算拍平数组，按时间正序
+  /** 手机端拍平列表的排序：置顶优先，其余仍按发布时间正序（顶层评论以服务端顺序为准） */
+  function compareFlattenedReplies(a: any, b: any): number {
+    const pinnedDiff = (isFlagSet(b?.isPinned) ? 1 : 0) - (isFlagSet(a?.isPinned) ? 1 : 0);
+    if (pinnedDiff !== 0) return pinnedDiff;
+    return new Date(a.pubDate).getTime() - new Date(b.pubDate).getTime();
+  }
+
+  // 仅顶层评论（depth === 0）计算拍平数组：置顶优先 + 时间正序
   $: mobileFlattenedReplies = (depth === 0 && c.replies)
-    ? flattenRepliesWithParent(c.replies, c.author, c.id).sort((a, b) => new Date(a.pubDate).getTime() - new Date(b.pubDate).getTime())
+    ? flattenRepliesWithParent(c.replies, c.author, c.id).sort(compareFlattenedReplies)
     : [];
 
   let showAllReplies = false;
@@ -409,10 +507,32 @@
 
   $: hiddenMobileCount = mobileFlattenedReplies ? Math.max(0, mobileFlattenedReplies.length - 1) : 0;
   $: hasHiddenMobileReplies = hiddenMobileCount > 0;
+
+  /** id 比较：评论 id 可能是数字或字符串 */
+  function sameCommentId(a: any, b: any): boolean {
+    return a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b);
+  }
+
+  /** 评论树的某个后代是否是 focusCommentId（用于 hash 定位时自动展开所有折叠层） */
+  function subtreeHasCommentId(node: any, id: string): boolean {
+    if (!node) return false;
+    if (Array.isArray(node)) return node.some((item) => subtreeHasCommentId(item, id));
+    if (sameCommentId(node.id, id)) return true;
+    return Array.isArray(node.replies) ? subtreeHasCommentId(node.replies, id) : false;
+  }
+
+  $: if (focusCommentId && subtreeHasCommentId(c.replies, focusCommentId)) showAllReplies = true;
+  $: if (
+    focusCommentId &&
+    depth === 0 &&
+    mobileFlattenedReplies.some((reply) => sameCommentId(reply.id, focusCommentId))
+  ) {
+    showAllReplies = true;
+  }
 </script>
 
 <!-- 只有顶层评论参与入场：回复不单独打 data-reveal，整串一起浮出 -->
-<div id="comment-{c.id}" data-reveal={depth === 0 ? 'rise' : undefined} class="flex gap-2 md:gap-3 w-full max-w-full">
+<div id="comment-{c.id}" data-reveal={depth === 0 ? 'rise' : undefined} tabindex="-1" class="flex gap-2 md:gap-3 w-full max-w-full {extraClass}">
   {#if isDormantUrl}
   <button type="button" class="w-10 h-10 shrink-0" data-test="link-dormant-avatar" data-dormant-trigger
     title={t('comments.linkDormantTip')} aria-label={t('comments.linkDormantTip')} aria-expanded={showDormantTip}
@@ -452,25 +572,43 @@
         {/if}
       {/if}
 
+      {#if isPinned}
+        <span class="comment-badge comment-badge-pinned" data-test="badge-pinned"
+          title={t('comments.pinned')} aria-label={t('comments.pinned')}>
+          <svg class="comment-badge-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/>
+          </svg>
+          <span>{t('comments.pinned')}</span>
+        </span>
+      {/if}
+
+      {#if isFeatured}
+        <span class="comment-badge comment-badge-featured" data-test="badge-featured"
+          title={t('comments.featured')} aria-label={t('comments.featured')}>
+          <svg class="comment-badge-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+          </svg>
+          <span>{t('comments.featured')}</span>
+        </span>
+      {/if}
+
+      {#if isBloggerLiked}
+        <span class="comment-badge comment-badge-blogger-liked" data-test="badge-blogger-liked"
+          title={t('comments.bloggerLiked')} aria-label={t('comments.bloggerLiked')}>
+          <svg class="comment-badge-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+          <span>{t('comments.bloggerLiked')}</span>
+        </span>
+      {/if}
+
       {#if isFlattened && parentAuthorName}
-        <span class="text-sm text-[var(--text-color-70)]">{t('comments.replyTo') || '回复'}</span>
+        <span class="text-sm text-[var(--text-color-70)]">{t('comments.replyTo')}</span>
         <a
           href="#comment-{parentCommentId}"
+          data-test="reply-parent"
           class="text-sm font-semibold text-[var(--link-color)] hover:underline active:underline transition-colors"
-          on:click|preventDefault={(e) => {
-          const target = document.getElementById(`comment-${parentCommentId}`);
-          if (target) {
-            target.scrollIntoView({
-              behavior: 'smooth',
-              block: 'start'
-            });
-
-            // 只闪作者 / 时间那一行（整条评论跟着闪太散）
-            const head = target.querySelector<HTMLElement>('[data-comment-head]') ?? target;
-            head.classList.add('highlight-flash');
-            setTimeout(() => head.classList.remove('highlight-flash'), 2000);
-          }
-        }}>
+          on:click|preventDefault={() => highlightCommentElement(parentCommentId as string | number)}>
           {parentAuthorName}
         </a>
       {/if}
@@ -479,26 +617,29 @@
     </div>
 
     <div class="text-[var(--text-color)] mt-1 leading-relaxed w-full max-w-full min-w-0 text-sm comment-content"
-      use:emojify={{ images: emojiImages, html: c.contentHtml }}>
-      {#if c.contentHtml && typeof c.contentHtml === 'string' && isValidHtml(c.contentHtml)}
-        <div class="break-words w-full max-w-full">{@html DOMPurify.sanitize(c.contentHtml)}</div>
+      use:emojify={{ images: emojiImages, html: renderedContentHtml }}>
+      {#if renderedContentHtml && isValidHtml(renderedContentHtml)}
+        <div class="break-words w-full max-w-full">{@html DOMPurify.sanitize(renderedContentHtml)}</div>
       {:else if c.contentText && typeof c.contentText === 'string' && c.contentText.trim() !== ''}
         <p class="break-words whitespace-pre-wrap overflow-hidden w-full max-w-full min-w-0">
           {c.contentText}
         </p>
-      {:else if c.contentHtml && typeof c.contentHtml === 'string' && c.contentHtml.trim() !== ''}
+      {:else if renderedContentHtml && renderedContentHtml.trim() !== ''}
         <p class="break-words whitespace-pre-wrap overflow-hidden w-full max-w-full min-w-0">
-          {c.contentHtml}
+          {renderedContentHtml}
         </p>
       {:else}
         <p class="break-words whitespace-pre-wrap overflow-hidden w-full max-w-full min-w-0 text-gray-500">
-          {t('comments.noContent') || '评论内容为空'}
+          {t('comments.noContent')}
         </p>
       {/if}
     </div>
 
     <div class="mt-1 flex items-center gap-4 text-sm text-[var(--text-color-70)]">
-      <button on:click={() => {
+      <button type="button" bind:this={replyButtonEl}
+        aria-expanded={replyingToId === c.id}
+        aria-controls={replyingToId === c.id ? `reply-form-${c.id}` : undefined}
+        on:click={() => {
         dispatch('reply', c.id);
         replyAuthor = author;
         replyEmail = email;
@@ -535,15 +676,17 @@
 
     <!-- 回复表单 -->
     {#if replyingToId === c.id}
-      <div transition:slide={{ duration: 300 }} class="mt-4 pl-4 border-l-2 border-gray-200">
+      <div transition:slide={{ duration: 300 }} id="reply-form-{c.id}" data-test="reply-form" role="group"
+        class="mt-4 pl-4 border-l-2 border-gray-200">
         <!-- novalidate：接管浏览器原生校验气泡，改用回复输入区下方的一条表单级内联错误 -->
-        <form on:submit|preventDefault={handleReplySubmit} novalidate class="space-y-3">
+        <form on:submit|preventDefault={handleReplySubmit} novalidate aria-label={t('comments.commentForm')} class="space-y-3">
           <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
             <div>
               <label for="reply-author-{c.id}" class="block text-xs text-[var(--text-color)] mb-1">{t('comments.name')}<span class="text-red-500">*</span></label>
               <input id="reply-author-{c.id}" type="text" placeholder={t('comments.required')} bind:this={replyAuthorEl} bind:value={replyAuthor}
                 on:input={() => { clearReplyError('author'); dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl }); }}
                 on:blur={() => validateReplyField('author')}
+                aria-required="true"
                 aria-invalid={replyErrors.author ? 'true' : undefined}
                 aria-describedby={replyErrors.author ? `reply-form-error-${c.id}` : undefined}
                 class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {replyErrors.author ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
@@ -553,6 +696,7 @@
               <input id="reply-email-{c.id}" type="email" placeholder={t('comments.required')} bind:this={replyEmailEl} bind:value={replyEmail}
                 on:input={() => { clearReplyError('email'); dispatch('userInfoChange', { author: replyAuthor, email: replyEmail, url: replyUrl }); }}
                 on:blur={() => validateReplyField('email')}
+                aria-required="true"
                 aria-invalid={replyErrors.email ? 'true' : undefined}
                 aria-describedby={replyErrors.email ? `reply-form-error-${c.id}` : undefined}
                 class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {replyErrors.email ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm py-1 px-2" />
@@ -581,7 +725,7 @@
               <div class="rounded-[var(--momo-radius-sm)] border text-[var(--text-color)] border-[var(--button-border-color)] p-2 min-h-[80px] text-sm leading-relaxed comment-content"
                 use:emojify={{ images: replyEmojiImages, html: replyContent }}>
                 {#if replyContent.trim() === ''}
-                  <p>{t('comments.preview') || '预览'}</p>
+                  <p>{t('comments.preview')}</p>
                 {:else}
                   <div>{@html DOMPurify.sanitize(replyPreviewHtml)}</div>
                 {/if}
@@ -589,16 +733,17 @@
               {#if replyMarkdownWarnings.length > 0}
                 <div class="mt-1 text-xs text-amber-500">
                   {#each replyMarkdownWarnings as warning}
-                    <p>{warning === 'codeFence' ? (t('comments.codeFence') || '代码块标记 ``` 未闭合') : (t('comments.inlineCode') || '行内代码标记 ` 未闭合')}</p>
+                    <p>{warning === 'codeFence' ? t('comments.codeFence') : t('comments.inlineCode')}</p>
                   {/each}
                 </div>
               {/if}
             {:else}
-              <textarea placeholder={t('comments.replyPlaceholder') || "写下你的回复..."}
+              <textarea placeholder={t('comments.replyPlaceholder')}
                 class="rounded-[var(--momo-radius-sm)] w-full border text-[var(--text-color)] {(replyErrors.content || replyContentOverLimit) ? 'border-red-500' : 'border-[var(--button-border-color)]'} focus:outline-none focus:border-[var(--link-color)] text-sm p-2 min-h-[80px]"
                 bind:this={replyContentEl}
                 on:input={() => clearReplyError('content')}
                 on:blur={() => validateReplyField('content')}
+                aria-required="true"
                 aria-invalid={(replyErrors.content || replyContentOverLimit) ? 'true' : undefined}
                 aria-describedby={(replyErrors.content || replyContentOverLimit) ? `reply-form-error-${c.id}` : undefined}
                 bind:value={replyContent}></textarea>
@@ -620,7 +765,7 @@
             <button type="button" on:click={toggleReplyPreview}
               disabled={!replyContent.trim()}
               class="rounded-[var(--momo-radius-sm)] px-3 py-1 text-sm text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent">
-              {replyShowPreview ? (t('comments.write') || '撰写') : (t('comments.preview') || '预览')}
+              {replyShowPreview ? t('comments.write') : t('comments.preview')}
             </button>
             <button type="button" on:click={() => {
               dispatch('cancel');
@@ -658,6 +803,10 @@
               {emojiEnabled}
               {verifyReady}
               {likesEnabled}
+              {notifyOption}
+              {hooks}
+              {focusCommentId}
+              {onError}
               on:emojiSetChange={(e) => dispatch('emojiSetChange', e.detail)}
               depth={depth + 1}
               isFlattened={false}
@@ -672,9 +821,10 @@
         {/each}
         {#if hasHiddenReplies}
           <div class="flex justify-center mt-3">
-            <button on:click={() => showAllReplies = !showAllReplies}
+            <button type="button" data-test="reply-toggle" aria-expanded={showAllReplies}
+              on:click={() => showAllReplies = !showAllReplies}
               class="rounded-[var(--momo-radius-sm)] px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors duration-300 ease-in-out">
-              {showAllReplies ? t('comments.collapseReplies') : t('comments.showMoreReplies')}
+              {showAllReplies ? t('comments.collapseReplies') : t('comments.showMoreReplies', { count: hiddenRepliesCount })}
             </button>
           </div>
         {/if}
@@ -700,6 +850,10 @@
               {emojiEnabled}
               {verifyReady}
               {likesEnabled}
+              {notifyOption}
+              {hooks}
+              {focusCommentId}
+              {onError}
               on:emojiSetChange={(e) => dispatch('emojiSetChange', e.detail)}
               depth={1}
               isFlattened={true}
@@ -716,9 +870,10 @@
         {/each}
         {#if hasHiddenMobileReplies}
           <div class="flex justify-center mt-3">
-            <button on:click={() => showAllReplies = !showAllReplies}
+            <button type="button" data-test="reply-toggle" aria-expanded={showAllReplies}
+              on:click={() => showAllReplies = !showAllReplies}
               class="rounded-[var(--momo-radius-sm)] px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors duration-300 ease-in-out">
-              {showAllReplies ? t('comments.collapseReplies') : t('comments.showMoreReplies')}
+              {showAllReplies ? t('comments.collapseReplies') : t('comments.showMoreReplies', { count: hiddenMobileCount })}
             </button>
           </div>
         {/if}
@@ -738,7 +893,7 @@
   {/if}
 </div>
 
-<svelte:window on:click={handleDormantWindowClick} on:keydown={handleDormantKeydown}
+<svelte:window on:click={handleDormantWindowClick} on:keydown={handleWindowKeydown}
   on:scroll={handleDormantViewportChange} on:resize={handleDormantViewportChange} />
 
 <style>
@@ -832,6 +987,25 @@
   .blogger-badge {
     background-color: rgba(51, 218, 152, 0.1176);
     color: #047857;
+  }
+  /* 置顶 / 精选 / 博主赞：沿用评论区 --accent-soft 与 --link-color（深色主题自动跟随 main.css） */
+  .comment-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 6px;
+    border-radius: var(--momo-radius-xs);
+    background-color: var(--accent-soft);
+    color: var(--link-color);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .comment-badge-icon {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
   }
   .blogger-badge-icon {
     color: #047857;

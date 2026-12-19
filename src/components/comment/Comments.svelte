@@ -20,15 +20,29 @@
     type CommentFormFieldErrors,
   } from '@utils/client/commentValidate';
   import DOMPurify from 'dompurify';
-  import { notify } from '@utils/client/notify';
+  import { notify as notifyMessage, type NotifyOption } from '@utils/client/notify';
+  import type { CommentHooks, MomoErrorDetail, MomoSubmitSuccessDetail } from './types';
+  import { highlightCommentElement, readCommentHashId } from '@utils/client/commentAnchor';
 
   export let postSlug: string;
   export let language: string = 'zh-cn';
   export let postTitle: string;
+  // 提示方式：native（默认 alert）/ toast / 自定义函数
+  export let notifyOption: NotifyOption = 'native';
+  // 宿主可选的少量渲染钩子
+  export let hooks: CommentHooks | null = null;
+  // main.ts 注入的控制器（用于 update({ slugId, title })）
+  export let controller: { updateView?: (options: { slugId?: string; title?: string }) => void | Promise<void> } | null = null;
+  // 宿主生命周期回调
+  export let onReady: ((detail: any) => void) | undefined = undefined;
+  export let onSubmitSuccess: ((detail: MomoSubmitSuccessDetail) => void) | undefined = undefined;
+  export let onError: ((detail: MomoErrorDetail) => void) | undefined = undefined;
 
   const t = i18nit(language);
 
   const apiUrl = siteConfig.comments.backendUrl;
+
+  $: if (controller) controller.updateView = updateView;
 
   let comments: any[] = [];
   let loading = true;
@@ -37,6 +51,9 @@
   let page = 1;
   let limit = 20;
   let hasMore = false;
+  let statusMessage = '';
+  let focusCommentId: string | null = null;
+  let readyNotified = false;
 
   // 评论排序：用户在 localStorage 里的记忆优先（momo_comment_sort），没有记忆时用后端设置默认值。
   // 请求永远带 &sort=，首屏先用记忆/`oldest` 兜底，拿到 meta 后再对齐设置默认值与前台选项。
@@ -216,7 +233,7 @@
   $: contentOverLimit = !isContentWithinLimit(content);
   $: shownFormError = formErrorCode || (contentOverLimit ? 'contentTooLong' : '');
 
-  /** 单字段校验器：主表单与回复表单（CommentItem）共用同一套规则 */
+  /** 单字段校验器：主表单与回复表单（CommentItem）共用 utils/validate 的同一套规则 */
   const FIELD_VALIDATORS: Record<keyof CommentFormValues, (value: unknown) => CommentFieldError> = {
     author: validateAuthor,
     email: validateEmail,
@@ -438,6 +455,85 @@
     return count;
   }
 
+  /** 宿主回调统一包 try/catch：宿主回调抛错不能打断组件流程 */
+  function safeCallback(fn: ((detail: any) => void) | undefined, detail: any): void {
+    if (typeof fn !== 'function') return;
+    try {
+      fn(detail);
+    } catch (e) {
+      console.warn('[momo-comment] callback failed:', e);
+    }
+  }
+
+  function reportError(detail: MomoErrorDetail): void {
+    safeCallback(onError, detail);
+  }
+
+  /** 通知 + 同步屏幕阅读器状态区（toast/native/custom 都走同一条链路） */
+  function notifyUser(message: string, kind: 'info' | 'success' | 'error' | 'warning' = 'info'): void {
+    statusMessage = message;
+    notifyMessage(message, notifyOption, kind);
+  }
+
+  function markReady(): void {
+    if (readyNotified) return;
+    readyNotified = true;
+    safeCallback(onReady, { slugId: postSlug, title: postTitle });
+  }
+
+  /**
+   * 切换文章：只更新传入字段；slug 变化时重置分页/排序同步并重新拉第 1 页。
+   * 由 main.ts 返回的实例 update({ slugId, title }) 调用。
+   */
+  export async function updateView(options: { slugId?: string; title?: string } = {}): Promise<void> {
+    if (typeof options?.title === 'string') postTitle = options.title;
+    if (typeof options?.slugId === 'string' && options.slugId !== postSlug) {
+      postSlug = options.slugId;
+      page = 1;
+      hasMore = false;
+      loadingMore = false;
+      error = '';
+      sortSynced = false;
+      replyingToId = null;
+      replySubmittingId = null;
+      await loadComments(false, 1);
+    }
+  }
+
+  /**
+   * 根据 URL hash（#comment-123）定位评论：
+   * - 先设置 focusCommentId 让 CommentItem 自动展开被折叠的深层回复；
+   * - 目标不在当前页时按需静默加载后续页（不改变已加载页/排序语义）；
+   * - 找到后滚动并高亮（只闪作者/时间行）。
+   */
+  async function focusCommentFromHash(options: { scroll?: boolean; loadMore?: boolean } = {}): Promise<void> {
+    const id = readCommentHashId();
+    focusCommentId = id;
+    if (!id) return;
+    // 展开折叠的深层回复要经过父→子 props 传播与多轮 DOM 更新，多等几拍再找目标
+    const findTarget = async (attempts: number): Promise<HTMLElement | null> => {
+      for (let i = 0; i < attempts; i += 1) {
+        await tick();
+        const found = document.getElementById(`comment-${id}`);
+        if (found) return found;
+      }
+      return null;
+    };
+    let target = await findTarget(6);
+    if (!target && options.loadMore !== false) {
+      let guard = 0;
+      while (!target && hasMore && !loadingMore && guard < 50) {
+        guard += 1;
+        const loaded = await loadComments(true, page + 1, true);
+        if (!loaded) break;
+        target = await findTarget(6);
+      }
+    }
+    if (target) {
+      highlightCommentElement(id, { scroll: options.scroll !== false });
+    }
+  }
+
   /** 把加载异常翻译成单一语言的提示文案 */
   function describeLoadError(err: any): string {
     const status = typeof err?.status === 'number' ? err.status : null;
@@ -510,7 +606,17 @@
       return true;
     } catch (err: any) {
       // 静默刷新失败时保留列表与错误态；文案只取当前语言，不拼浏览器英文原文
-      if (!silent) error = describeLoadError(err);
+      if (!silent) {
+        const message = describeLoadError(err);
+        error = message;
+        statusMessage = message;
+        reportError({
+          type: 'load',
+          message,
+          status: typeof err?.status === 'number' ? err.status : undefined,
+          error: err,
+        });
+      }
       return false;
     } finally {
       if (loadMore) {
@@ -544,12 +650,12 @@
 
     // 兜底：回复表单已内联校验，这里只防外部调用绕过表单
     if (!submitAuthor || !submitEmail || !submitContent) {
-      notify(t('comments.fillRequired'));
+      notifyUser(t('comments.fillRequired'), 'warning');
       return;
     }
 
     if (!isContentWithinLimit(submitContent)) {
-      notify(t('comments.contentTooLong'));
+      notifyUser(t('comments.contentTooLong'), 'warning');
       return;
     }
 
@@ -559,7 +665,7 @@
     } else {
       replySubmittingId = parentId;
     }
-    
+
     try {
       const res = await fetch(`${apiUrl}/api/comments`, {
         method: 'POST',
@@ -584,14 +690,18 @@
       if (res.status === 403 && (data?.reason === 'VERIFY_REQUIRED' || data?.code === 'VERIFY_REQUIRED')) {
         verifyTicket = null;
         verifyComponent?.retry();
-        notify(t('comments.verifyFailed') + '，' + t('comments.verifyRetry'));
+        const message = t('comments.verifyFailed') + '，' + t('comments.verifyRetry');
+        notifyUser(message, 'warning');
+        reportError({ type: 'submit', message, status: 403, reason: 'VERIFY_REQUIRED', code: data?.code });
         return;
       }
 
       // 只有真正提交成功才清空输入框；失败时保留已输入内容
       const succeeded = res.ok && (data?.code === undefined || data.code === 200);
       if (!succeeded) {
-        notify(data?.message || t('comments.submitFailed'));
+        const message = data?.message || t('comments.submitFailed');
+        notifyUser(message, 'error');
+        reportError({ type: 'submit', message, status: res.status, code: data?.code });
         return;
       }
 
@@ -605,15 +715,27 @@
       }
       replyingToId = null;
 
+      let successMessage: string;
       if (data?.message && data.message.includes('Verification email sent')) {
-        notify(t('comments.submitSuccess') + ' ' + t('comments.verificationRequired'));
+        successMessage = t('comments.submitSuccess') + ' ' + t('comments.verificationRequired');
       } else {
-        notify(data?.message || t('comments.submitSuccess'));
+        successMessage = data?.message || t('comments.submitSuccess');
       }
-      
+      notifyUser(successMessage, 'success');
+      safeCallback(onSubmitSuccess, {
+        parentId: parentId ?? null,
+        isReply: parentId !== null && parentId !== undefined,
+        message: successMessage,
+        code: data?.code,
+        data,
+        comment: data?.data?.comment ?? data?.data ?? null,
+      });
+
       await loadComments(false, 1, true);
     } catch (err) {
-      notify(t('comments.submitFailed'));
+      const message = t('comments.submitFailed');
+      notifyUser(message, 'error');
+      reportError({ type: 'submit', message, error: err });
     } finally {
       if (!parentId) {
         submitting = false;
@@ -644,23 +766,34 @@
   }
 
   onMount(() => {
+    // 入场动画由站点全局 reveal 脚本负责（Layout 里的 initReveal），评论区只写 data-reveal。
     loadUserInfoFromStorage();
     const draft = localStorage.getItem(STORAGE_KEY_DRAFT);
     if (draft) content = draft;
     loaded = true;
-    loadComments();
+    const onHashChange = () => {
+      void focusCommentFromHash({ scroll: true });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    void loadComments().then(async () => {
+      await focusCommentFromHash({ scroll: true });
+      markReady();
+    });
+    return () => window.removeEventListener('hashchange', onHashChange);
   });
 </script>
 
 <div class="comment-container mt-4 max-w-3xl mx-auto border-t border-[var(--button-border-color)]" id="comments">
+  <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-test="comments-status">{statusMessage}</p>
   <div data-reveal="rise" class="mt-4">
     <!-- novalidate：接管浏览器原生校验气泡，改用内容输入区下方的一条表单级内联错误 -->
-    <form on:submit|preventDefault={() => submitComment()} novalidate class="space-y-4">
+    <form on:submit|preventDefault={() => submitComment()} novalidate aria-label={t('comments.commentForm')} class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div class="">
           <label for="author" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.name')}<span class="text-red-500">*</span></label>
           <input id="author" type="text" placeholder={placeholderName || t('comments.required')} bind:this={authorEl} bind:value={author}
             on:blur={() => validateField('author')} on:input={() => clearFieldError('author')}
+            aria-required="true"
             aria-invalid={fieldErrors.author ? 'true' : undefined}
             aria-describedby={fieldErrors.author ? 'comment-form-error' : undefined}
             class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {fieldErrors.author ? 'border-red-500' : 'border-[var(--button-border-color)]'}  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
@@ -669,6 +802,7 @@
           <label for="email" class="block text-sm text-[var(--text-color)] mb-1">{t('comments.email')}<span class="text-red-500">*</span></label>
           <input id="email" type="email" placeholder={placeholderEmail || t('comments.required')} bind:this={emailEl} bind:value={email}
             on:blur={() => validateField('email')} on:input={() => clearFieldError('email')}
+            aria-required="true"
             aria-invalid={fieldErrors.email ? 'true' : undefined}
             aria-describedby={fieldErrors.email ? 'comment-form-error' : undefined}
             class="rounded-[var(--momo-radius-sm)] w-full text-[var(--text-color)] border {fieldErrors.email ? 'border-red-500' : 'border-[var(--button-border-color)]'}  focus:outline-none focus:border-[var(--link-color)] text-sm p-2" />
@@ -697,7 +831,7 @@
             class="rounded-[var(--momo-radius-sm)] border text-[var(--text-color)] border-[var(--button-border-color)] p-3 min-h-[100px] text-sm leading-relaxed comment-preview"
             use:emojify={{ images: emojiImages, html: content }}>
             {#if content.trim() === ''}
-              <p>{t('comments.preview') || '预览'}</p>
+              <p>{t('comments.preview')}</p>
             {:else}
               <div>{@html DOMPurify.sanitize(previewHtml)}</div>
             {/if}
@@ -705,7 +839,7 @@
           {#if markdownWarnings.length > 0}
             <div class="mt-1 text-xs text-amber-500">
               {#each markdownWarnings as warning}
-                <p>{warning === 'codeFence' ? (t('comments.codeFence') || '代码块标记 ``` 未闭合') : (t('comments.inlineCode') || '行内代码标记 ` 未闭合')}</p>
+                <p>{warning === 'codeFence' ? t('comments.codeFence') : t('comments.inlineCode')}</p>
               {/each}
             </div>
           {/if}
@@ -715,6 +849,7 @@
             bind:this={contentEl}
             on:blur={() => validateField('content')}
             on:input={() => clearFieldError('content')}
+            aria-required="true"
             aria-invalid={(fieldErrors.content || contentOverLimit) ? 'true' : undefined}
             aria-describedby={(fieldErrors.content || contentOverLimit) ? 'comment-form-error' : undefined}
             bind:value={content}></textarea>
@@ -761,7 +896,7 @@
     </form>
   </div>
 
-  <div class="" id="comments-content">
+  <div class="" id="comments-content" role="region" aria-label={t('comments.commentList')} aria-busy={loading ? 'true' : 'false'}>
     {#if !loadingMore && loading}
       <div data-reveal="rise" data-test="comments-loading"
         class="flex flex-col items-center justify-center gap-3 py-10 text-center">
@@ -769,12 +904,12 @@
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
         </svg>
-        <p class="text-sm text-[var(--text-color)]/80">{t('comments.loading') || '正在加载评论...'}</p>
+        <p class="text-sm text-[var(--text-color)]/80">{t('comments.loading')}</p>
       </div>
     {:else if error}
       <div data-reveal="rise" data-test="comments-error"
         class="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <p class="text-sm text-red-500" data-test="comments-error-text">{error}</p>
+        <p class="text-sm text-red-500" data-test="comments-error-text" role="alert">{error}</p>
       </div>
     {:else}
       <div class="flex items-center justify-between gap-3 mt-6 mb-4">
@@ -805,6 +940,7 @@
           <CommentItem {c} {postSlug} {author} {email} {url} {language} {apiUrl}
             {bloggerBadgeEnabled} {bloggerBadgeText} {adminCommentKeyConfigured} {adminEmailHashes}
             emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled} {verifyReady} {likesEnabled}
+            {notifyOption} {hooks} {focusCommentId} {onError}
             on:emojiSetChange={(e) => (emojiSet = e.detail)}
             on:reply={(e) => setReplyingTo(e.detail)}
             on:cancel={() => setReplyingTo(null)}
@@ -832,7 +968,7 @@
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
             {/if}
-            {loadingMore ? (t('comments.loading') || '加载中...') : (t('comments.loadMore') || '加载更多')}
+            {loadingMore ? t('comments.loading') : t('comments.loadMore')}
           </button>
         </div>
       {/if}
