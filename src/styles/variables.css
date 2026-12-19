@@ -171,6 +171,8 @@
   --momo-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   /* Q 弹：约 5% 过冲 */
   --momo-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* 轻弹：约 1.5% 过冲，给需要一点弹性但不要明显回弹的位移（如顶栏导航色块） */
+  --momo-ease-pop-soft: cubic-bezier(0.34, 1.22, 0.64, 1);
   /* 抽屉 / 面板：快起慢收，不冲 */
   --momo-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   /* 深浅色圆形扩散：两端慢、中段快，看得清圆的扫过。 */

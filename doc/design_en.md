@@ -9,7 +9,7 @@ Momo's visual reference. The live version is at [`/en/design`](https://momo.motu
 1. **Minimal first**: black, white, and grey carry structure. Blue only marks "clickable / selected / emphasized". No second brand color.
 2. **Source Serif body**: `Noto Serif SC` (Source Serif) is the default for body and headings; short UI labels use WenKai (`LXGW Bright`); `EB Garamond` for the wordmark and footer; `JetBrains Mono` for code and numerals.
 3. **Hierarchy through surfaces and borders**: cards use surface + 1px border + one shadow step, not heavy shadows or large color fills.
-4. **Restrained motion**: three durations, three curves. Movement settles without overshoot or with a slight overshoot; text only changes color.
+4. **Restrained motion**: three durations, four curves. Movement settles without overshoot or with a slight overshoot; text only changes color.
 5. **Light and dark parity**: every color token has a dark value; no component hardcodes a light-only color.
 6. **Maintainable**: token → base rule → shared component → page-private, four layers with one job each.
 
@@ -176,6 +176,7 @@ Shadow color always comes from `--shadow-color` (black 15% in light, black 55% i
 | --- | --- | --- |
 | `--momo-ease-out` | `cubic-bezier(.22,1,.36,1)` | Default settle, no overshoot |
 | `--momo-ease-pop` | `cubic-bezier(.34,1.56,.64,1)` | Objects with volume: pills, buttons, dialogs |
+| `--momo-ease-pop-soft` | `cubic-bezier(.34,1.22,.64,1)` | Soft overshoot: header nav pill and other moves that need spring without bounce |
 | `--momo-ease-sheet` | `cubic-bezier(.32,.72,0,1)` | Drawers / panels: fast in, slow out |
 
 Lift distances (hover): `--momo-lift` -1px, `--momo-lift-card` -2px, `--momo-lift-emoji` -4px.

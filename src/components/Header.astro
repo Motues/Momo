@@ -99,15 +99,12 @@ if (profileConfig.indexPage) {
             </button>
             
           <div id="language-menu" data-default-locale={i18n?.defaultLocale || 'zh-cn'} class="momo-menu hidden absolute right-0 mt-2 w-30 z-50">
-              <div class="py-1 text-right">
-                  <a data-lang="zh-cn" href={getLocalePath("/", "zh-cn")} class={`lang-option block mx-2 my-1 p-2 text-sm rounded active:bg-[var(--button-hover-color)] ${
-                    currentLang === "zh-cn" ? "bg-[var(--button-hover-color)]" : "hover:bg-[var(--button-hover-color)]"}`}>
-                    <span class={`lang-dot mr-2 ${currentLang === "zh-cn" ? "" : "hidden"}`}><Icon name="fa6-solid:circle" class="w-2 h-2 inline" /></span>
+              <div id="language-menu-list" class="relative py-1 text-left">
+                  <div id="language-indicator" aria-hidden="true"></div>
+                  <a data-lang="zh-cn" href={getLocalePath("/", "zh-cn")} class="lang-option relative z-10 block mx-2 my-1 p-2 text-sm rounded-lg transition-colors">
                     简体中文
                   </a>
-                  <a data-lang="en" href={getLocalePath("/", "en")} class={`lang-option block mx-2 my-1 p-2 text-sm rounded active:bg-[var(--button-hover-color)] ${
-                    currentLang === "en" ? "bg-[var(--button-hover-color)]" : "hover:bg-[var(--button-hover-color)]"}`}>
-                    <span class={`lang-dot mr-2 ${currentLang === "en" ? "" : "hidden"}`}><Icon name="fa6-solid:circle" class="w-2 h-2 inline" /></span>
+                  <a data-lang="en" href={getLocalePath("/", "en")} class="lang-option relative z-10 block mx-2 my-1 p-2 text-sm rounded-lg transition-colors">
                     English
                   </a>
               </div>
@@ -303,7 +300,8 @@ if (profileConfig.indexPage) {
     }
   }
 
-  /* 当前页底色块：独立绝对定位元素，位置 / 尺寸由 moveNavIndicator 写入，切页时平移过去 */
+  /* 导航底色块：独立绝对定位元素，位置 / 尺寸由 moveNavIndicator 写入；
+     跟随鼠标悬停的标签，离开后回到当前页，切页时平移过去 */
   #nav-indicator {
     position: absolute;
     top: 0;
@@ -315,9 +313,9 @@ if (profileConfig.indexPage) {
     pointer-events: none;
     opacity: 0;
     transition:
-      /* 位移与宽度用带轻微过冲的曲线 */
-      transform 380ms var(--momo-ease-pop),
-      width 380ms var(--momo-ease-pop),
+      /* 位移与宽度用很轻的过冲曲线，避免明显回弹 */
+      transform var(--momo-t-slow) var(--momo-ease-pop-soft),
+      width var(--momo-t-slow) var(--momo-ease-pop-soft),
       /* 高度不能用过冲曲线 */
       height 220ms var(--momo-ease-out);
   }
@@ -325,6 +323,29 @@ if (profileConfig.indexPage) {
   /* 减弱动画时直接就位 */
   @media (prefers-reduced-motion: reduce) {
     #nav-indicator {
+      transition: none;
+    }
+  }
+
+  /* 语言菜单底色块：跟随鼠标悬停项，离开后回到当前语言 */
+  #language-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    border-radius: var(--momo-radius-md);
+    background-color: var(--button-hover-color);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      top var(--momo-t-base) var(--momo-ease-pop-soft),
+      transform var(--momo-t-base) var(--momo-ease-pop-soft),
+      width var(--momo-t-base) var(--momo-ease-pop-soft),
+      height var(--momo-t-base) var(--momo-ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #language-indicator {
       transition: none;
     }
   }
@@ -337,6 +358,17 @@ if (profileConfig.indexPage) {
 
   #nav-bar-list a[aria-current="page"]:hover,
   #nav-bar-list a[aria-current="page"]:active {
+    color: inherit;
+  }
+
+  /* 语言菜单：hover / 按下与顶栏一致，当前语言保持原色 */
+  #language-menu-list .lang-option:hover,
+  #language-menu-list .lang-option:active {
+    color: var(--link-color);
+  }
+
+  #language-menu-list .lang-option[aria-current="true"]:hover,
+  #language-menu-list .lang-option[aria-current="true"]:active {
     color: inherit;
   }
 
@@ -585,9 +617,12 @@ const normalizePath = (path) => {
   return value.length > 1 ? value.replace(/\/+$/, '') : value;
 };
 
-/* 桌面端顶栏的「当前页」底色块（#nav-indicator）：独立绝对定位元素，
-   位置一律现量 —— 点击导航时先乐观滑过去，换页后由 syncPersistedHeader 按地址重算，
-   换页取消时回弹。 */
+/* 桌面端顶栏的导航底色块（#nav-indicator）：独立绝对定位元素，
+   位置一律现量 —— 鼠标悬停跟随悬停标签，离开后回到当前页；点击导航时先乐观滑过去，
+   换页后由 syncPersistedHeader 按地址重算，换页取消时回弹。 */
+
+/** 鼠标当前悬停的导航链接（不在导航条上时为 null） */
+let hoveredNavLink: Element | null = null;
 
 /** 当前页对应的导航链接（桌面端顶栏，移动端抽屉不算） */
 function activeNavLink() {
@@ -625,6 +660,12 @@ function moveNavIndicator(link) {
 
 /** 按当前地址把色块放回正确的位置（切页后 / 回弹时调用） */
 function syncNavIndicator() {
+  const hovered = hoveredNavLink;
+  if (hovered && hovered.isConnected && hovered.closest('#nav-bar-list')) {
+    moveNavIndicator(hovered);
+    return;
+  }
+  hoveredNavLink = null;
   moveNavIndicator(activeNavLink());
 }
 
@@ -646,6 +687,25 @@ function initNavIndicator() {
   };
   list.addEventListener('click', onClick);
 
+  // 鼠标悬停：色块跟随悬停的标签；移到标签间隙时保持不动，离开整条导航再回到当前页
+  const onPointerOver = (event) => {
+    if (event.pointerType && event.pointerType !== 'mouse') return;
+    const link = event.target instanceof Element
+      ? event.target.closest('#nav-bar-list a[data-i18n-path]')
+      : null;
+    if (!link || link === hoveredNavLink) return;
+    hoveredNavLink = link;
+    moveNavIndicator(link);
+  };
+  const onPointerLeave = (event) => {
+    if (event.pointerType && event.pointerType !== 'mouse') return;
+    if (!hoveredNavLink) return;
+    hoveredNavLink = null;
+    syncNavIndicator();
+  };
+  list.addEventListener('pointerover', onPointerOver);
+  list.addEventListener('pointerleave', onPointerLeave);
+
   // 导航条尺寸变化时重量（视口缩放 / 字体到位 / 换语言）；色块绝对定位，改它不会自激 ResizeObserver
   let raf = 0;
   const observer = new ResizeObserver(() => {
@@ -661,6 +721,9 @@ function initNavIndicator() {
   window.__momoNavIndicator = {
     cleanup() {
       list.removeEventListener('click', onClick);
+      list.removeEventListener('pointerover', onPointerOver);
+      list.removeEventListener('pointerleave', onPointerLeave);
+      hoveredNavLink = null;
       document.removeEventListener('swup:visit:cancel', onVisitCancel);
       observer.disconnect();
       cancelAnimationFrame(raf);
@@ -689,9 +752,8 @@ function syncPersistedHeader() {
       const lang = link.dataset.lang;
       link.setAttribute('href', getRelativeLocaleUrl(lang, basePath));
       const isActive = lang === currentLang;
-      link.classList.toggle('bg-[var(--button-hover-color)]', isActive);
-      link.classList.toggle('hover:bg-[var(--button-hover-color)]', !isActive);
-      link.querySelector('.lang-dot')?.classList.toggle('hidden', !isActive);
+      if (isActive) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
     });
   }
 
@@ -764,9 +826,51 @@ function syncPersistedHeader() {
 
   // 色块必须最后算：上面刚改过 href 与文案，链接宽度变了才量得准
   syncNavIndicator();
+  syncLanguageIndicator();
 }
 
 registerPageInit(syncPersistedHeader);
+
+/** 鼠标当前悬停的语言菜单项（不在菜单上时为 null） */
+let hoveredLanguageLink: Element | null = null;
+
+/** 当前语言对应的菜单项 */
+function activeLanguageLink() {
+  return document.querySelector('#language-menu .lang-option[aria-current="true"]');
+}
+
+/** 把语言菜单底色块移到指定菜单项上（不传则隐藏） */
+function moveLanguageIndicator(link) {
+  const indicator = document.getElementById('language-indicator');
+  const list = document.getElementById('language-menu-list');
+  if (!indicator || !list) return;
+
+  if (!link || !list.offsetWidth) {
+    indicator.style.opacity = '0';
+    return;
+  }
+
+  const listRect = list.getBoundingClientRect();
+  const linkRect = link.getBoundingClientRect();
+  indicator.style.top = `${linkRect.top - listRect.top}px`;
+  indicator.style.height = `${linkRect.height}px`;
+  indicator.style.width = `${linkRect.width}px`;
+  indicator.style.transform = `translateX(${linkRect.left - listRect.left}px)`;
+  indicator.style.opacity = '1';
+}
+
+/** 菜单打开时：优先悬停项，否则回到当前语言 */
+function syncLanguageIndicator() {
+  const menu = document.getElementById('language-menu');
+  if (!menu || menu.classList.contains('hidden')) return;
+  const hovered = hoveredLanguageLink;
+  if (hovered && hovered.isConnected && hovered.closest('#language-menu')) {
+    moveLanguageIndicator(hovered);
+    return;
+  }
+  hoveredLanguageLink = null;
+  moveLanguageIndicator(activeLanguageLink());
+}
 
 function initLanguageMenu() {
   const languageButton = document.getElementById('language-button');
@@ -776,26 +880,68 @@ function initLanguageMenu() {
 
   window.__momoLanguageMenu?.cleanup?.();
 
+  const list = document.getElementById('language-menu-list');
+  const indicator = document.getElementById('language-indicator');
+
+  const closeLanguageMenu = () => {
+    languageMenu.classList.add('hidden');
+    hoveredLanguageLink = null;
+    if (indicator) indicator.style.opacity = '0';
+  };
+
+  const onPointerOver = (event) => {
+    if (event.pointerType && event.pointerType !== 'mouse') return;
+    const link = event.target instanceof Element
+      ? event.target.closest('.lang-option')
+      : null;
+    if (!link || !languageMenu.contains(link) || link === hoveredLanguageLink) return;
+    hoveredLanguageLink = link;
+    moveLanguageIndicator(link);
+  };
+  const onPointerLeave = (event) => {
+    if (event.pointerType && event.pointerType !== 'mouse') return;
+    if (!hoveredLanguageLink) return;
+    hoveredLanguageLink = null;
+    syncLanguageIndicator();
+  };
+  list?.addEventListener('pointerover', onPointerOver);
+  list?.addEventListener('pointerleave', onPointerLeave);
+
   // 顶栏在容器外不会重建，同一元素会被多次初始化，必须用 onclick 赋值
   languageButton.onclick = (e) => {
     e.stopPropagation();
-    languageMenu.classList.toggle('hidden');
+    if (!languageMenu.classList.contains('hidden')) {
+      closeLanguageMenu();
+      return;
+    }
+    languageMenu.classList.remove('hidden');
+    hoveredLanguageLink = null;
+    // 打开时直接落到当前语言，不播放从 0 放大的过渡
+    if (indicator) indicator.style.transition = 'none';
+    syncLanguageIndicator();
+    if (indicator) {
+      void indicator.offsetWidth;
+      indicator.style.transition = '';
+    }
   };
 
   const onDocumentClick = (event) => {
     const target = event.target;
     if (target instanceof Node && !languageButton.contains(target) && !languageMenu.contains(target)) {
-      languageMenu.classList.add('hidden');
+      closeLanguageMenu();
     }
   };
   document.addEventListener('click', onDocumentClick);
 
   // 换页开始时收掉语言菜单
-  const onVisitStart = () => languageMenu.classList.add('hidden');
+  const onVisitStart = () => closeLanguageMenu();
   document.addEventListener('swup:visit:start', onVisitStart);
 
   window.__momoLanguageMenu = {
     cleanup() {
+      list?.removeEventListener('pointerover', onPointerOver);
+      list?.removeEventListener('pointerleave', onPointerLeave);
+      hoveredLanguageLink = null;
       document.removeEventListener('click', onDocumentClick);
       document.removeEventListener('swup:visit:start', onVisitStart);
     },

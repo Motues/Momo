@@ -91,7 +91,7 @@ const T = {
       },
       motion: {
         title: '动效',
-        desc: '三档时长、三条曲线。位移用 ease-out 收尾，有体积的元素可轻微过冲；文字只换颜色。',
+        desc: '三档时长、四条曲线。位移用 ease-out 收尾，有体积的元素可轻微过冲；文字只换颜色。',
       },
       button: {
         title: '按钮',
@@ -311,7 +311,7 @@ const T = {
       },
       motion: {
         title: 'Motion',
-        desc: 'Three durations, three curves. Movement settles with ease-out; objects with volume may overshoot slightly. Text only changes color.',
+        desc: 'Three durations, four curves. Movement settles with ease-out; objects with volume may overshoot slightly. Text only changes color.',
       },
       button: {
         title: 'Buttons',
@@ -614,6 +614,7 @@ const durations = [
 const easings = [
   { name: '--momo-ease-out', label: isEn ? 'settle · no overshoot' : '收尾 · 不过冲' },
   { name: '--momo-ease-pop', label: isEn ? 'light overshoot' : '轻微过冲' },
+  { name: '--momo-ease-pop-soft', label: isEn ? 'soft overshoot' : '很轻的过冲' },
   { name: '--momo-ease-sheet', label: isEn ? 'sheet · fast in, slow out' : '抽屉 · 快起慢收' },
 ];
 const breakpoints = [
