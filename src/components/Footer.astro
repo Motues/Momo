@@ -22,7 +22,8 @@ if (profileConfig.indexPage) {
         <a target="_blank" href="https://tailwindcss.com/" title="tailwindcss" class="tooltip-wrapper"><Icon name="simple-icons:tailwindcss" class="inline-block"/></a> 
         <a target="_blank" href="https://github.com/Motues/Momo" title="Momo" class="tooltip-wrapper"><Icon name="simple-icons:github" class="inline-block"/></a> 
         | 
-        <a href="/design/" target="_self" id="footer-design-link" title="设计规范" aria-label="设计规范" class="tooltip-wrapper"><Icon name="fluent:color-24-filled" class="inline-block" viewBox="2 2 20 20" /></a>
+        <!-- 调色盘本体正好占 2..22 的正方形；is:inline 避免 symbol/use 在紧凑 viewBox 下被 viewport 裁掉 -->
+        <a href="/design/" target="_self" id="footer-design-link" title="设计规范" aria-label="设计规范" class="tooltip-wrapper"><Icon name="material-symbols:palette" class="inline-block" viewBox="2 2 20 20" is:inline /></a>
         <a href="/rss.xml" target="_self" title="RSS" class="tooltip-wrapper"><Icon name="simple-icons:rss" class="inline-block" /></a>
         </p>
     </div>
