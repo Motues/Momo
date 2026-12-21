@@ -1,11 +1,12 @@
 ---
 title: 测试自定义样式
-pubDate: 2026-01-12
+pubDate: '2026-01-12'
 description: 文章功能测试
 category: 测试
-image: ""
+image: ''
 draft: false
 slugId: momo/test/special
+pinTop: 0
 ---
 
 ## 引用测试
@@ -25,7 +26,7 @@ slugId: momo/test/special
 $E = mc^2$
 :::
 
-## 卡片测试
+## 自定义卡片
 
 ### 音乐卡片
 
@@ -35,19 +36,37 @@ $E = mc^2$
 
 ::github{repo="Motues/Momo"}
 
+## 图片样式
+
+###  堆叠轮播
+
+:::stack
+![银杏](./images/ginkgo.jpg "银杏")
+![武汉长江二桥](./images/second-wuhan-yangtze-river-bridge.jpg "武汉长江二桥")
+![天窗](./images/sunroof.jpg "天窗")
+![江汉关](./images/hankow-customs-house.jpg "江汉关")
+![江滩芦苇](./images/reeds-on-the-riverbank.jpg "江滩芦苇")
+:::
+
+### 拼图
+
+:::collage
+![银杏](./images/ginkgo.jpg "银杏")
+![武汉长江二桥](./images/second-wuhan-yangtze-river-bridge.jpg "武汉长江二桥")
+![天窗](./images/sunroof.jpg "天窗")
+![江汉关](./images/hankow-customs-house.jpg "江汉关")
+![江滩芦苇](./images/reeds-on-the-riverbank.jpg "江滩芦苇")
+:::
+
 ## 特殊语法
 
 ### 模糊效果
 
 这是一个!!模糊!!效果。
 
-对于桌面端，鼠标移入时，会移除模糊效果，点击后会保持3秒清晰显示；对于移动设备，点击后移除模糊效果，当同时满足点击后超过3秒和页面滑动才会变为模糊状态。
-
 ### 拼音
 
-下面的词会显示拼音：
-
-{拼音}(pīn|yīn)，{君の名は}(きみ||な|)
+下面的词会显示拼音：{拼音}(pīn|yīn)，{君の名は}(きみ||な|)
 
 ### 彩虹文字
 
@@ -59,21 +78,11 @@ $E = mc^2$
 
 ### 嵌套效果
 
-上面的样式是可以进行嵌套的，比如：
-
-这是一个!!==模糊并且带{拼音}(pīn|yīn)的{彩虹}(cǎi|hóng)==!!
+上面的样式是可以进行嵌套的，比如：这是一个!!==模糊并且带{拼音}(pīn|yīn)的{彩虹}(cǎi|hóng)==!!
 
 ### 链接跳转
 
-正文里的链接默认在当前标签页打开。在链接后面**紧跟**一段属性块 `{target="_blank"}`，链接就会在新标签页打开，并在文字后面追加一个右上箭头图标。属性块里只识别 `target`、`rel`、`class` 三个属性，写别的属性会整体放弃、按普通文字留在正文里；`rel` 始终会保留 `noopener` 与 `noreferrer`。
-
-```markdown
-欢迎访问 Motues 的 [Blog](https://motues.top){target="_blank"}！
-```
-
-显示如下：
-
-欢迎访问 Motues 的 [Blog](https://motues.top){target="_blank"}！
+欢迎访问 Motues 的 [Blog](https://motues.top){target="_blank"}，链接会在新窗口打开！
 
 ## 脚注
 
@@ -84,8 +93,6 @@ $E = mc^2$
 ## Typst 测试
 
 基于 [Typst.ts](https://myriad-dreamin.github.io/typst.ts/) 实现的 [Typst](https://typst.app/) 渲染。
-
-图片在黑暗模式情况的效果可能不是很好。
 
 ```typst
 #set page(width: auto, height: auto, margin: 10pt)
@@ -210,28 +217,21 @@ gantt
 
 ### 嵌套内容测试
 
-:::warning
+:::warning[自定义标题]
+
+这是一个带有自定义标题的提示框。标题会显示为“自定义标题”而不是默认的“WARNING”。
+
 提示框内可以包含列表，代码块等其他元素。
 
 - 支持列表项
 - 可以包含多个段落
-
-**重点内容**：还可以包含粗体文字和其他 Markdown 元素。
 
 ```javascript
 console.log('Hello World');
 ```
 :::
 
-### 自定义标题测试
-
-:::important[自定义标题]
-这是一个带有自定义标题的提示框。标题会显示为“自定义标题”而不是默认的“IMPORTANT”。
-:::
-
 ## 加密块测试
-
-正文里可以嵌一小块加密内容，算法和私密文章一致（PBKDF2 + AES-GCM）。`pnpm dev` 和 CMS 预览里显示明文，`pnpm build` 时才真正加密。
 
 演示密码：`momo123`
 
@@ -249,11 +249,9 @@ console.log('这段代码在加密块里')
 ```
 :::
 
-> 要在加密块里再嵌套 `:::note` 之类的容器，外层围栏得写四个冒号（`::::encrypt` … `::::`），否则围栏会提前闭合。
-
 ## Expressive Code 测试
 
-代码块由 [Expressive Code](https://expressive-code.com/) 渲染，完整写法见 [Markdown 基本功能](/blog/markdown)。
+代码块由 [Expressive Code](https://expressive-code.com/) 渲染。
 
 ```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
 function greet(name) {

@@ -1,11 +1,12 @@
 ---
 title: Testing Special Markdown
-pubDate: 2026-01-12
+pubDate: '2026-01-12'
 description: Article functionality test
 category: Test
-image: ""
+image: ''
 draft: false
 slugId: momo/test/special
+pinTop: 0
 ---
 
 ## Quote Test
@@ -25,7 +26,7 @@ The universe is a dark forest. Every civilization is an armed hunter stalking th
 $E = mc^2$
 :::
 
-## Card Test
+## Custom Card
 
 ### Music Card
 
@@ -34,6 +35,28 @@ $E = mc^2$
 ### GitHub Card
 
 ::github{repo="Motues/Momo"}
+
+## Image Style
+
+### Stack Gallery
+
+:::stack
+![Ginkgo](./images/ginkgo.jpg "Ginkgo")
+![Second Wuhan Yangtze River Bridge](./images/second-wuhan-yangtze-river-bridge.jpg "Second Wuhan Yangtze River Bridge")
+![Sunroof](./images/sunroof.jpg "Sunroof")
+![Hankow Customs House](./images/hankow-customs-house.jpg "Hankow Customs House")
+![Reeds on the Riverbank](./images/reeds-on-the-riverbank.jpg "Reeds on the Riverbank")
+:::
+
+### Collage
+
+:::collage
+![Ginkgo](./images/ginkgo.jpg "Ginkgo")
+![Second Wuhan Yangtze River Bridge](./images/second-wuhan-yangtze-river-bridge.jpg "Second Wuhan Yangtze River Bridge")
+![Sunroof](./images/sunroof.jpg "Sunroof")
+![Hankow Customs House](./images/hankow-customs-house.jpg "Hankow Customs House")
+![Reeds on the Riverbank](./images/reeds-on-the-riverbank.jpg "Reeds on the Riverbank")
+:::
 
 ## Special Syntax
 
@@ -45,9 +68,7 @@ On desktop, moving the mouse over it removes the blur effect, and clicking it ke
 
 ### Pinyin
 
-The following words will display pinyin:
-
-{拼音}(pīn|yīn), {君の名は}(きみ||な|)
+The following words will display pinyin: {拼音}(pīn|yīn), {君の名は}(きみ||な|)
 
 ### Rainbow Text
 
@@ -59,21 +80,11 @@ This text has a ++underline++ effect.
 
 ### Nested Effects
 
-The styles above can be nested, for example:
-
-This is a !!==blurred {拼音}(pīn|yīn) and {rainbow}(cǎi|hóng) text==!!.
+The styles above can be nested, for example:This is a !!==blurred {拼音}(pīn|yīn) and {rainbow}(cǎi|hóng) text==!!.
 
 ### Link Opening
 
-Links in the body text open in the current tab by default. If you **immediately follow** a link with an attribute block `{target="_blank"}`, the link will open in a new tab, and an upper-right arrow icon will be appended after the text. Only `target`, `rel`, and `class` are recognized in the attribute block; if you write any other attribute, the whole block will be discarded and left in the body as ordinary text; `rel` will always retain `noopener` and `noreferrer`.
-
-```markdown
-Welcome to Motues' [Blog](https://motues.top){target="_blank"}!
-```
-
-It displays as follows:
-
-Welcome to Motues' [Blog](https://motues.top){target="_blank"}!
+Welcome to Motues' [Blog](https://motues.top){target="_blank"}, The link will open in a new window!
 
 ## Footnotes
 
@@ -84,8 +95,6 @@ This is another sentence, citing another reference[^2].
 ## Typst Test
 
 [Typst](https://typst.app/) rendering based on [Typst.ts](https://myriad-dreamin.github.io/typst.ts/).
-
-The image may not look very good in dark mode.
 
 ```typst
 #set page(width: auto, height: auto, margin: 10pt)
@@ -210,28 +219,21 @@ This is a danger.
 
 ### Nested Content Test
 
-:::warning
+:::warning[Custom Title]
+
+This is an alert box with a custom title. The title will display as “Custom Title” instead of the default “WARNING”.
+
 Alert boxes can contain lists, code blocks, and other elements.
 
 - Supports list items
 - Can contain multiple paragraphs
-
-**Key content**: It can also contain bold text and other Markdown elements.
 
 ```javascript
 console.log('Hello World');
 ```
 :::
 
-### Custom Title Test
-
-:::important[Custom Title]
-This is an alert box with a custom title. The title will display as “Custom Title” instead of the default “IMPORTANT”.
-:::
-
 ## Encrypted Block Test
-
-A small encrypted block can be embedded in the body text, using the same algorithm as private articles (PBKDF2 + AES-GCM). In `pnpm dev` and CMS preview, plaintext is displayed; it is actually encrypted only during `pnpm build`.
 
 Demo password: `momo123`
 
@@ -249,11 +251,9 @@ console.log('This code is inside the encrypted block')
 ```
 :::
 
-> To nest a container such as `:::note` inside an encrypted block, the outer fence must use four colons (`::::encrypt` … `::::`), otherwise the fence will close early.
-
 ## Expressive Code Test
 
-Code blocks are rendered by [Expressive Code](https://expressive-code.com/), see [Markdown Basic Features](/blog/markdown) for the full syntax.
+Code blocks are rendered by [Expressive Code](https://expressive-code.com/).
 
 ```js title="src/app.js" {3} ins={4} del={5} showLineNumbers
 function greet(name) {
