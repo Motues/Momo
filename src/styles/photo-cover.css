@@ -105,7 +105,7 @@
         /* 滚动一开始就退场 */
         opacity: max(0, calc(1 - var(--photo-p, 1) * 2));
         /* ⚠️ 故意不写 opacity 过渡：淡出逐帧跟着 --photo-p 走，加了过渡会拖在滚动后面 */
-        transition: scale 0.25s ease, filter 0.25s ease;
+        transition: scale 0.25s ease, filter 0.25s ease, color 0.25s ease;
     }
 
     /* 呼吸动画挂在 svg 上（按钮的 scale 要留给 hover）；2.4s 一轮，45% / 55% 停一下再回来 */
@@ -137,6 +137,12 @@
     .photo-cover-arrow:hover {
         scale: 1.16;
         filter: drop-shadow(0 0 8px rgb(255 255 255 / 0.7));
+    }
+
+    /* 按下只换色与光晕，不缩放（scale 只留给 hover） */
+    .photo-cover-arrow:active {
+        color: color-mix(in srgb, #fff 65%, var(--link-color));
+        filter: drop-shadow(0 0 10px rgb(255 255 255 / 0.9));
     }
 
     .photo-cover-arrow:focus-visible {
@@ -212,9 +218,13 @@
     }
 
     /* 照片上悬停 / 按下给一点白色底，滚回主题色后自动落回普通的 surface-hover */
-    html:has(.photo-cover-copy) #header-bar button:hover,
-    html:has(.photo-cover-copy) #header-bar button:active {
+    html:has(.photo-cover-copy) #header-bar button:hover {
         background-color: color-mix(in srgb, #fff calc(var(--photo-ink) * 18%), var(--surface-color-hover));
+    }
+
+    html:has(.photo-cover-copy) #header-bar button:active {
+        background-color: color-mix(in srgb, #fff calc(var(--photo-ink) * 24%), color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color)));
+        transition-duration: var(--momo-t-press);
     }
 
     /* ---- 桌面端导航胶囊：整颗跟着滚动进度插值 ----

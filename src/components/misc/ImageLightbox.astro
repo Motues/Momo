@@ -178,10 +178,15 @@ const t = i18nit(currentLang);
       color var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .lightbox-btn:not([disabled]):hover,
-  .lightbox-btn:not([disabled]):active {
+  .lightbox-btn:not([disabled]):hover {
     background: var(--surface-color-hover);
     color: var(--text-color);
+  }
+
+  .lightbox-btn:not([disabled]):active {
+    background: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+    color: var(--text-color);
+    transition-duration: var(--momo-t-press);
   }
 
   .lightbox-btn[disabled] {
@@ -220,10 +225,15 @@ const t = i18nit(currentLang);
       opacity var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .lightbox-nav:not([disabled]):hover,
-  .lightbox-nav:not([disabled]):active {
+  .lightbox-nav:not([disabled]):hover {
     background: rgba(255, 255, 255, 0.26);
     opacity: 1;
+  }
+
+  .lightbox-nav:not([disabled]):active {
+    background: rgba(255, 255, 255, 0.42);
+    opacity: 1;
+    transition-duration: var(--momo-t-press);
   }
 
   .lightbox-nav svg { width: 26px; height: 26px; }

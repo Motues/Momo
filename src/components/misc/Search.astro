@@ -283,9 +283,13 @@ registerPageInit(initSearchBoot);
   }
 
   .search-hit:hover,
-  .search-hit:active,
   .search-hit.is-active {
     background-color: var(--button-hover-color);
+  }
+
+  .search-hit:active {
+    background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+    transition-duration: var(--momo-t-press);
   }
 
   .search-hit:focus-visible {
@@ -406,9 +410,14 @@ registerPageInit(initSearchBoot);
     text-decoration: none;
   }
 
-  .search-suggestion:hover,
-  .search-suggestion:active {
+  .search-suggestion:hover {
     text-decoration: underline;
+  }
+
+  .search-suggestion:active {
+    color: color-mix(in srgb, var(--link-color) 88%, var(--text-color));
+    text-decoration: underline;
+    transition-duration: var(--momo-t-press);
   }
 
   .search-footer {

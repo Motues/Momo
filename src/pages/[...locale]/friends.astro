@@ -47,7 +47,7 @@ const revealAttrs = (index: number) => siteConfig.theme.AOS
                             href={friend.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="momo-card group flex h-full items-center justify-between p-4 hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors duration-300"
+                            class="friend-card-link momo-card group flex h-full items-center justify-between p-4 transition-colors duration-300"
                         >
                             <div class="flex items-center min-w-0">
                                 <img
@@ -87,3 +87,15 @@ const revealAttrs = (index: number) => siteConfig.theme.AOS
         </Markdown>
     </div>
 </MainPageLayout>
+
+<style>
+    /* 友链卡片：hover 浅底，按下再深一档 */
+    .friend-card-link:hover {
+        background-color: var(--button-hover-color);
+    }
+
+    .friend-card-link:active {
+        background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+        transition-duration: var(--momo-t-press);
+    }
+</style>

@@ -297,7 +297,7 @@
   <button
     type="button"
     bind:this={buttonEl}
-    class="emoji-trigger rounded-[var(--momo-radius-sm)] p-2 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] active:text-[var(--link-color)] disabled:cursor-not-allowed"
+    class="emoji-trigger rounded-[var(--momo-radius-sm)] p-2 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] disabled:cursor-not-allowed"
     title={t('comments.emoji')}
     aria-label={t('comments.emoji')}
     aria-expanded={open}
@@ -339,7 +339,7 @@
         </div>
         <!-- 手动刷新：后台校验间隔（默认 6 小时）内用户想立刻拿最新表情时的出口 -->
         <button type="button"
-          class="emoji-hoverable ml-auto shrink-0 rounded-[var(--momo-radius-sm)] p-1 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] active:text-[var(--link-color)] disabled:cursor-not-allowed"
+          class="emoji-hoverable emoji-refresh ml-auto shrink-0 rounded-[var(--momo-radius-sm)] p-1 leading-none text-[var(--text-color)]/60 transition-colors hover:text-[var(--link-color)] disabled:cursor-not-allowed"
           title={t('comments.emojiRefresh')}
           aria-label={t('comments.emojiRefresh')}
           disabled={loading || refreshing}
@@ -394,7 +394,7 @@
         {:else if error}
           <div class="py-4 text-center">
             <p class="text-xs text-red-500">{error}</p>
-            <button type="button" class="mt-2 text-xs underline text-[var(--link-color)]"
+            <button type="button" class="emoji-action mt-2 text-xs underline text-[var(--link-color)]"
               data-test="emoji-retry" on:click={() => ensureLoaded(true)}>
               {t('comments.emojiRetry')}
             </button>
@@ -406,14 +406,14 @@
         {/if}
 
         {#if partial && !loading}
-          <button type="button" class="mt-1 w-full text-center text-[10px] text-amber-500 underline"
+          <button type="button" class="emoji-action mt-1 w-full text-center text-[10px] text-amber-500 underline"
             data-test="emoji-partial" on:click={() => ensureLoaded(true)}>
             {t('comments.emojiPartial')}
           </button>
         {/if}
 
         {#if stale && !loading}
-          <button type="button" class="mt-1 w-full text-center text-[10px] text-amber-500 underline"
+          <button type="button" class="emoji-action mt-1 w-full text-center text-[10px] text-amber-500 underline"
             data-test="emoji-stale" on:click={() => ensureLoaded(true)}>
             {t('comments.emojiStale')}
           </button>
@@ -427,10 +427,55 @@
   .emoji-tab-active {
     background: color-mix(in srgb, var(--link-color) 12%, transparent);
     color: var(--link-color);
+    transition: background-color var(--momo-t-fast) var(--momo-ease-out);
   }
-  .emoji-hoverable:hover,
-  .emoji-hoverable:active {
+
+  .emoji-tab-active:hover {
+    background-color: color-mix(in srgb, var(--link-color) 18%, transparent);
+  }
+
+  .emoji-tab-active:active {
+    background-color: color-mix(in srgb, var(--link-color) 28%, transparent);
+    transition-duration: var(--momo-t-press);
+  }
+
+  .emoji-hoverable {
+    transition: background-color var(--momo-t-fast) var(--momo-ease-out);
+  }
+
+  .emoji-hoverable:hover {
     background-color: color-mix(in srgb, var(--text-color) 12%, transparent);
+  }
+
+  .emoji-hoverable:active {
+    background-color: color-mix(in srgb, var(--text-color) 22%, transparent);
+    transition-duration: var(--momo-t-press);
+  }
+
+  .emoji-trigger:hover,
+  .emoji-refresh:hover {
+    color: var(--link-color);
+  }
+
+  .emoji-trigger:active,
+  .emoji-refresh:active {
+    color: color-mix(in srgb, var(--link-color) 88%, var(--text-color));
+    transition-duration: var(--momo-t-press);
+  }
+
+  .emoji-action {
+    transition:
+      background-color var(--momo-t-fast) var(--momo-ease-out),
+      color var(--momo-t-fast) var(--momo-ease-out);
+  }
+
+  .emoji-action:hover {
+    background-color: var(--accent-soft);
+  }
+
+  .emoji-action:active {
+    background-color: color-mix(in srgb, var(--link-color) 16%, transparent);
+    transition-duration: var(--momo-t-press);
   }
   /*
    * 面板底色默认跟随 hover 底色；宿主可用 --momo-panel-bg 覆盖。

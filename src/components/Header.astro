@@ -67,7 +67,7 @@ const isCurrentPage = (path: string) => normalizePath(path) === currentPath;
 const navLinkClass = "relative z-10 transition-colors rounded-lg px-3 py-1 mx-1";
 
 const mobileNavLinkClass = (path: string) =>
-    `flex items-center gap-3 px-4 py-3 rounded-lg transition-colors active:bg-[var(--button-hover-color)] active:text-[var(--link-color)] ${
+    `flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
         isCurrentPage(path)
             ? "bg-[var(--button-hover-color)] text-[var(--link-color)]"
             : "hover:bg-[var(--button-hover-color)] hover:text-[var(--link-color)]"
@@ -184,7 +184,7 @@ if (profileConfig.indexPage) {
         <div class="mt-2">
         <div class="w-[90%] mx-auto border-t border-[var(--button-border-color)]"></div>
         <div class="px-2 pt-1 pb-3">
-            <button id="mobile-category-toggle" aria-expanded="false" data-i18n-labels={JSON.stringify(i18nLabels("category"))} class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors">
+            <button id="mobile-category-toggle" aria-expanded="false" data-i18n-labels={JSON.stringify(i18nLabels("category"))} class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-lg hover:bg-[var(--button-hover-color)] transition-colors">
                 <span class="flex items-center gap-3 text-[var(--text-color)]">
                     <Icon name="fa6-solid:tags" class="w-4 h-4 opacity-70" />
                     <span data-i18n-text>{t("category")}</span>
@@ -351,25 +351,60 @@ if (profileConfig.indexPage) {
   }
 
   /* 悬停 / 按下只变色：底色归色块，当前页不再跳色 */
-  #nav-bar-list a[data-i18n-path]:hover,
-  #nav-bar-list a[data-i18n-path]:active {
+  #nav-bar-list a[data-i18n-path]:hover {
     color: var(--link-color);
   }
 
-  #nav-bar-list a[aria-current="page"]:hover,
-  #nav-bar-list a[aria-current="page"]:active {
+  #nav-bar-list a[data-i18n-path]:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+  }
+
+  #nav-bar-list a[aria-current="page"]:hover {
     color: inherit;
+  }
+
+  #nav-bar-list a[aria-current="page"]:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
   }
 
   /* 语言菜单：hover / 按下与顶栏一致，当前语言保持原色 */
-  #language-menu-list .lang-option:hover,
-  #language-menu-list .lang-option:active {
+  #language-menu-list .lang-option:hover {
     color: var(--link-color);
   }
 
-  #language-menu-list .lang-option[aria-current="true"]:hover,
-  #language-menu-list .lang-option[aria-current="true"]:active {
+  #language-menu-list .lang-option:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+  }
+
+  #language-menu-list .lang-option[aria-current="true"]:hover {
     color: inherit;
+  }
+
+  #language-menu-list .lang-option[aria-current="true"]:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+  }
+
+  /* 移动端抽屉菜单项 / 分类折叠：hover 浅底，按下再深一档（只改背景与文字色） */
+  #mobile-menu-drawer nav a:hover,
+  #mobile-category-toggle:hover {
+    background-color: var(--button-hover-color);
+    color: var(--link-color);
+  }
+
+  #mobile-menu-drawer nav a:active,
+  #mobile-category-toggle:active {
+    background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+    transition-duration: var(--momo-t-press);
+  }
+
+  /* 当前页菜单项保留选中蓝，只加深底色 */
+  #mobile-menu-drawer nav a[aria-current="page"]:hover {
+    color: var(--link-color);
+  }
+
+  #mobile-menu-drawer nav a[aria-current="page"]:active {
+    color: color-mix(in srgb, var(--link-color) 88%, var(--text-color));
   }
 
   /* 移动端分类选中态（同归档页）：蓝底 + --accent-fg。

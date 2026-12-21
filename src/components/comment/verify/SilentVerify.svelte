@@ -519,9 +519,13 @@
     color: var(--verify-error-color, #a85757);
     border-color: var(--verify-error-border-color, rgba(168, 87, 87, 0.55));
   }
-  .verify-error.verify-retryable:hover,
-  .verify-error.verify-retryable:active {
+  .verify-error.verify-retryable:hover {
     background-color: color-mix(in srgb, var(--verify-error-color, #a85757) 6%, transparent);
+  }
+
+  .verify-error.verify-retryable:active {
+    background-color: color-mix(in srgb, var(--verify-error-color, #a85757) 15%, transparent);
+    transition-duration: var(--momo-t-press);
   }
 
   /* 第三方 widget 不应撑破评论表单；窄屏（与 CommentItem 同一个 776px 断点）占满可用宽度 */

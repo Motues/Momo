@@ -49,7 +49,7 @@ const initialOpacity = (index: number) =>
             <li>
               <a
                 href={`#${heading.slug}`}
-                class="block py-1 text-sm transition-colors duration-300 hover:text-[var(--link-color)] active:text-[var(--link-color)]"
+                class="block py-1 text-sm transition-colors duration-300 hover:text-[var(--link-color)]"
                 style={`padding-left: ${(heading.depth - minDepth) * 1.2}rem; opacity: ${initialOpacity(index)};`}
               >
                 {heading.text}
@@ -89,6 +89,15 @@ const initialOpacity = (index: number) =>
     transition:
       color 300ms cubic-bezier(0.4, 0, 0.2, 1),
       opacity 260ms var(--momo-ease-out);
+  }
+
+  #toc-sidebar a:hover {
+    color: var(--link-color);
+  }
+
+  #toc-sidebar a:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+    transition-duration: var(--momo-t-press);
   }
 
   #toc-sidebar a.is-active {

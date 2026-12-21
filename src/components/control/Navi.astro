@@ -47,7 +47,7 @@ const currentLang = Astro.currentLocale || i18n!.defaultLocale;
 const t = i18nit(currentLang);
 
 const btnBaseClass = "press p-2 md:px-4 md:py-2 flex items-center border rounded-lg";
-const btnActiveProps = "text-[var(--text-color)] hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] border-[var(--button-border-color)]";
+const btnActiveProps = "text-[var(--text-color)] hover:bg-[var(--button-hover-color)] border-[var(--button-border-color)]";
 const btnDisabledProps = "text-[var(--text-color-30)] border-[var(--button-border-color)] opacity-40 cursor-not-allowed pointer-events-none";
 ---
 
@@ -142,5 +142,15 @@ const btnDisabledProps = "text-[var(--text-color-30)] border-[var(--button-borde
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  /* 上一页 / 下一页按钮：hover 浅底，按下再深一档，不改尺寸与位移 */
+  a.press:hover {
+    background-color: var(--button-hover-color);
+  }
+
+  a.press:active {
+    background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+    transition-duration: var(--momo-t-press);
   }
 </style>

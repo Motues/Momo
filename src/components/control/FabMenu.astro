@@ -38,7 +38,7 @@ const hasToc = tocHeadings.length > 0;
   <div id="menuItems" class="absolute bottom-full left-0 mb-3 flex flex-col items-center gap-3 transition duration-300 ease-out translate-y-10 pointer-events-none [.is-active_&]:translate-y-0 [.is-active_&]:pointer-events-auto">
     
     {showBackTop && (
-      <button id="backTop" title={t("button.backToTop")} class="fab-item relative w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
+      <button id="backTop" title={t("button.backToTop")} class="fab-item relative w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
         <svg class="absolute -top-[1px] -left-[1px] w-[calc(100%+2px)] h-[calc(100%+2px)] -rotate-90 overflow-visible" viewBox="0 0 40 40">
           <circle 
             id="progress-circle" 
@@ -58,7 +58,7 @@ const hasToc = tocHeadings.length > 0;
       id="tocTrigger"
       title={t("button.toc") || "目录"}
       class:list={[
-        "fab-item lg:hidden w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100",
+        "fab-item lg:hidden w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100",
         { 'is-empty': !hasToc },
       ]}
     >
@@ -66,19 +66,19 @@ const hasToc = tocHeadings.length > 0;
     </button>
 
     {showBackBottom && (
-      <button id="backBottom" title={t("button.backToBottom")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
+      <button id="backBottom" title={t("button.backToBottom")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
         <Icon name="fa6-solid:arrow-down" class="text-lg text-[var(--text-color)]" />
       </button>
     )}
 
     {showComment && (
-      <button id="backComment" title={t("button.backToComments")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
+      <button id="backComment" title={t("button.backToComments")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
         <Icon name="material-symbols:comment-outline-rounded" class="text-lg text-[var(--text-color)]" />
       </button>
     )}
   </div>
 
-  <button id="menuTrigger" title={t("button.meun")} class="w-full h-full rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 transition duration-300 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] [.is-visible_&]:opacity-100">
+  <button id="menuTrigger" title={t("button.meun")} class="w-full h-full rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 transition duration-300 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-visible_&]:opacity-100">
     <Icon name="fa6-solid:ellipsis" class="absolute text-lg text-[var(--text-color)] transition duration-300 opacity-100 rotate-0 [.is-active_&]:opacity-0 [.is-active_&]:rotate-90" />
     <Icon name="fa6-solid:xmark" class="absolute text-lg text-[var(--text-color)] transition duration-300 opacity-0 -rotate-90 [.is-active_&]:opacity-100 [.is-active_&]:rotate-0" />
   </button>
@@ -92,7 +92,7 @@ const hasToc = tocHeadings.length > 0;
   >
     <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
       <span>{t("button.toc")}</span>
-      <button id="closeToc" class="opacity-50 hover:opacity-100 active:opacity-100 transition-opacity p-1">
+      <button id="closeToc" class="opacity-50 hover:opacity-100 rounded-[var(--momo-radius-sm)] transition-opacity p-1">
         <Icon name="fa6-solid:xmark" class="text-sm text-[var(--text-color)]" />
       </button>
     </div>
@@ -102,7 +102,7 @@ const hasToc = tocHeadings.length > 0;
           <li>
             <a 
               href={`#${h.slug}`} 
-              class="toc-link block py-1.5 px-3 rounded-lg hover:bg-[var(--text-color)]/10 active:bg-[var(--text-color)]/10 text-[var(--text-color)]/80 hover:text-[var(--text-color)] active:text-[var(--text-color)] transition-colors duration-200 line-clamp-2"
+              class="toc-link block py-1.5 px-3 rounded-lg hover:bg-[var(--text-color)]/10 text-[var(--text-color)]/80 hover:text-[var(--text-color)] transition-colors duration-200 line-clamp-2"
               style={`margin-left: ${(h.depth - 2) * 0.8}rem`}
             >
               {h.text}
@@ -409,6 +409,43 @@ registerPageInit(initFabMenu);
   #fabMenu .fab-item {
     transition: opacity 300ms cubic-bezier(0, 0, 0.2, 1),
                 scale 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* 浮动按钮与目录项：按下比 hover 再深一档，只换底色 / 文字色，不缩放 */
+  #fabMenu .fab-item:hover,
+  #fabMenu #menuTrigger:hover {
+    background-color: var(--button-hover-color);
+  }
+
+  #fabMenu .fab-item:active,
+  #fabMenu #menuTrigger:active {
+    background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+    transition-duration: var(--momo-t-press);
+  }
+
+  #fabMenu #closeToc:hover {
+    opacity: 1;
+  }
+
+  #fabMenu #closeToc:active {
+    background-color: var(--button-hover-color);
+    opacity: 1;
+  }
+
+  #tocPanel .toc-link:hover {
+    background-color: color-mix(in srgb, var(--text-color) 10%, transparent);
+    color: var(--text-color);
+  }
+
+  #tocPanel .toc-link:active {
+    background-color: color-mix(in srgb, var(--text-color) 20%, transparent);
+    color: color-mix(in srgb, var(--link-color) 88%, var(--text-color));
+    transition-duration: var(--momo-t-press);
+  }
+
+  #tocPanel .toc-link.is-active:active {
+    background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color)) !important;
+    color: var(--link-color) !important;
   }
 
   #progress-circle {

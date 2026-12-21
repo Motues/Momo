@@ -883,12 +883,12 @@
             type="button"
             on:click={togglePreview}
             disabled={!showPreview && !content.trim()}
-            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:bg-transparent"
+            class="comment-press-btn rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
           >
             {showPreview ? t('comments.write') : t('comments.preview')}
           </button>
           <button type="submit" disabled={submitting || !canSubmit}
-            class="rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] hover:bg-[var(--button-hover-bg-color)] active:bg-[var(--button-hover-bg-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:bg-transparent">
+            class="comment-press-btn rounded-[var(--momo-radius-sm)] px-4 py-2 text-sm font-medium text-[var(--text-color)] border border-[var(--button-border-color)] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent">
             {submitting ? t('comments.sending') : t('comments.send')}
           </button>
         </div>
@@ -925,7 +925,7 @@
               <button type="button" data-test={`comment-sort-${option}`}
                 aria-pressed={sortOrder === option}
                 on:click={() => handleSortChange(option)}
-                class="cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === option ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
+                class="comment-sort-btn cursor-pointer bg-transparent border-0 p-0 transition-colors duration-200 hover:text-[var(--link-color)] {sortOrder === option ? 'text-[var(--link-color)] font-semibold' : 'text-[var(--text-color-70)]'}">
                 {sortLabel(option)}
               </button>
             {/each}
@@ -961,7 +961,7 @@
         <div class="flex justify-center mt-8">
           <button on:click={loadMoreComments}
             disabled={loadingMore}
-            class="rounded-[var(--momo-radius-sm)] px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] transition-colors duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
+            class="comment-press-btn rounded-[var(--momo-radius-sm)] px-6 py-2.5 w-full text-sm font-medium text-[var(--text-color)] bg-transparent transition-colors duration-300 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2">
             {#if loadingMore}
               <svg class="animate-spin h-4 w-4 text-[var(--text-color)]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

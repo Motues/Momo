@@ -18,9 +18,13 @@
     transform: scaleX(1);
 }
     
-.link-line:hover,
-.link-line:active {
+.link-line:hover {
     color: var(--link-color);
+}
+
+.link-line:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+    transition-duration: var(--momo-t-press);
 }
 
 .link-line:hover::before {
@@ -42,8 +46,13 @@
 }
 
 .footer-link:hover,
-.footer-link:focus-visible,
-.footer-link:active {
+.footer-link:focus-visible {
     color: var(--link-color);
     background-size: 100% 1px;
+}
+
+.footer-link:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+    background-size: 100% 1px;
+    transition-duration: var(--momo-t-press);
 }

@@ -41,9 +41,13 @@ if (profileConfig.indexPage) {
         display: inline-block;
     }
     
-    .right a:hover,
-    .right a:active {
+    .right a:hover {
         color: var(--link-color);
+    }
+
+    .right a:active {
+        color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+        transition-duration: var(--momo-t-press);
     }
     
     .tooltip-wrapper {

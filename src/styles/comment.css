@@ -7,6 +7,58 @@
   --verify-error-border-color: var(--verify-error-border-color);
 }
 
+/* 评论区的填充按钮（预览 / 发送 / 取消 / 加载更多）：按下比 hover 再深一档，只改底色。
+ * 用 :not(:disabled) 把禁用态交回各按钮自己的 disabled 规则；unlayered 规则优先于 Tailwind utilities。 */
+.comment-press-btn {
+  transition:
+    background-color var(--momo-t-fast) var(--momo-ease-out),
+    color var(--momo-t-fast) var(--momo-ease-out),
+    border-color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.comment-press-btn:not(:disabled):hover {
+  background-color: var(--button-hover-bg-color, var(--button-hover-color));
+}
+
+.comment-press-btn:not(:disabled):active {
+  background-color: color-mix(in srgb, var(--button-hover-bg-color, var(--button-hover-color)) 94%, var(--text-color));
+  transition-duration: var(--momo-t-press);
+}
+
+/* 评论区的文字按钮（回复 / 点赞 / 作者链接）：hover 换主题蓝，按下再深一档。 */
+.comment-action-link {
+  transition: color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.comment-action-link:not(:disabled):hover {
+  color: var(--link-color);
+}
+
+.comment-action-link:not(:disabled):active {
+  color: color-mix(in srgb, var(--link-color) 88%, var(--text-color));
+  transition-duration: var(--momo-t-press);
+}
+
+/* 评论排序切换：选中态仍用主题蓝，按下比 hover 更沉。 */
+.comment-sort-btn:hover {
+  color: var(--link-color);
+}
+
+.comment-sort-btn:active {
+  color: color-mix(in srgb, var(--link-color) 88%, var(--text-color));
+  transition-duration: var(--momo-t-press);
+}
+
+/* 评论头像按钮只有图片：按下用描边环反馈，不动尺寸与位置。 */
+.comment-avatar-btn {
+  border-radius: 999px;
+}
+
+.comment-avatar-btn:active {
+  outline: 2px solid var(--link-color);
+  outline-offset: 1px;
+}
+
 .comment-container .comment-content img.momo-emoji,
 .comment-container .comment-preview img.momo-emoji,
 .comment-container img.momo-emoji {
@@ -96,6 +148,10 @@
 .momo-toast-close:hover,
 .momo-toast-close:focus-visible {
   opacity: 1;
+}
+
+.momo-toast-close:active {
+  color: var(--link-color);
 }
 
 .momo-toast-success {

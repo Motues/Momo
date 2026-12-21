@@ -179,12 +179,19 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
         font: inherit;
         line-height: inherit;
         cursor: pointer;
-        transition: color var(--momo-t-fast) var(--momo-ease-out);
+        transition:
+            color var(--momo-t-fast) var(--momo-ease-out),
+            background-color var(--momo-t-fast) var(--momo-ease-out);
     }
 
-    .archive-year-toggle:hover,
-    .archive-year-toggle:active {
+    .archive-year-toggle:hover {
         color: var(--link-color);
+    }
+
+    .archive-year-toggle:active {
+        color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+        background-color: var(--surface-color-hover);
+        transition-duration: var(--momo-t-press);
     }
 
     .archive-year-toggle:focus-visible {

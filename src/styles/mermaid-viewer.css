@@ -88,14 +88,15 @@
     color var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.mermaid-viewer-btn:hover,
-.mermaid-viewer-btn:active {
+.mermaid-viewer-btn:hover {
   background: var(--surface-color-hover);
   color: var(--text-color);
 }
 
 /* 按下只变色（颜色更快到位），不缩放 */
 .mermaid-viewer-btn:active {
+  background: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+  color: var(--text-color);
   transition-duration: var(--momo-t-press);
 }
 

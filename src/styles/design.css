@@ -115,10 +115,15 @@
   line-height: 1.6;
 }
 
-.ds-toc a:hover,
-.ds-toc a:active {
+.ds-toc a:hover {
   background-color: var(--surface-color-hover);
   color: var(--text-color);
+}
+
+.ds-toc a:active {
+  background-color: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+  color: var(--text-color);
+  transition-duration: var(--momo-t-press);
 }
 
 .ds-toc a.is-active {
@@ -127,6 +132,11 @@
 }
 
 .ds-toc a.is-active::before {
+  color: var(--link-color);
+}
+
+.ds-toc a.is-active:active {
+  background-color: color-mix(in srgb, var(--accent-soft) 85%, var(--link-color));
   color: var(--link-color);
 }
 
@@ -453,9 +463,14 @@
   transition: border-color var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.ds-motion-demo:hover,
-.ds-motion-demo:active {
+.ds-motion-demo:hover {
   border-color: var(--border-color-strong);
+}
+
+.ds-motion-demo:active {
+  background-color: var(--surface-color-hover);
+  border-color: color-mix(in srgb, var(--border-color-strong) 84%, var(--text-color));
+  transition-duration: var(--momo-t-press);
 }
 
 .ds-motion-track {
@@ -515,6 +530,16 @@
 
 .ds-lift-card:active {
   box-shadow: var(--momo-shadow-sm);
+  transition-duration: var(--momo-t-press);
+}
+
+/* 规范页的友链示例卡片：hover 浅底，按下再深一档 */
+.ds-friend-card:hover {
+  background-color: var(--button-hover-color);
+}
+
+.ds-friend-card:active {
+  background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
   transition-duration: var(--momo-t-press);
 }
 

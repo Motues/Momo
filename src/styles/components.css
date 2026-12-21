@@ -64,13 +64,15 @@
       box-shadow var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .momo-btn:hover,
-  .momo-btn:active {
+  .momo-btn:hover {
     background-color: var(--surface-color-hover);
     border-color: var(--border-color-strong);
   }
 
   .momo-btn:active {
+    /* 按下比 hover 再深一档：浅色向文字色压暗、深色向文字色提亮，几何不动 */
+    background-color: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+    border-color: color-mix(in srgb, var(--border-color-strong) 84%, var(--text-color));
     transition-duration: var(--momo-t-press);
   }
 
@@ -85,11 +87,15 @@
     color: var(--accent-fg);
   }
 
-  .momo-btn--primary:hover,
-  .momo-btn--primary:active {
+  .momo-btn--primary:hover {
     /* 压深混 --text-color 而不是 #000：浅色下变暗、深色下变亮，两种主题都更醒目 */
     background-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
     border-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
+  }
+
+  .momo-btn--primary:active {
+    background-color: color-mix(in srgb, var(--accent-bg) 82%, var(--text-color));
+    border-color: color-mix(in srgb, var(--accent-bg) 82%, var(--text-color));
   }
 
   .momo-btn--ghost {
@@ -97,9 +103,13 @@
     border-color: transparent;
   }
 
-  .momo-btn--ghost:hover,
-  .momo-btn--ghost:active {
+  .momo-btn--ghost:hover {
     background-color: var(--surface-color-hover);
+    border-color: transparent;
+  }
+
+  .momo-btn--ghost:active {
+    background-color: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
     border-color: transparent;
   }
 
@@ -141,9 +151,12 @@
     transition: background-color var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .momo-row:hover,
-  .momo-row:active {
+  .momo-row:hover {
     background-color: var(--surface-color-hover);
+  }
+
+  .momo-row:active {
+    background-color: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
   }
 
   /* ---------------- 标签 / 分类胶囊 ---------------- */
@@ -166,10 +179,15 @@
       border-color var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .momo-chip:hover,
-  .momo-chip:active {
+  .momo-chip:hover {
     border-color: var(--link-color);
     background-color: var(--surface-color-hover);
+  }
+
+  .momo-chip:active {
+    border-color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+    background-color: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+    transition-duration: var(--momo-t-press);
   }
 
   .momo-chip[aria-current="true"],
@@ -180,11 +198,16 @@
   }
 
   .momo-chip[aria-current="true"]:hover,
-  .momo-chip[aria-current="true"]:active,
-  .momo-chip.is-active:hover,
-  .momo-chip.is-active:active {
+  .momo-chip.is-active:hover {
     background-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
     border-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
+  }
+
+  .momo-chip[aria-current="true"]:active,
+  .momo-chip.is-active:active {
+    background-color: color-mix(in srgb, var(--accent-bg) 82%, var(--text-color));
+    border-color: color-mix(in srgb, var(--accent-bg) 82%, var(--text-color));
+    transition-duration: var(--momo-t-press);
   }
 
   /* 小号角标：语言标记、分类名等 */
@@ -213,11 +236,16 @@
       text-shadow var(--momo-t-fast) var(--momo-ease-out);
   }
 
-  .category-tag:hover,
-  .category-tag:active {
+  .category-tag:hover {
     color: var(--link-color);
     background-color: var(--surface-color-hover);
     /* 用 text-shadow 模拟加粗，字宽不跳 */
+    text-shadow: 0.5px 0 0 currentColor, -0.5px 0 0 currentColor;
+  }
+
+  .category-tag:active {
+    color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+    background-color: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
     text-shadow: 0.5px 0 0 currentColor, -0.5px 0 0 currentColor;
     transition-duration: var(--momo-t-press);
   }
@@ -242,9 +270,12 @@
     color: var(--text-color-30);
   }
 
-  .momo-field:hover,
-  .momo-field:active {
+  .momo-field:hover {
     border-color: var(--border-color-strong);
+  }
+
+  .momo-field:active {
+    border-color: color-mix(in srgb, var(--border-color-strong) 84%, var(--text-color));
   }
 
   /* 聚焦只换描边颜色：不加光晕，避免和提示块、按钮焦点环抢注意力 */

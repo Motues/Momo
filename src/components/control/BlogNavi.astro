@@ -33,7 +33,7 @@ const nextPrivate = !!next?.data?.password;
                 href={getPostUrl(prev.id)} 
                 data-private-navi={prevPrivate ? '' : undefined}
                 data-private-source={prevPrivate ? prev.filePath : undefined}
-                class="group flex h-full flex-col gap-1 rounded-lg p-3 no-underline transition-colors hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] sm:p-4"
+                class="blog-navi-link group flex h-full flex-col gap-1 rounded-lg p-3 no-underline transition-colors hover:bg-[var(--button-hover-color)] sm:p-4"
             >
                 <div class="flex items-center gap-1.5 text-[var(--text-color-70)]">
                     <Icon name="fa6-solid:arrow-left" class="h-4 w-4 transition-transform duration-300 group-hover:-translate-x-1" />
@@ -51,7 +51,7 @@ const nextPrivate = !!next?.data?.password;
                 href={getPostUrl(next.id)} 
                 data-private-navi={nextPrivate ? '' : undefined}
                 data-private-source={nextPrivate ? next.filePath : undefined}
-                class="group flex h-full flex-col items-end gap-1 rounded-lg p-3 text-right no-underline transition-colors hover:bg-[var(--button-hover-color)] active:bg-[var(--button-hover-color)] sm:p-4"
+                class="blog-navi-link group flex h-full flex-col items-end gap-1 rounded-lg p-3 text-right no-underline transition-colors hover:bg-[var(--button-hover-color)] sm:p-4"
             >
                 <div class="flex items-center gap-1.5 text-[var(--text-color-70)]">
                     <span class="text-sm transition-colors group-hover:text-[var(--text-color)] group-active:text-[var(--text-color)]">{t("blogNavi.next")}</span>
@@ -66,6 +66,18 @@ const nextPrivate = !!next?.data?.password;
     </div>
 </nav>
 )}
+
+<style>
+    /* 上下篇卡片：hover 浅底，按下再深一档，只换底色 */
+    .blog-navi-link:hover {
+        background-color: var(--button-hover-color);
+    }
+
+    .blog-navi-link:active {
+        background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+        transition-duration: var(--momo-t-press);
+    }
+</style>
 
 <script>
     import { registerPageInit } from '@utils/client/pageInit';
