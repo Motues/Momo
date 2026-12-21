@@ -6,3 +6,5 @@ allowBuilds:
 ignoredBuiltDependencies:
   - esbuild
   - sharp
+overrides:
+  serialize-javascript: 7.1.5
