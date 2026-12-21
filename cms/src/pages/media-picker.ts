@@ -3,6 +3,8 @@ import { api } from '../api'
 import type { MediaItem, MediaKind, MediaScope } from '../types'
 import { el } from '../dom'
 import { toast } from '../ui'
+import { createSelect } from '../select'
+import type { ImageLayout } from '../editor-markdown'
 import {
   createOverlay,
   formatSize,
@@ -29,7 +31,7 @@ interface PickerOptions {
   scopes?: MediaScope[]
   /** 只列出这些类型的媒体（默认只列图片）：插入视频时传 ['video'] */
   kinds?: MediaKind[]
-  onPick: (picked: PickedMedia[]) => void
+  onPick: (picked: PickedMedia[], imageLayout?: ImageLayout) => void
 }
 
 export function openMediaPicker(opts: PickerOptions) {
@@ -40,6 +42,8 @@ export function openMediaPicker(opts: PickerOptions) {
   const videoOnly = kinds.length === 1 && kinds[0] === 'video'
   let scope: MediaScope = scopes[0]
   let q = ''
+  // 多张图片插入时的排版样式：自动 = 不加 ::: 框，由站点配置决定默认样式
+  let imageLayout: ImageLayout = 'auto'
   let loadSeq = 0
   let timer = 0
   let items: MediaItem[] = []
@@ -115,11 +119,35 @@ export function openMediaPicker(opts: PickerOptions) {
     disabled: true,
     onclick: () => commit(),
   }, [t('mediaPicker.insertSelected')])
+  const styleSelect = kinds.includes('image')
+    ? createSelect({
+        id: 'picker-style',
+        class: 'picker-style-select',
+        title: t('mediaPicker.insertStyle'),
+        value: 'auto',
+        options: [
+          { value: 'auto', label: t('mediaPicker.styleAuto') },
+          { value: 'collage', label: t('mediaPicker.styleCollage') },
+          { value: 'stack', label: t('mediaPicker.styleStack') },
+        ],
+        onChange: (value) => {
+          imageLayout = value as ImageLayout
+        },
+      })
+    : null
+  styleSelect?.setAttribute('aria-label', t('mediaPicker.insertStyle'))
+  const styleControl = styleSelect
+    ? el('div', { class: 'picker-style' }, [
+        el('span', { class: 'picker-style-label' }, [t('mediaPicker.insertStyle')]),
+        styleSelect,
+      ])
+    : null
   const actions = el('div', { class: 'picker-actions', id: 'picker-actions', hidden: !multiMode }, [
     selectedCount,
     selectCurrentBtn,
     clearBtn,
     el('span', { class: 'batch-sep' }),
+    ...(styleControl ? [styleControl] : []),
     insertBtn,
   ])
 
@@ -241,7 +269,7 @@ export function openMediaPicker(opts: PickerOptions) {
   function commit() {
     if (!picked.size) return
     const list = [...picked.values()]
-    opts.onPick(list)
+    opts.onPick(list, imageLayout)
     close()
   }
 

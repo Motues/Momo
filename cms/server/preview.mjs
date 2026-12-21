@@ -21,6 +21,7 @@ import { createRequire } from 'node:module'
 import matter from 'gray-matter'
 import getReadingTime from 'reading-time'
 import { toString as mdastToString } from 'mdast-util-to-string'
+import ts from 'typescript'
 
 import { remarkTypst } from '../../src/plugins/remark-typst.ts'
 import { parseDirectiveNode } from '../../src/plugins/remark-directive-rehype.ts'
@@ -28,6 +29,7 @@ import { remarkCombined } from '../../src/plugins/remark-combined.ts'
 import { customFigurePlugin } from '../../src/plugins/rehype-figure-plugin.ts'
 import { rehypeLinkTarget } from '../../src/plugins/rehype-link-target.ts'
 import { rehypeImageCollage } from '../../src/plugins/rehype-image-collage.ts'
+import { rehypeStackGallery } from '../../src/plugins/rehype-stack-gallery.ts'
 import { annotatePreviewImages, tagPreviewCollage } from './preview-images.mjs'
 import { admonition } from '../../src/plugins/rehype-component-admonition.ts'
 import { GithubCardComponent } from '../../src/plugins/rehype-component-github-card.ts'
@@ -63,6 +65,7 @@ async function getRuntime() {
 
   // 图片拼图：默认值与博客 astro.config.mjs 中保持一致
   const collageSettings = site.theme?.imageCollage ?? {}
+  const stackSettings = collageSettings.stack ?? {}
 
   runtime = {
     key,
@@ -72,7 +75,9 @@ async function getRuntime() {
     },
     collage: {
       enable: collageSettings.enable !== false,
+      style: collageSettings.style === 'stack' ? 'stack' : 'collage',
       maxColumns: collageSettings.maxColumns ?? 4,
+      stack: stackSettings,
     },
   }
   return runtime
@@ -303,6 +308,18 @@ const previewDragScript = await readFile(
   'utf-8',
 )
 
+// 正文 :::stack 堆叠轮播的交互（与站点共用同一个 TypeScript 脚本；去掉类型后内联，
+// 由 preview-sync 在增量更新后重新扫描）
+const stackGalleryScript = ts.transpileModule(
+  await readFile(new URL('../../src/utils/client/stackGalleryCore.ts', import.meta.url), 'utf-8'),
+  {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2020,
+      module: ts.ModuleKind.ESNext,
+    },
+  },
+).outputText
+
 // 预览内的滚动同步 + 增量更新脚本（见文件头注释）
 const previewSyncScript = await readFile(
   join(dirname(fileURLToPath(import.meta.url)), 'preview-sync.js'),
@@ -343,10 +360,13 @@ function createProcessor(base, locale, ec, collage, imageMeta, layout = {}) {
     .use(rehypeMermaid)
     // [文字](url){target="_blank"}：新标签页打开 + 右上箭头图标（与博客同一插件）
     .use(rehypeLinkTarget)
+    // :::stack 指定语法堆叠轮播：必须在拼图之前收走图片（与博客同一插件；显式语法始终生效）
+    .use(rehypeStackGallery, { ...(collage.stack ?? {}), locale })
     // 连续放置的多张图片自动拼图（与博客同一插件与配置）；预览没有真实文件路径，
     // baseDir 由 base（文章目录）推出，/xxx.png 按 public 目录定位
     .use(rehypeImageCollage, {
       ...collage,
+      locale,
       baseDir,
       publicDir: PUBLIC_DIR,
     })
@@ -445,6 +465,7 @@ preview.post('/', async (c) => {
     .update(viewerCss)
     .update(proseCss)
     .update(scrollbarCss)
+    .update(stackGalleryScript)
     .update(previewMermaidScript)
     .update(mode)
     .digest('hex')
@@ -460,6 +481,7 @@ preview.post('/', async (c) => {
     `<body><div data-cms-preview-root>${html}</div>` +
     // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
     `<script>${previewDragScript}</script>` +
+    `<script>${stackGalleryScript}</script>` +
     `<script>${previewMermaidScript}</script>` +
     `<script>${previewSyncScript}</script>` +
     '</body></html>'

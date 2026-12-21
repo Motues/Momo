@@ -5,7 +5,7 @@
 // 前端据此把「预览里拖动后的顺序」精确写回源码：只在这些区间内换位，中间的空行与其它文字不动。
 import { visit } from 'unist-util-visit'
 
-const MIN_IMAGES = 2
+const MIN_IMAGES = 3
 const BLANK = /^\s*$/
 
 /** 段落里除空白文本外只有图片 → 返回图片节点数组，否则 null（与拼图插件的判定一致） */

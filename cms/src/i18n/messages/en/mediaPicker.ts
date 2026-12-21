@@ -15,7 +15,11 @@ const en: Record<keyof typeof zh, string> = {
   'mediaPicker.hintMultiVideo':
     'Pick multiple videos, then click "Insert N"; they are inserted in the order selected, each as an HTML5 <video> block.',
   'mediaPicker.hintMultiImage':
-    'Pick multiple images, then click "Insert N"; they are inserted in the order selected.',
+    'Pick multiple images, then click "Insert N"; they are inserted in the order selected. Choose a collage / stack layout below.',
+  'mediaPicker.insertStyle': 'Insert style',
+  'mediaPicker.styleAuto': 'Auto (site config)',
+  'mediaPicker.styleCollage': 'Collage (:::collage)',
+  'mediaPicker.styleStack': 'Stack carousel (:::stack)',
   'mediaPicker.hintVideo': 'Click a video to insert an HTML5 snippet: {tag}, with source {src}.',
   'mediaPicker.hintImage':
     'Click an image to insert a reference: {path} (public images use {publicPath})',

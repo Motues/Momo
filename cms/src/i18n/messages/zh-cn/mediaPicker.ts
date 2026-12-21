@@ -12,7 +12,11 @@ export default {
   'mediaPicker.insertSelected': '插入所选',
   'mediaPicker.hintMultiVideo':
     '点选多个视频后点「插入 N 个」；插入顺序就是点选顺序，每个视频插入一段 HTML5 <video>。',
-  'mediaPicker.hintMultiImage': '点选多张图片后点「插入 N 张」；插入顺序就是点选顺序。',
+  'mediaPicker.hintMultiImage': '点选多张图片后点「插入 N 张」；插入顺序就是点选顺序，可在下方选择拼图 / 堆叠样式。',
+  'mediaPicker.insertStyle': '插入样式',
+  'mediaPicker.styleAuto': '自动（按站点配置）',
+  'mediaPicker.styleCollage': '拼图（:::collage）',
+  'mediaPicker.styleStack': '堆叠轮播（:::stack）',
   'mediaPicker.hintVideo': '点击视频插入 HTML5 片段：{tag}，来源写 {src}。',
   'mediaPicker.hintImage': '点击图片插入引用：{path}（public 图片用 {publicPath}）',
   'mediaPicker.selectedVideos': '已选 {count} 个',

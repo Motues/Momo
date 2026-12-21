@@ -347,6 +347,8 @@
     if (typeof window.__cmsPreviewDragScan === 'function') window.__cmsPreviewDragScan()
     // Mermaid 容器同理：新加的图表要渲染，被换掉的画布要重画
     if (typeof window.__cmsPreviewMermaidScan === 'function') window.__cmsPreviewMermaidScan()
+    // 堆叠轮播同理：新加的容器要绑定，保留节点上的当前轮播位置不变
+    if (typeof window.__momoStackGalleryScan === 'function') window.__momoStackGalleryScan()
     parent.postMessage({ type: 'cms-preview-applied' }, '*')
   }
 

@@ -199,6 +199,9 @@ const catField = document.getElementById('f-category')
 if (!catField || catField.value !== '冒烟分类') {
   throw new Error('FAIL: 新建弹窗的分类未写入 frontmatter，实际为 ' + (catField && catField.value))
 }
+if (!document.querySelector('#md-editor')?.closest('.ln-editor')?.querySelector('.ln-gutter .ln-number')) {
+  throw new Error('FAIL: 编辑区缺少行号栏')
+}
 console.log('PASS: 编辑器渲染（表单 + textarea + 预览 iframe），标题 / 分类已写入')
 
 // ---------- 4.1 文章信息弹窗：分类是自研下拉；私密开关控制密码框 ----------
@@ -270,6 +273,12 @@ mdEditor.value = '# 冒烟测试\n\n::note[hello]\n\n$E=mc^2$'
 mdEditor.dispatchEvent(new window.Event('input', { bubbles: true }))
 const preview2 = await waitFor(() => previewHtml().includes('admonition-title'), 15000)
 if (!preview2) throw new Error('FAIL: 编辑后预览未更新（含 note 组件）')
+const lineCount = mdEditor.value.split('\n').length
+const lineNumbers = await waitFor(() => {
+  const numbers = [...document.querySelectorAll('.ln-number')].map((node) => node.textContent)
+  return numbers.length === lineCount && numbers[0] === '1' ? numbers : null
+}, 3000)
+if (!lineNumbers) throw new Error('FAIL: 行号数量未跟随正文更新')
 console.log('PASS: 编辑正文后实时预览更新（Alert 组件渲染成功）')
 
 // ---------- 5.1 预览模式切换：完整文章（标题 / 日期 / 封面等）+ 正文 ----------
@@ -498,7 +507,6 @@ const switchChildren = [
   ['cfg-page', 'siteconfig.toc.enable', ['siteconfig.toc.depth']],
   ['cfg-comments', 'siteconfig.comments.enable', ['siteconfig.comments.platform', 'siteconfig.comments.backendurl']],
   ['cfg-analytics', 'siteconfig.analytics.enable', ['siteconfig.analytics.script', 'siteconfig.analytics.spapageview']],
-  ['cfg-theme', 'siteconfig.theme.imagecollage.enable', ['siteconfig.theme.imagecollage.maxcolumns']],
   ['cfg-theme', 'siteconfig.theme.photocover.enable', ['siteconfig.theme.photocover.image', 'siteconfig.theme.photocover.mask']],
   ['cfg-theme', 'siteconfig.theme.overlayscrollbars.enable', ['siteconfig.theme.overlayscrollbars.autohide', 'siteconfig.theme.overlayscrollbars.size']],
   ['cfg-code', 'siteconfig.expressivecode.enable', ['siteconfig.expressivecode.theme']],
@@ -526,6 +534,33 @@ for (const [sectionId, parentKey, childKeys] of switchChildren) {
   if (!initial) await toggleCfgRow(parentRow)
 }
 console.log('PASS: 开关关闭隐藏从属配置项，打开后显示')
+
+// 图片折叠：总开关控制整组；样式决定 maxColumns 还是 stack 参数可见
+const collageSection = document.getElementById('cfg-theme')
+const collageEnableRow = collageSection && findCfgRow(collageSection, 'siteconfig.theme.imagecollage.enable')
+const collageStyleRow = collageSection && findCfgRow(collageSection, 'siteconfig.theme.imagecollage.style')
+const collageColumnsRow = collageSection && findCfgRow(collageSection, 'siteconfig.theme.imagecollage.maxcolumns')
+const collageStackRow = collageSection && findCfgRow(collageSection, 'siteconfig.theme.imagecollage.stack.ratio')
+if (!collageEnableRow || !collageStyleRow || !collageColumnsRow || !collageStackRow) {
+  throw new Error('FAIL: 配置页缺少图片折叠配置行')
+}
+const collageInitial = collageEnableRow.querySelector('input[type=checkbox]').checked
+if (collageInitial) await toggleCfgRow(collageEnableRow)
+if (!collageStyleRow.hidden || !collageColumnsRow.hidden || !collageStackRow.hidden) {
+  throw new Error('FAIL: 图片折叠关闭后仍显示样式 / 列数 / 轮播参数')
+}
+await toggleCfgRow(collageEnableRow)
+const collageStyle = collageStyleRow.querySelector('.cms-select-trigger')?.value
+if (collageStyleRow.hidden) throw new Error('FAIL: 图片折叠打开后样式下拉应显示')
+if (collageStyle === 'stack') {
+  if (collageStackRow.hidden || !collageColumnsRow.hidden) {
+    throw new Error('FAIL: stack 样式应只显示 stack 参数')
+  }
+} else if (collageColumnsRow.hidden || !collageStackRow.hidden) {
+  throw new Error('FAIL: collage 样式应只显示 maxColumns')
+}
+if (!collageInitial) await toggleCfgRow(collageEnableRow)
+console.log('PASS: 图片折叠配置按总开关与默认样式显隐')
 
 // 碎碎念的 options 需要「启用 + provider 为 memos-api」两个条件同时满足
 const memosSection = document.getElementById('cfg-memos')
@@ -630,9 +665,88 @@ if (app.querySelector('.media-picker-dialog')) throw new Error('FAIL: 单选模�
 if (editorMd.value.length <= beforeSingle) throw new Error('FAIL: 单选模式点击图片未插入引用')
 console.log('PASS: 关闭多选后恢复点一张即插入')
 
+// 多选插入样式：选「堆叠轮播」后，插入的多张图片带 :::stack 样式框
+document.getElementById('tool-media').click()
+if (!(await waitFor(() => app.querySelector('.picker-item'), 15000))) {
+  throw new Error('FAIL: 选图弹窗未列出图片')
+}
+const styleTrigger = document.getElementById('picker-style')
+if (!styleTrigger) throw new Error('FAIL: 多选插入弹窗缺少样式下拉')
+styleTrigger.click()
+const stackStyleOption = await waitFor(
+  () => [...document.querySelectorAll('.cms-select-panel:not([hidden]) .cms-select-option')]
+    .find((option) => option.textContent.includes(':::stack')),
+  3000,
+)
+if (!stackStyleOption) throw new Error('FAIL: 样式下拉缺少堆叠轮播选项')
+stackStyleOption.click()
+await sleep(60)
+const styledItems = app.querySelectorAll('.picker-item')
+styledItems[0].click()
+styledItems[1].click()
+await sleep(60)
+document.getElementById('picker-insert').click()
+await sleep(250)
+if (!editorMd.value.includes(':::stack')) {
+  throw new Error('FAIL: 选择堆叠样式后插入未生成 :::stack 样式框')
+}
+console.log('PASS: 媒体库多选插入支持拼图 / 堆叠样式')
+
+// ---------- 11.1 工具栏下拉：图片样式 / 链接打开方式 / 提示块类型立即应用 ----------
+const popRow = (label) => [...document.querySelectorAll('.cms-popover .cms-pop-item')]
+  .find((row) => row.querySelector('.cms-pop-label')?.textContent === label)
+const pickPop = async (label) => {
+  const row = await waitFor(() => popRow(label), 3000)
+  if (!row) throw new Error('FAIL: 弹出菜单缺少选项 ' + label)
+  row.click()
+  await sleep(50)
+}
+const findCaret = (label) => [...app.querySelectorAll('.tool-caret')]
+  .find((button) => button.getAttribute('aria-label') === label)
+
+editorMd.value = '![a](./a.png)\n\n![b](./b.png)'
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(0, editorMd.value.length)
+const imageCaret = findCaret('选择图片排版样式')
+if (!imageCaret) throw new Error('FAIL: 工具栏图片按钮缺少样式下拉箭头')
+imageCaret.click()
+await pickPop('拼图')
+if (!editorMd.value.startsWith(':::collage\n')) throw new Error('FAIL: 图片拼图样式未立即应用: ' + editorMd.value)
+findCaret('选择图片排版样式').click()
+await pickPop('堆叠轮播')
+if (!editorMd.value.startsWith(':::stack\n')) throw new Error('FAIL: 图片堆叠样式未立即应用: ' + editorMd.value)
+findCaret('选择图片排版样式').click()
+await pickPop('自动（按站点配置）')
+if (editorMd.value.includes(':::')) throw new Error('FAIL: 自动样式未移除 ::: 样式框: ' + editorMd.value)
+
+editorMd.value = '看 [Momo](https://x.test)'
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(2, editorMd.value.length)
+const linkCaret = findCaret('选择链接打开方式')
+if (!linkCaret) throw new Error('FAIL: 工具栏链接按钮缺少打开方式箭头')
+linkCaret.click()
+await pickPop('新标签页打开')
+if (!editorMd.value.includes('{target="_blank"}')) throw new Error('FAIL: 链接打开方式未立即应用: ' + editorMd.value)
+findCaret('选择链接打开方式').click()
+await pickPop('当前页打开')
+if (editorMd.value.includes('target=')) throw new Error('FAIL: 当前页打开未移除 target: ' + editorMd.value)
+
+editorMd.value = ':::note{name="提示"}\n内容\n:::'
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(0, editorMd.value.length)
+const calloutCaret = findCaret('选择提示块类型')
+if (!calloutCaret) throw new Error('FAIL: 工具栏提示块按钮缺少类型箭头')
+calloutCaret.click()
+await pickPop('warning')
+if (!editorMd.value.startsWith(':::warning{name="提示"}')) {
+  throw new Error('FAIL: 提示块类型未立即应用到选中提示块: ' + editorMd.value)
+}
+console.log('PASS: 图片 / 链接 / 提示块下拉选择后立即应用并切换')
+
 // ---------- 12. 预览里的图片拖拽排序：服务端分组元数据 + 源码改写的纯函数 ----------
 const { reorderImageTokens } = await import('./src/image-order.ts')
-const sampleBody = '开头\n\n![a](./a.png)\n\n![b](./b.png)\n\n![c](./c.png)\n\n结尾'
+// 显式 :::collage：无论站点默认样式是拼图还是堆叠，都能稳定测试拼图的拖拽元数据
+const sampleBody = '开头\n\n:::collage\n\n![a](./a.png)\n\n![b](./b.png)\n\n![c](./c.png)\n\n:::\n\n结尾'
 const previewRes = await fetch('/api/preview', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -711,7 +825,7 @@ console.log('PASS: 完整文章预览按博客文章页结构与样式渲染')
 const patch = reorderImageTokens(sampleBody, group, [2, 0, 1])
 if (!patch) throw new Error('FAIL: 拖拽排序未生成替换区间')
 const reordered = sampleBody.slice(0, patch.start) + patch.text + sampleBody.slice(patch.end)
-if (reordered !== '开头\n\n![c](./c.png)\n\n![a](./a.png)\n\n![b](./b.png)\n\n结尾') {
+if (reordered !== '开头\n\n:::collage\n\n![c](./c.png)\n\n![a](./a.png)\n\n![b](./b.png)\n\n:::\n\n结尾') {
   throw new Error('FAIL: 拖拽排序结果不对：' + JSON.stringify(reordered))
 }
 const reSlices = patch.images.map((img) => reordered.slice(img.start, img.end))

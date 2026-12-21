@@ -5,6 +5,15 @@ import { el, encodePath, escapeHtml } from '../dom'
 import { toast } from '../ui'
 import { closeActiveOverlays, stripExt, videoEmbed } from '../media-shared'
 import { reorderImageTokens } from '../image-order'
+import {
+  applyCalloutType,
+  applyImageLayout,
+  applyLinkTargetMode,
+  formatImageBlocks,
+  type ImageLayout,
+  type TextPatch,
+} from '../editor-markdown'
+import { attachLineNumbers, type LineNumbersHandle } from '../line-numbers'
 import { createComboSelect, type ComboSelectControl } from '../select'
 import { createDatePicker, type DatePickerControl } from '../date-picker'
 import { openMediaPicker } from './media-picker'
@@ -45,6 +54,10 @@ interface EditorState {
   noteType: string
   // 链接是否带 target="_blank"（拆分的箭头切换）
   linkBlank: boolean
+  // 图片工具栏当前排版样式（拆分的箭头切换；插入/选中图片时用）
+  imageLayout: ImageLayout
+  // 编辑区行号槽控制器（随界面创建/销毁）
+  lineNumbers: LineNumbersHandle | null
   // 文章信息弹窗：是否开启「私密文章」；只有开启时 password 字段才会写进 frontmatter
   privateOn: boolean
 }
@@ -90,6 +103,8 @@ export async function renderEditor(root: HTMLElement, path: string) {
     previewMode: readPreviewMode(),
     noteType: 'note',
     linkBlank: false,
+    imageLayout: 'auto',
+    lineNumbers: null,
     privateOn: !!file.data.password,
   }
   state.snapshot = makeSnapshot(state)
@@ -149,6 +164,8 @@ const ICONS: Record<string, string> = {
     '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.4"/><path d="m4 17 3.9-3.9a1.6 1.6 0 0 1 2.2 0l5.4 5.4"/><path d="m13.6 14.2 2-2a1.6 1.6 0 0 1 2.2 0l2.6 2.6"/>',
   images:
     '<rect x="3" y="7" width="12.5" height="12.5" rx="2"/><path d="M7.5 3.5h9A4 4 0 0 1 20.5 7.5v9"/><circle cx="6.8" cy="10.8" r="1.1"/><path d="m3 16 3-2.8 2.7 2.4"/>',
+  stack:
+    '<rect x="6.5" y="5.5" width="11" height="14" rx="2"/><path d="M4 8.5v8"/><path d="M20 8.5v8"/>',
   video:
     '<rect x="3" y="5.5" width="13" height="13" rx="2.5"/><path d="m16 10 5-3v10l-5-3"/>',
   quote: '<path d="M6.5 5.5v13"/><path d="M11 7.5h9M11 12h9M11 16.5h5.5"/>',
@@ -231,7 +248,7 @@ interface ToolDef extends InsertTool {
   icon: string
   filled?: boolean
   id?: string
-  kind?: 'media' | 'callout' | 'link' | 'video'
+  kind?: 'media' | 'callout' | 'link' | 'video' | 'image'
 }
 
 // 分组顺序即工具栏里被竖线切开的位置
@@ -244,7 +261,7 @@ function toolGroups(): ToolDef[][] {
     ],
     [
       { tip: t('editor.toolLink'), hint: linkHint(false), icon: 'link', kind: 'link' },
-      { tip: t('editor.toolImage'), hint: t('editor.hintImage'), icon: 'image', template: t('editor.imageTemplate') },
+      { tip: t('editor.toolImage'), hint: imageLayoutHint('auto'), icon: 'image', kind: 'image' },
       { tip: t('common.nav.media'), hint: t('editor.hintMedia'), icon: 'images', id: 'tool-media', kind: 'media' },
       { tip: t('editor.toolVideo'), hint: t('editor.hintVideo'), icon: 'video', id: 'tool-video', kind: 'video' },
     ],
@@ -283,6 +300,16 @@ function linkHint(blank: boolean) {
 
 function linkTemplate(blank: boolean) {
   return blank ? '[{sel}]({cur}https://){target="_blank"}' : '[{sel}]({cur}https://)'
+}
+
+function imageLayoutLabel(layout: ImageLayout): string {
+  if (layout === 'collage') return t('editor.imageLayoutCollage')
+  if (layout === 'stack') return t('editor.imageLayoutStack')
+  return t('editor.imageLayoutAuto')
+}
+
+function imageLayoutHint(layout: ImageLayout): string {
+  return layout === 'auto' ? t('editor.hintImage') : `:::${layout}`
 }
 
 // 色点必须和正文里的提示块图标同色：颜色取自 src/styles/markdown.css 的
@@ -328,6 +355,10 @@ function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTML
       }
       if (def.kind === 'link') {
         applyTool(getMd(), { template: linkTemplate(state.linkBlank) })
+        return
+      }
+      if (def.kind === 'image') {
+        handleImageTool(getMd(), state)
         return
       }
       applyTool(getMd(), def)
@@ -381,6 +412,16 @@ function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTML
             (anchor, main) => openLinkMode(pop, anchor, main, state),
           ),
         )
+        continue
+      }
+      if (def.kind === 'image') {
+        const wrap = splitButton(
+          def,
+          { tip: t('editor.imageLayoutTitle'), hint: t('editor.imageLayoutModesHint'), aria: t('editor.chooseImageLayout') },
+          (anchor, main) => openImageLayouts(pop, anchor, main, state),
+        )
+        wrap.querySelector('.tool-btn')?.setAttribute('data-tip-hint', imageLayoutHint(state.imageLayout))
+        bar.append(wrap)
         continue
       }
       bar.append(toolButton(def))
@@ -479,6 +520,61 @@ function insertCallout(md: HTMLTextAreaElement | null, type: string) {
   applyTool(md, { template: t('editor.calloutTemplate', { type }) })
 }
 
+// 工具栏图片主按钮：光标/选区在多张图片上时按当前样式加框或移除，否则走原来的单图插入模板
+function handleImageTool(md: HTMLTextAreaElement | null, state: EditorState) {
+  if (!md) return
+  const res = applyImageLayout(md.value, md.selectionStart, md.selectionEnd, state.imageLayout)
+  if ('patch' in res) {
+    if (res.changed) applyTextPatch(md, res.patch)
+    return
+  }
+  if (res.status === 'too-few') {
+    toast(t('editor.imageLayoutTooFew'), 'error')
+    return
+  }
+  if (res.status === 'noop') return
+  // not-images：保留旧行为，把选中的文字当作 alt 插入单张图片
+  applyTool(md, { template: t('editor.imageTemplate') })
+}
+
+// 统一的选区改写：替换文本、恢复选区、触发 input（状态栏 / 预览 / 行号都靠它更新）
+function applyTextPatch(md: HTMLTextAreaElement, patch: TextPatch) {
+  md.setRangeText(patch.text, patch.start, patch.end, 'end')
+  md.setSelectionRange(patch.selectionStart, patch.selectionEnd)
+  md.focus()
+  md.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+// 图片排版样式：选择后立即应用到选中的图片块并切换当前模式
+function openImageLayouts(pop: Popover, anchor: HTMLElement, main: HTMLButtonElement, state: EditorState) {
+  openChoices(pop, anchor, {
+    head: t('editor.imageLayoutTitle'),
+    current: state.imageLayout,
+    items: [
+      { value: 'auto', label: t('editor.imageLayoutAuto'), note: t('editor.imageLayoutAutoNote'), icon: 'image' },
+      { value: 'collage', label: t('editor.imageLayoutCollage'), note: ':::collage', icon: 'images' },
+      { value: 'stack', label: t('editor.imageLayoutStack'), note: ':::stack', icon: 'stack' },
+    ],
+    onPick: (value) => {
+      const layout = value as ImageLayout
+      state.imageLayout = layout
+      main.setAttribute('data-tip-hint', imageLayoutHint(layout))
+      const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+      const res = md ? applyImageLayout(md.value, md.selectionStart, md.selectionEnd, layout) : null
+      if (res && 'patch' in res) {
+        if (md && res.changed) applyTextPatch(md, res.patch)
+        toast(t('editor.imageLayoutApplied', { layout: imageLayoutLabel(layout) }))
+        return
+      }
+      if (res && res.status === 'too-few') {
+        toast(t('editor.imageLayoutTooFew'), 'error')
+        return
+      }
+      toast(t('editor.imageLayoutToast', { layout: imageLayoutLabel(layout) }))
+    },
+  })
+}
+
 // 提示块类型菜单：选中的类型会成为主按钮的插入类型
 // 菜单锚在整颗拆分按钮上，所以面板左边和按钮左边对齐（不是跟着箭头走）
 function openNoteTypes(pop: Popover, anchor: HTMLElement, main: HTMLButtonElement, state: EditorState) {
@@ -489,6 +585,9 @@ function openNoteTypes(pop: Popover, anchor: HTMLElement, main: HTMLButtonElemen
     onPick: (value) => {
       state.noteType = value
       main.setAttribute('data-tip-hint', t('editor.calloutHint', { type: value }))
+      const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+      const res = md ? applyCalloutType(md.value, md.selectionStart, md.selectionEnd, value) : null
+      if (md && res && res.changed) applyTextPatch(md, res.patch)
       toast(t('editor.noteTypeToast', { type: value }))
     },
   })
@@ -506,6 +605,11 @@ function openLinkMode(pop: Popover, anchor: HTMLElement, main: HTMLButtonElement
     onPick: (value) => {
       state.linkBlank = value === 'blank'
       main.setAttribute('data-tip-hint', linkHint(state.linkBlank))
+      const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+      const res = md
+        ? applyLinkTargetMode(md.value, md.selectionStart, md.selectionEnd, state.linkBlank)
+        : null
+      if (md && res && res.changed) applyTextPatch(md, res.patch)
       toast(state.linkBlank ? t('editor.linkToastBlank') : t('editor.linkToastSame'))
     },
   })
@@ -718,6 +822,9 @@ function buildShell(root: HTMLElement, state: EditorState) {
   root.append(shell)
   root.append(buildInfoModal(root, state))
 
+  const mdEditor = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  if (mdEditor) state.lineNumbers = attachLineNumbers(mdEditor)
+
   bindForm(state)
 
   const offScrollSync = setupScrollSync(state)
@@ -775,6 +882,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
     offImageReorder()
     offTrap()
     offLocaleGuard()
+    state.lineNumbers?.destroy()
+    state.lineNumbers = null
     closeActiveOverlays()
   }
 }
@@ -1316,7 +1425,10 @@ function syncForm(state: EditorState) {
   else set('f-category', state.data.category)
   syncPrivateField(state)
   const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
-  if (md) md.value = state.body
+  if (md) {
+    md.value = state.body
+    state.lineNumbers?.refresh()
+  }
   syncHeader(state)
   syncCover(state)
   updateStats(state)
@@ -1641,7 +1753,7 @@ function pickMedia(root: HTMLElement, state: EditorState) {
     articleDir: state.path,
     title: t('editor.mediaPickerImages'),
     multiple: true,
-    onPick: (picked) => {
+    onPick: (picked, layout = 'auto') => {
       const blocks = picked.map(({ item, ref }) => {
         const alt = picked.length === 1 && selected
           ? selected
@@ -1649,7 +1761,7 @@ function pickMedia(root: HTMLElement, state: EditorState) {
         return `![${alt}](${ref})`
       })
       // 多张之间空一行：源码更好读，博客的拼图插件仍会把连续的图片块合并
-      insertMarkdown(md, blocks.join('\n\n'))
+      insertMarkdown(md, formatImageBlocks(blocks, layout))
     },
   })
 }

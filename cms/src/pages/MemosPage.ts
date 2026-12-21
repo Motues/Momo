@@ -4,6 +4,7 @@ import { el } from '../dom'
 import { toast } from '../ui'
 import { closeActiveOverlays, createOverlay } from '../media-shared'
 import { createDatePicker } from '../date-picker'
+import { attachLineNumbers, type LineNumbersHandle } from '../line-numbers'
 import { t } from '../i18n'
 import { pageHeader } from './header'
 
@@ -238,6 +239,7 @@ export async function renderMemos(root: HTMLElement) {
     let previewSeq = 0
     let previewStyle = ''
     let previewReady = false
+    let lineNumbers: LineNumbersHandle | null = null
     let snapshot = stateOf()
     let dirty = false
 
@@ -260,6 +262,8 @@ export async function renderMemos(root: HTMLElement) {
       window.clearTimeout(previewTimer)
       previewSeq++
       datePicker.closePanel()
+      lineNumbers?.destroy()
+      lineNumbers = null
       document.removeEventListener('keydown', onKey)
     }
 
@@ -270,6 +274,7 @@ export async function renderMemos(root: HTMLElement) {
 
     overlay.append(dialog)
     document.body.append(overlay)
+    lineNumbers = attachLineNumbers(textarea)
 
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {

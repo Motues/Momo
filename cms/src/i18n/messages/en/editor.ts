@@ -110,6 +110,16 @@ const en: Record<keyof typeof zh, string> = {
   'editor.coverPickerTitle': 'Choose a cover image',
   'editor.coverPicked': 'Selected cover {name} — remember to save',
   'editor.saveBeforeSwitchLanguage': 'You have unsaved changes. Save them before switching language.',
+  'editor.imageLayoutTitle': 'Image layout',
+  'editor.imageLayoutModesHint': 'Auto / Collage / Stack carousel',
+  'editor.chooseImageLayout': 'Choose image layout',
+  'editor.imageLayoutAuto': 'Auto (follow site config)',
+  'editor.imageLayoutAutoNote': 'No ::: wrapper',
+  'editor.imageLayoutCollage': 'Collage',
+  'editor.imageLayoutStack': 'Stack carousel',
+  'editor.imageLayoutToast': 'Image layout: {layout}',
+  'editor.imageLayoutApplied': 'Applied image layout: {layout}',
+  'editor.imageLayoutTooFew': 'Select at least two images to apply this layout',
 }
 
 export default en
