@@ -71,8 +71,16 @@ export const siteConfig: SiteConfig = {
             enable: true // Animate light/dark switches as a circle expanding from the toggle button (View Transitions; browsers without it switch instantly)
         },
         imageCollage: {
-            enable: true, // Merge consecutive images into a grid (collage)
-            maxColumns: 4 // Max images per row in a collage (2 - 6); the actual number is chosen automatically
+            enable: true, // Fold 3 or more consecutive images into one group
+            style: "collage", // "collage" = original grid collage; "stack" = stacked image carousel
+            maxColumns: 4, // Max images per row in a grid collage (2 - 6); ignored by the stack style
+            stack: {
+                ratio: "4 / 3", // Card aspect ratio (CSS aspect-ratio), e.g. "4 / 3" or "16 / 9"
+                desktopSides: 2, // Visible images on each side on desktop (0 - 3)
+                mobileSides: 1, // Visible images on each side on mobile (0 - 2)
+                cardWidth: "clamp(190px, 52%, 380px)", // Center card width on desktop
+                mobileCardWidth: "clamp(190px, 64%, 340px)" // Center card width on mobile
+            }
         },
         postCard: {
             imageMode: "top" // Cover mode of article cards: "top" = image above the content; "background" = image as the card background, fading out from right to left

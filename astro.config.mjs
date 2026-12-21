@@ -19,6 +19,7 @@ import { QuoteComponent } from "./src/plugins/rehype-component-quote.ts"
 import { customFigurePlugin } from "./src/plugins/rehype-figure-plugin.ts";
 import { rehypeLinkTarget } from "./src/plugins/rehype-link-target.ts";
 import { rehypeImageCollage } from "./src/plugins/rehype-image-collage.ts";
+import { rehypeStackGallery } from "./src/plugins/rehype-stack-gallery.ts";
 import { remarkCombined } from './src/plugins/remark-combined.ts';
 import { remarkTypst } from './src/plugins/remark-typst.ts';
 import { remarkReadingTime } from './src/plugins/remark-reading-time.ts';
@@ -44,6 +45,7 @@ import { ecThemeOptions } from "./ec.config.mjs";
 const ecSettings = siteConfig.expressiveCode ?? {};
 const ecEnabled = ecSettings.enable !== false;
 const collageSettings = siteConfig.theme?.imageCollage ?? {};
+const stackSettings = collageSettings.stack ?? {};
 const encryptBlocks = process.env.NODE_ENV !== 'development';
 
 // https://astro.build/config
@@ -121,9 +123,14 @@ export default defineConfig({
         customFigurePlugin,
         rehypeMermaid,
         rehypeLinkTarget,
+        [rehypeStackGallery, {
+          ...stackSettings,
+        }],
         [rehypeImageCollage, {
           enable: collageSettings.enable !== false,
+          style: collageSettings.style === 'stack' ? 'stack' : 'collage',
           maxColumns: collageSettings.maxColumns ?? 4,
+          stack: stackSettings,
           publicDir: fileURLToPath(new URL('./public/', import.meta.url))
         }],
         [rehypePrivateEncrypt, {

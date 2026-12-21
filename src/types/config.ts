@@ -36,7 +36,15 @@ export type SiteConfig = {
         };
         imageCollage: {
             enable: boolean;
+            style: "collage" | "stack";
             maxColumns: number;
+            stack: {
+                ratio: string;
+                desktopSides: number;
+                mobileSides: number;
+                cardWidth: string;
+                mobileCardWidth: string;
+            };
         };
         postCard: {
             imageMode: "top" | "background"; 

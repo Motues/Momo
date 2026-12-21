@@ -1,12 +1,17 @@
 /**
- * 连续放置的多张正文图片自动拼图（siteConfig.theme.imageCollage 控制开关与每行上限）。
- * 只含图片的段落连续出现时合并成网格；链接里的图片不算；至少 2 张才拼图。
+ * 1. 显式 :::collage 容器：把容器内的图片排成网格拼图（至少两张，不受配置开关影响）。
+ * 2. 连续放置的多张正文图片自动折叠（siteConfig.theme.imageCollage 控制开关、默认样式与每行上限）。
+ *    只含图片的段落连续出现时合并成一组；链接里的图片不算；连续 3 张及以上才折叠。
+ *    style = "collage" 时排成网格拼图，style = "stack" 时排成堆叠轮播（复用 rehype-stack-gallery）。
  * 样式见 src/styles/markdown.css 与 cms/server/prose.css。
  */
 import { dirname, resolve, sep } from 'node:path';
 import sharp from 'sharp';
+import { SKIP, visit } from 'unist-util-visit';
+import { collectImages, createStackGallery, resolveStackLocale } from './rehype-stack-gallery.ts';
 import { REMOTE_DEFAULTS, remoteImageSize } from './image-size.ts';
 import type { ImageDimensions, RemoteSizeOptions } from './image-size.ts';
+import type { StackGalleryLocale, StackGalleryOptions } from './rehype-stack-gallery.ts';
 import type { Element, ElementContent, Root } from 'hast';
 import type { Node as UnistNode } from 'unist';
 import type { VFile } from 'vfile';
@@ -17,8 +22,14 @@ export interface ImageCollageRemoteOptions extends RemoteSizeOptions {
 
 export interface ImageCollageOptions {
   enable?: boolean;
+  /** 自动折叠样式：collage = 原网格拼图；stack = 堆叠轮播 */
+  style?: 'collage' | 'stack';
   maxColumns?: number;
   minImages?: number;
+  /** 堆叠轮播的界面语言；缺省按 Markdown 文件名推断 */
+  locale?: string | null;
+  /** 堆叠轮播样式参数（比例 / 两侧张数 / 卡片宽度） */
+  stack?: StackGalleryOptions | null;
   /** 相对路径图片的基准目录：Astro 构建时取 vfile 路径，CMS 预览由调用方传入 */
   baseDir?: string | null;
   /** `/xxx.png` 这类绝对路径对应的 public 目录 */
@@ -37,7 +48,7 @@ interface ImageTarget {
   value: string;
 }
 
-const MIN_IMAGES = 2;
+const MIN_IMAGES = 3;
 const WHITESPACE_ONLY = /^\s*$/;
 
 // 网络图片宽高比缓存（URL -> Promise<比例 | null>）：同一地址只抓一次
@@ -77,6 +88,16 @@ function imageSrcIn(node: ElementContent): string | null {
   const img = node.children.find((child) => child.type === 'element' && child.tagName === 'img');
   const src = img?.type === 'element' ? img.properties?.src : null;
   return typeof src === 'string' ? src : null;
+}
+
+/** 取出图片节点里的 `<img>`：自动堆叠轮播不把 figure 外壳与图注带进去 */
+function imageElementIn(node: Element): Element | null {
+  if (node.tagName === 'img') return node;
+  if (node.tagName !== 'figure') return null;
+  for (const child of node.children) {
+    if (child.type === 'element' && child.tagName === 'img') return child;
+  }
+  return null;
 }
 
 /** 解码 URL 转义（文件名里的 % 不合法时原样返回，不让构建报错） */
@@ -331,16 +352,45 @@ async function createCollage(
   };
 }
 
-/** 把某个节点的子节点里「连续的图片块」替换成拼图容器 */
+interface CollapseConfig extends TargetOptions {
+  maxColumns: number;
+  minImages: number;
+  style: 'collage' | 'stack';
+  locale: StackGalleryLocale;
+  stack: StackGalleryOptions | null;
+}
+
+/** 把显式 :::collage 容器替换成网格拼图；不足两张退回普通正文 */
+async function transformCollageDirectives(tree: Root, config: CollapseConfig): Promise<void> {
+  const targets: { node: Element; index: number; parent: { children: ElementContent[] } }[] = [];
+
+  visit(tree, 'element', (node, index, parent) => {
+    if (node.tagName !== 'collage' || index === undefined || !parent) return;
+    targets.push({ node, index, parent: parent as unknown as { children: ElementContent[] } });
+    return SKIP;
+  });
+
+  // 倒序替换：同一个父节点里有多个 :::collage 时下标才不会错位
+  for (let i = targets.length - 1; i >= 0; i--) {
+    const { node, index, parent } = targets[i];
+    const images = collectImages(node);
+    if (images.length < 2) {
+      parent.children.splice(index, 1, ...node.children);
+      continue;
+    }
+    parent.children[index] = await createCollage(images, config.maxColumns, config);
+  }
+}
+
+/** 把某个节点的子节点里「连续的图片块」替换成拼图或堆叠轮播容器 */
 async function collapseChildren(
   parent: { children: ElementContent[] },
-  imageOptions: TargetOptions,
-  maxColumns: number,
-  minImages: number,
+  config: CollapseConfig,
 ): Promise<void> {
   const children = parent.children;
   if (!Array.isArray(children) || children.length < 2) return;
 
+  const { maxColumns, minImages, style, locale, stack } = config;
   const next: ElementContent[] = [];
   let changed = false;
   let index = 0;
@@ -376,7 +426,20 @@ async function collapseChildren(
       continue;
     }
 
-    next.push(await createCollage(blocks.flat(), maxColumns, imageOptions));
+    const flat = blocks.flat();
+    if (style === 'stack') {
+      const images = flat
+        .map((image) => imageElementIn(image))
+        .filter((image): image is Element => image !== null);
+      if (images.length === flat.length) {
+        next.push(createStackGallery(images, locale, stack ?? {}));
+        changed = true;
+        index = last + 1;
+        continue;
+      }
+    }
+
+    next.push(await createCollage(flat, maxColumns, config));
     changed = true;
     index = last + 1;
   }
@@ -387,42 +450,45 @@ async function collapseChildren(
 /** 自顶向下遍历（先处理父节点，再进入子节点；拼图节点里的 figure/img 不会再次命中图片块） */
 async function collapseTree(
   node: UnistNode,
-  imageOptions: TargetOptions,
-  maxColumns: number,
-  minImages: number,
+  config: CollapseConfig,
 ): Promise<void> {
   const parent = node as { children?: ElementContent[] };
   if (!Array.isArray(parent.children)) return;
 
-  await collapseChildren(
-    parent as { children: ElementContent[] },
-    imageOptions,
-    maxColumns,
-    minImages,
-  );
+  await collapseChildren(parent as { children: ElementContent[] }, config);
   for (const child of (parent as { children: ElementContent[] }).children) {
-    await collapseTree(child, imageOptions, maxColumns, minImages);
+    await collapseTree(child, config);
   }
 }
 
 export function rehypeImageCollage(options: ImageCollageOptions = {}) {
   const {
     enable = true,
+    style = 'collage',
     maxColumns = 4,
     minImages = MIN_IMAGES,
+    locale = null,
+    stack = null,
     baseDir = null,
     publicDir = null,
     remote = null,
   } = options;
 
   return async (tree: Root, file: VFile) => {
-    if (!enable) return;
-
-    const imageOptions: TargetOptions = {
+    const config: CollapseConfig = {
       baseDir: baseDir ?? (file?.path ? dirname(String(file.path)) : null),
       publicDir,
       remote,
+      maxColumns,
+      minImages,
+      style: style === 'stack' ? 'stack' : 'collage',
+      locale: resolveStackLocale(locale, file),
+      stack,
     };
-    await collapseTree(tree, imageOptions, maxColumns, minImages);
+
+    // 显式语法始终生效；配置里的 enable / style 只决定没有 ::: 框时的默认自动折叠
+    await transformCollageDirectives(tree, config);
+    if (!enable) return;
+    await collapseTree(tree, config);
   };
 }

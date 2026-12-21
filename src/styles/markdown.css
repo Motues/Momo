@@ -100,10 +100,11 @@
   opacity: 0.8;
 }
 
-/* 触摸端：按下走与 hover 同一套反馈；:where 不抬高特异性，卡片等自定义链接仍可覆盖 */
+/* 触摸端：按下比 hover 再深一档；:where 不抬高特异性，卡片等自定义链接仍可覆盖 */
 .markdown-content :where(p, li, blockquote, h1, h2, h3, h4, h5, h6, table, figcaption, .quote, .admonition-title) a:active {
-  color: var(--link-color);
+  color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
   opacity: 0.8;
+  transition-duration: var(--momo-t-press);
 }
 
 /* 彩虹文字里的链接：文字保持透明露出渐变，下划线单独给主题蓝；须排在上面的链接规则之后 */
@@ -132,6 +133,11 @@
 .markdown-content a:active + .newtab-icon {
   color: var(--link-color);
   opacity: 0.8;
+}
+
+.markdown-content a:active + .newtab-icon {
+  color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
+  transition-duration: var(--momo-t-press);
 }
 
 .markdown-content strong {
@@ -234,6 +240,12 @@
   border-radius: var(--momo-radius-sm);
   background: var(--momo-glass-code-bg);
   -webkit-backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+}
+
+/* 复制按钮按下：毛玻璃底再压深 / 提亮一档，不改尺寸 */
+.markdown-content .expressive-code .copy button:active {
+  background: color-mix(in srgb, var(--momo-glass-code-bg) 86%, var(--text-color));
+  transition-duration: var(--momo-t-press);
 }
 
 /* ⚠️ 标准 backdrop-filter 必须单独放进 @supports：压缩器会与 -webkit- 版合并、只留后写的 */
@@ -476,6 +488,311 @@
   }
 }
 
+/* :::stack 指定语法与自动折叠 stack 样式：中间 1 张 + 两侧若干张的堆叠轮播。
+   比例、卡片宽度来自 imageCollage.stack；桌面 / 移动端两侧张数由 data-stack-sides 与
+   data-stack-mobile-sides 控制。卡片位置 / 缩放 / 蒙层 / 层级全由 data-slot 的 CSS 变量驱动（-4..4），
+   交互在 src/utils/client/stackGalleryCore.ts，切换时只改 data-slot。 */
+.markdown-content .stack-gallery {
+  --stack-card-width-base: clamp(190px, 52%, 380px);
+  --stack-card-mobile-width: clamp(190px, 64%, 340px);
+  --stack-card-width: var(--stack-card-width-base);
+  --stack-card-ratio: 4 / 3;
+  margin: 1.5rem 0;
+}
+
+.markdown-content .stack-gallery-viewport {
+  position: relative;
+  width: 100%;
+  /* 纵向滚动交给页面，横向手势留给轮播 */
+  touch-action: pan-y;
+}
+
+.markdown-content .stack-gallery-stage {
+  position: relative;
+  width: var(--stack-card-width);
+  margin: 0 auto;
+  aspect-ratio: var(--stack-card-ratio);
+}
+
+.markdown-content .stack-gallery-slide {
+  --stack-x: 0%;
+  --stack-y: 0%;
+  --stack-scale: 1;
+  --stack-veil: 0;
+  --stack-opacity: 0;
+  --stack-z: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  aspect-ratio: var(--stack-card-ratio);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--momo-radius-lg);
+  overflow: hidden;
+  background: var(--button-hover-color);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: var(--stack-opacity);
+  z-index: var(--stack-z);
+  transform: translate(-50%, -50%) translateX(var(--stack-x)) translateY(var(--stack-y)) scale(var(--stack-scale));
+  transform-origin: center center;
+  filter: brightness(1);
+  transition:
+    transform var(--momo-t-slow) var(--momo-ease-out),
+    opacity var(--momo-t-base) var(--momo-ease-out),
+    box-shadow var(--momo-t-base) var(--momo-ease-out),
+    filter var(--momo-t-fast) var(--momo-ease-out);
+  will-change: transform;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.markdown-content .stack-gallery-slide:hover {
+  filter: brightness(1.03);
+}
+
+.markdown-content .stack-gallery-slide:active {
+  filter: brightness(0.94);
+}
+
+/* 侧图叠一层页面底色模拟向后退；深色模式自动跟着变暗，不写死白罩 */
+.markdown-content .stack-gallery-slide::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bg-color);
+  opacity: var(--stack-veil);
+  pointer-events: none;
+  transition: opacity var(--momo-t-base) var(--momo-ease-out);
+}
+
+.markdown-content .stack-gallery-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  object-fit: cover;
+  pointer-events: none;
+  transform: scale(1);
+  transition: transform var(--momo-t-slow) var(--momo-ease-out);
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.markdown-content .stack-gallery-slide[data-slot="0"] {
+  --stack-x: 0%;
+  --stack-y: 0%;
+  --stack-scale: 1;
+  --stack-veil: 0;
+  --stack-opacity: 1;
+  --stack-z: 5;
+  pointer-events: auto;
+  box-shadow: var(--momo-shadow-lg);
+}
+
+/* 只有居中图的图片接收鼠标事件（点开灯箱）；侧图的点击落在按钮上用于切换 */
+.markdown-content .stack-gallery-slide[data-slot="0"] img {
+  pointer-events: auto;
+}
+
+.markdown-content .stack-gallery-slide[data-slot="-1"],
+.markdown-content .stack-gallery-slide[data-slot="1"] {
+  --stack-y: 4%;
+  --stack-scale: 0.88;
+  --stack-veil: 0.12;
+  --stack-opacity: 1;
+  --stack-z: 4;
+  pointer-events: auto;
+  box-shadow: var(--momo-shadow-md);
+}
+
+.markdown-content .stack-gallery-slide[data-slot="-1"] { --stack-x: -30%; }
+.markdown-content .stack-gallery-slide[data-slot="1"] { --stack-x: 30%; }
+
+.markdown-content .stack-gallery-slide[data-slot="-2"],
+.markdown-content .stack-gallery-slide[data-slot="2"] {
+  --stack-y: 8%;
+  --stack-scale: 0.74;
+  --stack-veil: 0.3;
+  --stack-opacity: 1;
+  --stack-z: 3;
+  pointer-events: auto;
+  box-shadow: var(--momo-shadow-sm);
+}
+
+.markdown-content .stack-gallery-slide[data-slot="-2"] { --stack-x: -54%; }
+.markdown-content .stack-gallery-slide[data-slot="2"] { --stack-x: 54%; }
+
+/* ±3 轨道：桌面配置显示 3 张侧图时用，默认两侧各 2 张会被 data-stack-sides 隐藏 */
+.markdown-content .stack-gallery-slide[data-slot="-3"],
+.markdown-content .stack-gallery-slide[data-slot="3"] {
+  --stack-y: 10%;
+  --stack-scale: 0.5;
+  --stack-veil: 0.62;
+  --stack-opacity: 1;
+  --stack-z: 2;
+  pointer-events: auto;
+  box-shadow: var(--momo-shadow-sm);
+}
+
+.markdown-content .stack-gallery-slide[data-slot="-3"] { --stack-x: -68%; }
+.markdown-content .stack-gallery-slide[data-slot="3"] { --stack-x: 68%; }
+
+/* 超过 ±3 的图片收在隐藏轨道：留在同一区域，不把页面撑出横向滚动条 */
+.markdown-content .stack-gallery-slide[data-slot="-4"],
+.markdown-content .stack-gallery-slide[data-slot="4"] {
+  --stack-y: 10%;
+  --stack-scale: 0.45;
+  --stack-veil: 0.7;
+  --stack-opacity: 0;
+  --stack-z: 1;
+  pointer-events: none;
+}
+
+.markdown-content .stack-gallery-slide[data-slot="-4"] { --stack-x: -68%; }
+.markdown-content .stack-gallery-slide[data-slot="4"] { --stack-x: 68%; }
+
+/* 桌面端按 desktopSides 隐藏超出数量的侧图；移动端在媒体查询里按 mobileSides 重新覆盖 */
+.markdown-content .stack-gallery[data-stack-sides="0"] :is([data-slot="-1"],[data-slot="1"],[data-slot="-2"],[data-slot="2"],[data-slot="-3"],[data-slot="3"],[data-slot="-4"],[data-slot="4"]),
+.markdown-content .stack-gallery[data-stack-sides="1"] :is([data-slot="-2"],[data-slot="2"],[data-slot="-3"],[data-slot="3"],[data-slot="-4"],[data-slot="4"]),
+.markdown-content .stack-gallery[data-stack-sides="2"] :is([data-slot="-3"],[data-slot="3"],[data-slot="-4"],[data-slot="4"]),
+.markdown-content .stack-gallery[data-stack-sides="3"] :is([data-slot="-4"],[data-slot="4"]) {
+  --stack-opacity: 0;
+  pointer-events: none;
+}
+
+.markdown-content .stack-gallery-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--momo-space-2);
+  margin-top: var(--momo-space-3);
+  line-height: 1;
+}
+
+.markdown-content .stack-gallery-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--momo-radius-pill);
+  background: transparent;
+  color: var(--text-color-70);
+  cursor: pointer;
+  transition:
+    background-color var(--momo-t-fast) var(--momo-ease-out),
+    color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.markdown-content .stack-gallery-arrow:hover {
+  background-color: var(--surface-color-hover);
+  color: var(--text-color);
+}
+
+.markdown-content .stack-gallery-arrow:active {
+  background-color: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+  color: var(--text-color);
+  transition-duration: var(--momo-t-press);
+}
+
+.markdown-content .stack-gallery-arrow svg {
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+.markdown-content .stack-gallery-counter {
+  min-width: 3.6em;
+  text-align: center;
+  color: var(--text-color-70);
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+@media (max-width: 776px) {
+  .markdown-content .stack-gallery {
+    --stack-card-width: var(--stack-card-mobile-width);
+  }
+
+  /* 移动端两侧各 1 张：显示 ±1，并恢复桌面端可能隐藏过它的配置 */
+  .markdown-content .stack-gallery[data-stack-mobile-sides="1"] [data-slot="-1"],
+  .markdown-content .stack-gallery[data-stack-mobile-sides="1"] [data-slot="1"] {
+    --stack-y: 4%;
+    --stack-scale: 0.88;
+    --stack-veil: 0.12;
+    --stack-opacity: 1;
+    --stack-z: 4;
+    pointer-events: auto;
+    box-shadow: var(--momo-shadow-md);
+  }
+
+  .markdown-content .stack-gallery[data-stack-mobile-sides="1"] [data-slot="-1"] { --stack-x: -30%; }
+  .markdown-content .stack-gallery[data-stack-mobile-sides="1"] [data-slot="1"] { --stack-x: 30%; }
+
+  /* 移动端两侧各 2 张：收拢 ±1 / ±2 的位置，避免撑出横向滚动条 */
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="-1"],
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="1"] {
+    --stack-y: 4%;
+    --stack-scale: 0.84;
+    --stack-veil: 0.12;
+    --stack-opacity: 1;
+    --stack-z: 4;
+    pointer-events: auto;
+    box-shadow: var(--momo-shadow-md);
+  }
+
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="-1"] { --stack-x: -22%; }
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="1"] { --stack-x: 22%; }
+
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="-2"],
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="2"] {
+    --stack-y: 6%;
+    --stack-scale: 0.68;
+    --stack-veil: 0.22;
+    --stack-opacity: 1;
+    --stack-z: 3;
+    pointer-events: auto;
+    box-shadow: var(--momo-shadow-sm);
+  }
+
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="-2"] { --stack-x: -40%; }
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] [data-slot="2"] { --stack-x: 40%; }
+
+  /* 移动端按 mobileSides 隐藏超出的侧图（放在显示规则之后覆盖桌面配置）；
+     隐藏卡片收回 ±1 内侧，避免透明元素仍把页面撑出横向滚动条 */
+  .markdown-content .stack-gallery[data-stack-mobile-sides="0"] :is([data-slot="-1"],[data-slot="-2"],[data-slot="-3"],[data-slot="-4"]),
+  .markdown-content .stack-gallery[data-stack-mobile-sides="1"] :is([data-slot="-2"],[data-slot="-3"],[data-slot="-4"]),
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] :is([data-slot="-3"],[data-slot="-4"]) {
+    --stack-x: -30%;
+    --stack-y: 4%;
+    --stack-scale: 0.8;
+    --stack-opacity: 0;
+    pointer-events: none;
+  }
+
+  .markdown-content .stack-gallery[data-stack-mobile-sides="0"] :is([data-slot="1"],[data-slot="2"],[data-slot="3"],[data-slot="4"]),
+  .markdown-content .stack-gallery[data-stack-mobile-sides="1"] :is([data-slot="2"],[data-slot="3"],[data-slot="4"]),
+  .markdown-content .stack-gallery[data-stack-mobile-sides="2"] :is([data-slot="3"],[data-slot="4"]) {
+    --stack-x: 30%;
+    --stack-y: 4%;
+    --stack-scale: 0.8;
+    --stack-opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .markdown-content hr {
   margin: 2rem 0;
   border: none;
@@ -579,10 +896,14 @@
     position: relative;
 }
 
-.card-music:hover,
-.card-music:active {
+.card-music:hover {
     box-shadow: var(--momo-shadow-lg);
     border-color: var(--link-color);
+}
+
+.card-music:active {
+    box-shadow: var(--momo-shadow-md);
+    border-color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
 }
 
 .music-card {
@@ -680,10 +1001,14 @@
     width: 100%;
 }
 
-.card-github:hover,
-.card-github:active {
+.card-github:hover {
     box-shadow: var(--momo-shadow-lg);
     border-color: var(--link-color);
+}
+
+.card-github:active {
+    box-shadow: var(--momo-shadow-md);
+    border-color: color-mix(in srgb, var(--link-color) 82%, var(--text-color));
 }
 
 /* 这两张卡片是正文的直接子元素，入场规则会用自己的 transition 盖掉上面的声明（见 global.css），
@@ -1076,7 +1401,8 @@ rt {
 
 /* 按下只变色：位移只留给 hover */
 .markdown-content section[data-footnotes] a[data-footnote-backref]:active {
-  color: var(--link-color) !important;
+  color: color-mix(in srgb, var(--link-color) 82%, var(--text-color)) !important;
+  transition-duration: var(--momo-t-press);
 }
 
 /* 脚注跳回时 :target 那一行闪一下。
@@ -1128,9 +1454,13 @@ rt {
   margin-left: 1px;
 }
 
-.markdown-content sup a[data-footnote-ref]:hover,
-.markdown-content sup a[data-footnote-ref]:active {
+.markdown-content sup a[data-footnote-ref]:hover {
   filter: brightness(0.8) !important;
+}
+
+.markdown-content sup a[data-footnote-ref]:active {
+  filter: brightness(0.65) !important;
+  transition-duration: var(--momo-t-press);
 }
 
 .markdown-content p:has(sup a[data-footnote-ref]:target),
@@ -1207,9 +1537,13 @@ momo-encrypt-body {
   color: var(--text-color-30);
 }
 
-.markdown-content .private-block-field:hover,
-.markdown-content .private-block-field:active {
+.markdown-content .private-block-field:hover {
   border-color: var(--border-color-strong);
+}
+
+.markdown-content .private-block-field:active {
+  border-color: color-mix(in srgb, var(--border-color-strong) 84%, var(--text-color));
+  transition-duration: var(--momo-t-press);
 }
 
 .markdown-content .private-block-field:focus {
@@ -1372,14 +1706,15 @@ momo-encrypt-body {
     color var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.mermaid-diagram-tools button:hover,
-.mermaid-diagram-tools button:active {
+.mermaid-diagram-tools button:hover {
   background: var(--surface-color-hover);
   color: var(--text-color);
 }
 
 /* 按下只变色（颜色更快到位），不缩放 */
 .mermaid-diagram-tools button:active {
+  background: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+  color: var(--text-color);
   transition-duration: var(--momo-t-press);
 }
 

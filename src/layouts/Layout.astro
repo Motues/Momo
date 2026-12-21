@@ -789,3 +789,12 @@ const photoCoverOn = photoCoverEnabled();
     void import('@utils/client/mermaid').then(({ initMermaid }) => initMermaid());
   });
 </script>
+
+<script>
+  import { registerPageInit } from '@utils/client/pageInit';
+
+  registerPageInit(() => {
+    if (!document.querySelector('[data-stack-gallery]')) return;
+    void import('@utils/client/stackGalleryCore').then(() => window.__momoStackGalleryScan?.());
+  });
+</script>
