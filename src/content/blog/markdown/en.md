@@ -397,3 +397,240 @@ Displays as:
 ---
 
 ---
+
+## Special Syntax
+
+Besides standard Markdown and GFM, the site supports the following extended syntax through plugins. Some features are processed at build time (such as Typst and encrypted blocks), while others are rendered in the browser when the page opens (such as Mermaid diagrams and card data).
+
+### Callouts
+
+Wrap content with `:::note`, `:::tip`, `:::important`, `:::warning`, or `:::caution` to create different callout styles. Add `[Title]` after the type on the opening line to customize the title; the body supports lists, code blocks, math, and other Markdown.
+
+```markdown
+:::note
+This is a note.
+:::
+
+:::warning[Custom Title]
+
+Callouts can contain lists, inline code, and **emphasis**:
+
+- First item
+- Second item
+:::
+```
+
+Displays as:
+
+:::note
+This is a note.
+:::
+
+:::warning[Custom Title]
+
+Callouts can contain lists, inline code, and **emphasis**:
+
+- First item
+- Second item
+:::
+
+### Centered Quotes
+
+For single-line content use `::quote[text]`; for multiple lines or block-level content wrap it in `:::quote`. It centers the content and differs from a regular `>` blockquote.
+
+```markdown
+::quote[What you dwell on will echo back.]
+
+:::quote
+The universe is a dark forest.
+
+$E = mc^2$
+:::
+```
+
+Displays as:
+
+::quote[What you dwell on will echo back.]
+
+:::quote
+The universe is a dark forest.
+
+$E = mc^2$
+:::
+
+### Cards
+
+Put each card directive on its own line; no closing marker is needed:
+
+```markdown
+::github{repo="Motues/Momo"}
+::music{id="30431366"}
+```
+
+- `::github{repo="owner/repo"}`: GitHub repository card; `repo` must be in `owner/repo` format.
+- `::music{id="song ID"}`: NetEase Cloud Music card; `id` is the song ID.
+- Card data is requested in the browser after the page opens; when offline, scripts are disabled, or the API is unavailable, the card stays in a waiting or error state without affecting the rest of the page.
+- These are leaf directives: they cannot contain child content, and you should not add a closing `:::` after them.
+
+### Encrypted Blocks
+
+Wrap the content to protect with `:::encrypt{password="password"}`; the rest of the post stays public:
+
+```markdown
+:::encrypt{password="momo123"}
+
+This content appears only after the correct password is entered.
+
+- Lists, code blocks, images, and any other Markdown are allowed
+:::
+```
+
+Notes:
+
+- `password` is required. Content is encrypted during a production build and expands in place after unlocking. Refreshing keeps it unlocked in the same tab; closing the tab requires entering the password again. Failed attempts are stored in `localStorage` and shared across tabs; repeated failures trigger a temporary lockout.
+- The dev server (`pnpm dev`) and CMS preview show plaintext for easier editing; only the `pnpm build` output is encrypted.
+- Inside the block, content is excluded from local search, and RSS only shows a notice without outputting plaintext or ciphertext; headings inside the block are kept out of the table of contents until unlocked, then restored as normal headings.
+- When nesting another container such as a callout inside the block, the outer container must use four colons (`::::encrypt` … `::::`). Otherwise the inner `:::` closes the encrypted block early and the rest falls outside it; the build reports an error to warn you.
+- This is lightweight partial encryption, not strong security: the password lives in the Markdown source and the ciphertext is in the generated HTML, and the frontend failure limit can be bypassed. Do not use it for highly sensitive information or weak passwords.
+
+### Math
+
+Use `$...$` for inline math and `$$...$$` on their own lines for display math:
+
+```markdown
+Inline math $E = mc^2$.
+
+$$
+\int_{-\infty}^{+\infty} e^{-x^2} \, dx = \sqrt{\pi}
+$$
+```
+
+Displays as:
+
+Inline math $E = mc^2$.
+
+$$
+\int_{-\infty}^{+\infty} e^{-x^2} \, dx = \sqrt{\pi}
+$$
+
+- Math is rendered by KaTeX; symbols such as `_` and `*` inside formulas are not treated as Markdown emphasis.
+- To show a literal dollar sign in normal text, write `\$` so it is not treated as a math delimiter.
+- Inline `$...$` should be paired on the same line or paragraph; display `$$` is best placed on its own lines.
+
+### Typst Diagrams
+
+Write Typst in a `typst` code block and it is compiled to SVG at build time; you can add a title after the language (text wrapped in `*...*` in the title renders in italics):
+
+````markdown
+```typst *Area of a circle*
+#set page(width: auto, height: auto, margin: 10pt)
+
+$ A = pi r^2 $
+```
+````
+
+Displays as:
+
+```typst *Area of a circle*
+#set page(width: auto, height: auto, margin: 10pt)
+
+$ A = pi r^2 $
+```
+
+- Compilation happens at build time, and the page receives a static SVG; browser-side interaction is not supported.
+- Set `#set page(width: auto, height: auto, margin: ...)` at the start to control page size; otherwise the default page leaves large margins around the diagram.
+- Using Typst packages such as `@preview/...` requires the build environment to fetch them; if compilation fails, the plugin logs an error to the console and falls back to showing the original code block.
+
+### Mermaid Diagrams
+
+Use a `mermaid` code block to draw Mermaid diagrams:
+
+````markdown
+```mermaid
+flowchart LR
+  A[Write] --> B{Build}
+  B -->|Pass| C[Publish]
+  B -->|Fail| D[Debug]
+```
+````
+
+- Diagrams render in the browser and follow light/dark theme changes. Once rendered, hovering or focusing shows tool buttons: the top-left buttons switch between the diagram and its source; hold Ctrl/⌘ and scroll or pinch to zoom, and drag to pan after zooming in; click a diagram or the button in its top-right corner to open a floating viewer for a closer look.
+- Mermaid syntax is not validated at build time; if there is an error, only the browser console reports it and the source stays on the page as a fallback.
+- If the browser script fails to load or run, the source is shown instead. To display Mermaid source as ordinary code, use another language tag (such as `text`).
+
+### Inline Effects
+
+Ruby annotations, spoilers, rainbow text, and underlines are supported, and they can be nested:
+
+```markdown
+{汉字}(hàn|zì), {君の名は}(きみ||な|)
+
+!!spoiler!!, ==rainbow==, ++underline++
+
+Nested: !!=={彩虹}(cǎi|hóng)==!!
+```
+
+Displays as:
+
+{汉字}(hàn|zì), {君の名は}(きみ||な|)
+
+!!spoiler!!, ==rainbow==, ++underline++
+
+Nested: !!=={彩虹}(cǎi|hóng)==!!
+
+- Ruby: `{base}(reading)` shows one reading above the whole base; separate per-character readings with `|`, e.g. `{汉字}(hàn|zì)`. Leave a slot empty when a character has no reading, e.g. `{君の名は}(きみ||な|)`.
+- Spoilers: `!!content!!` is blurred by default. On desktop, hover or click to reveal; a click reveals it for around 3 seconds before blurring again. On mobile, click to reveal, and scrolling about 3 seconds after the click hides it again.
+- Rainbow text `==content==` and underline `++content++` only change the styling; copied text stays unchanged.
+- These inline markers only apply within plain-text nodes: they cannot span lines or contain links, images, inline code, math, or other nodes (markers inside those, or inside code blocks/inline code, appear literally). Different effects can be nested.
+
+### Image Captions and Groups
+
+An image `title` is displayed as a caption below the image:
+
+```markdown
+![Image description](./photo-1.jpg "Image caption")
+```
+
+Explicit collages and stacked carousels wrap at least two images in `:::collage` or `:::stack`:
+
+```markdown
+:::collage
+![Image 1](./photo-1.jpg "Image 1")
+![Image 2](./photo-2.jpg)
+:::
+
+:::stack
+![Image 1](./photo-1.jpg "Image 1")
+![Image 2](./photo-2.jpg)
+:::
+```
+
+- `:::collage` renders a grid collage, with the per-row maximum taken from `siteConfig.theme.imageCollage.maxColumns`. `:::stack` renders a stacked carousel: click the center image to open the lightbox, click a side image, use the arrows, or press the left/right arrow keys to switch; touch swiping is supported.
+- Both explicit containers require at least two images and fall back to normal content with fewer; do not wrap images in links, or they will not be collected.
+- Explicit containers ignore `imageCollage.enable` and `imageCollage.style` and always work; the card aspect ratio, side counts, card widths, and other `:::stack` settings come from `siteConfig.theme.imageCollage.stack`.
+- Captions are not shown below the cards in collages or carousels, but the image `title` is still used as the lightbox caption.
+- Without a `:::` wrapper, when `siteConfig.theme.imageCollage.enable` is on, 3 or more consecutive "image-only paragraphs" are automatically folded into one group, using the layout from `imageCollage.style` (`collage` by default, or `stack`); 2 images stay as-is. Text, headings, or other blocks between images, or images wrapped in links, break the continuous group.
+
+### Link Attributes and Footnotes
+
+Append `{target="_blank"}` immediately after a link to open it in a new tab (see "Opening in a New Tab" above for an example):
+
+- The attribute block must directly follow the link's closing parenthesis with no space; only `target`, `rel`, and `class` are recognized. Other attributes or an empty block are shown as plain text.
+- Links that open in a new tab automatically get `rel="noopener noreferrer"` and a top-right arrow icon; image-only links do not get the icon.
+
+Use `[^1]` for a footnote reference and define it anywhere with `[^1]: content`:
+
+```markdown
+A sentence in the body[^1].
+
+[^1]: Footnote content, supporting Markdown and [links](https://motues.top).
+```
+
+Footnote numbers are generated automatically, and clicking the arrow before a footnote jumps back to the body; the custom label only associates the reference with its definition.
+
+### General Notes
+
+- Extended syntax inside inline code or code blocks is shown literally and does not render; wrap syntax in a code block when you need to show it.
+- Closing markers `:::` for container directives (`:::note`, `:::quote`, `:::encrypt`, `:::collage`, `:::stack`) must be on their own line. When nesting containers, use more colons on the outer container (e.g. `::::encrypt` … `::::`), or the inner `:::` closes the outer one early.
+- With the remote `memos-api` data source, the body is rendered as basic Markdown / GFM only: KaTeX, Typst, Expressive Code, cards, ruby, spoilers, rainbow text, and other extended syntax show up as plain text. Use the `local` data source or the CMS preview for the full feature set.
+- `pnpm dev` and the CMS preview reuse the full plugin chain for quick previews; before publishing, rely on the `pnpm build` output (in particular, Typst compiles at build time and encrypted blocks are only encrypted in a production build).

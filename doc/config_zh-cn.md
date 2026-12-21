@@ -50,8 +50,14 @@
     * `PhotoSwipe`: 是否启用图片灯箱模式
     * `readingProgress`: 是否在文章页顶部显示 2px 阅读进度条（跟手更新，`prefers-reduced-motion` 下不做过渡）
     * `themeReveal.enable`: 深浅色切换是否播放「从按钮扩散的圆形揭示」动画（默认关闭）。新主题以主题按钮所在位置为圆心铺满视口；浏览器不支持 View Transitions（Firefox < 144、Safari < 18）或系统开启「减少动态效果」时直接切换
-    * `imageCollage.enable`: 是否启用连续图片自动拼图（正文里连续放置的多张图片自动排成网格）
-    * `imageCollage.maxColumns`: 拼图每行最多放几张图片（2 - 6，默认 4）；实际每行张数会按图片数量自动选择，最后一行的图片自动补满整行
+    * `imageCollage.enable`: 自动折叠开关：开启后正文连续放置的 3 张及以上图片自动合成一组（2 张保持原样）；关闭后只是不再自动折叠。显式 `:::collage` / `:::stack` 语法不受这个开关与 `style` 影响，始终生效
+    * `imageCollage.style`: 没有加 `:::` 样式框的连续多图默认用哪种样式：`collage` 为网格拼图，`stack` 为堆叠轮播（默认 `collage`）；显式语法按容器名选择，不读取这个字段
+    * `imageCollage.maxColumns`: 网格拼图每行最多放几张图片（2 - 6，默认 4，自动折叠与显式 `:::collage` 都生效）；实际每行张数会按图片数量自动选择，最后一行的图片自动补满整行
+    * `imageCollage.stack.ratio`: 堆叠轮播卡片比例（CSS `aspect-ratio`，默认 `4 / 3`，如 `1 / 1`、`16 / 9`；自动折叠 stack 与显式 `:::stack` 共用）
+    * `imageCollage.stack.desktopSides`: 桌面端中间图片两侧各显示几张（0 - 3，默认 2）
+    * `imageCollage.stack.mobileSides`: 移动端中间图片两侧各显示几张（0 - 2，默认 1）
+    * `imageCollage.stack.cardWidth`: 桌面端中间卡片宽度（CSS 长度 / `clamp()`，默认 `clamp(190px, 52%, 380px)`）
+    * `imageCollage.stack.mobileCardWidth`: 移动端中间卡片宽度（CSS 长度 / `clamp()`，默认 `clamp(190px, 64%, 340px)`）
     * `postCard.imageMode`: 首页文章卡片封面样式，`top` 为图片在内容上方，`background` 为图片作为卡片背景
     * `photoCover.enable`: 是否启用照片封面（首页第 1 页：整屏照片做背景，`Cover.title` 与 `Cover.subTitle` 居中并放大显示、叠一层黑色蒙版；向下滚动时标题平滑落回它自己的位置、字号缩回常规大小、颜色回到主题色。**其余所有页面**（分页第 2 页起、归档 / 关于 / 友链 / 文章）都会铺一层很淡的照片作为整页背景）
     * `photoCover.image`: 照片路径，以 `/` 开头相对 `public/` 目录，否则相对 `src/` 目录（如 `assets/cover.jpg`）；留空时按关闭处理。

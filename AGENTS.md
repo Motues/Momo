@@ -64,6 +64,8 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | `{汉字}(han zi)` | Ruby annotation |
 | `!!text!!` / `==text==` / `++text++` | Collapsible (revealed on hover) / rainbow text / underline |
 | `![caption](./cover.jpg)` | Image, `title` becomes the figcaption |
+| `:::collage` / `:::stack` … `:::` | Explicit grid collage / stacked carousel (≥2 images, always active regardless of `imageCollage.enable` / `style`); `maxColumns` and `imageCollage.stack` control their layout; center click of a stack opens the lightbox |
+| 3+ consecutive images | Auto-folded when `siteConfig.theme.imageCollage.enable` is on; `style` picks the default (`collage` grid or `stack` carousel), 2 images stay as-is |
 | ` ```js title="a.js" {3} ins={4} ` | Code block: `title` / line highlight / diff / line numbers / collapse / wrap |
 
 - The preview updates **incrementally** (new body HTML is patched into the live iframe document), so plugin output must be stable: components with random ids need a stable attribute on their root node (`data-repo` / `data-song-id`).
@@ -93,7 +95,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | --- | --- |
 | Local search | `script/build/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed into the index, index and query share `normalizeText`; no result → TF-IDF similarity recommendations; there is no index under `pnpm dev` |
 | Scrollbars & TOC | OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers keep native styling and code blocks never use OS |
-| Images | Lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); collages from `rehype-image-collage.ts` group consecutive images with ratios from `image-size.ts`; photo cover `PhotoCover.astro` + `photo-cover.css` |
+| Images | Lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); `rehype-image-collage.ts` renders explicit `:::collage` and folds 3+ consecutive images into the configured default (grid collage or stacked carousel), `rehype-stack-gallery.ts` handles explicit `:::stack` and owns the carousel markup, `imageCollage.stack` controls ratio, side counts and card widths; photo cover `PhotoCover.astro` + `photo-cover.css` |
 | External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/content/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded`, plus `public/rss.css` for the in-browser view (XML + CSS) |
 
 ## SEO
