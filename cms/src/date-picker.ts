@@ -6,7 +6,8 @@
 //   picker.input                // 真正的输入框（id 挂在它身上，父页面照旧按 id 读写 .value）
 //   picker.closePanel()         // 关弹窗 / 换页时收起面板，避免面板残留在 body 上
 //
-// 值统一成 YYYY-MM-DD（空字符串表示未填）。点输入框或右侧日历按钮展开面板：
+// 值默认统一成 YYYY-MM-DD（空字符串表示未填）；传 `time: true` 时可附加 HH:mm:ss，
+// 变成 YYYY-MM-DD HH:mm:ss（只填日期时仍是 YYYY-MM-DD）。点输入框或右侧日历按钮展开面板：
 // 日 → 月 → 年 三级视图（点标题逐级往上），支持方向键 / PgUp / PgDn / Home / End / Enter / Esc。
 // 输入框也可以直接键入（接受 2026/1/2、2026.1.2、2026年1月2日、20260102），失焦 / 回车时归一化。
 //
@@ -24,6 +25,8 @@ export interface DatePickerConfig {
   class?: string
   /** 初始值 YYYY-MM-DD；其他写法先归一化，无法识别按空值处理 */
   value?: string
+  /** 是否支持可选的时间（时:分:秒）；为 true 时值可以是 YYYY-MM-DD HH:mm:ss */
+  time?: boolean
   title?: string
 }
 
@@ -69,11 +72,17 @@ function mondayIndex(date: Date): number {
   return (date.getDay() + 6) % 7
 }
 
-const FULL_RE = /^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?:[T\s].*)?$/
+const FULL_RE = /^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?:[T\s]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/
 const COMPACT_RE = /^(\d{4})(\d{2})(\d{2})$/
 
-/** 解析文本，返回当天 0 点；无法识别或日期不存在（2026-02-31）时返回 null */
-function parseDateText(text: string): Date | null {
+interface ParsedDateText {
+  date: Date
+  /** HH:mm:ss；只填了日期时为 null */
+  time: string | null
+}
+
+/** 解析文本，返回日期与可选时间；无法识别或日期不存在（2026-02-31）时返回 null */
+function parseDateTimeText(text: string): ParsedDateText | null {
   const raw = text.trim()
   if (!raw) return null
   const matched = FULL_RE.exec(raw) || COMPACT_RE.exec(raw)
@@ -85,21 +94,53 @@ function parseDateText(text: string): Date | null {
   const date = new Date(year, month - 1, day)
   // Date 会把 2 月 31 日进位成 3 月，回读校验拦掉
   if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null
-  return date
+  let time: string | null = null
+  if (matched[4] !== undefined) {
+    const hour = Number(matched[4])
+    const minute = Number(matched[5])
+    const second = Number(matched[6] ?? 0)
+    if (hour > 23 || minute > 59 || second > 59) return null
+    time = `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`
+  }
+  return { date, time }
+}
+
+function parseDateText(text: string): Date | null {
+  return parseDateTimeText(text)?.date ?? null
+}
+
+/** 只解析 HH:mm[:ss]；空字符串返回 ''，非法返回 null */
+function parseTimeText(text: string): string | null {
+  const raw = text.trim()
+  if (!raw) return ''
+  const matched = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(raw)
+  if (!matched) return null
+  const hour = Number(matched[1])
+  const minute = Number(matched[2])
+  const second = Number(matched[3] ?? 0)
+  if (hour > 23 || minute > 59 || second > 59) return null
+  return `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`
+}
+
+function normalizePickerText(text: string, withTime: boolean): string {
+  const parsed = parseDateTimeText(text)
+  if (!parsed) return ''
+  return withTime && parsed.time ? `${isoOf(parsed.date)} ${parsed.time}` : isoOf(parsed.date)
 }
 
 /** 归一化成 YYYY-MM-DD；无法识别时返回空字符串 */
 export function normalizeDateText(text: string): string {
-  const date = parseDateText(text)
-  return date ? isoOf(date) : ''
+  return normalizePickerText(text, false)
 }
 
 export function createDatePicker(config: DatePickerConfig = {}): DatePickerControl {
   const panelId = `cms-date-${++uid}`
+  const withTime = !!config.time
   let open = false
   // 合成事件标记：置位期间不拦截，事件才会传到父页面
   let emitting = false
-  let committed = normalizeDateText(config.value ?? '')
+  const normalize = (text: string) => normalizePickerText(text, withTime)
+  let committed = normalize(config.value ?? '')
   let mode: 'day' | 'month' | 'year' = 'day'
   let viewYear = new Date().getFullYear()
   let viewMonth = new Date().getMonth()
@@ -113,7 +154,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     class: 'cms-date-input',
     id: config.id,
     title: config.title,
-    placeholder: 'YYYY-MM-DD',
+    placeholder: withTime ? 'YYYY-MM-DD HH:mm:ss' : 'YYYY-MM-DD',
     autocomplete: 'off',
     spellcheck: false,
     role: 'combobox',
@@ -136,7 +177,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   const root = el(
     'div',
-    { class: `input cms-date${config.class ? ` ${config.class}` : ''}` },
+    { class: `input cms-date${withTime ? ' cms-date--time' : ''}${config.class ? ` ${config.class}` : ''}` },
     [input, toggle],
   ) as DatePickerControl
 
@@ -145,7 +186,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     configurable: true,
     get: () => input.value,
     set: (next: string) => {
-      committed = normalizeDateText(String(next ?? ''))
+      committed = normalize(String(next ?? ''))
       input.value = String(next ?? '')
     },
   })
@@ -174,6 +215,22 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   }, ['›'])
   const head = el('div', { class: 'cms-date-head' }, [prevBtn, titleBtn, nextBtn])
   const bodyEl = el('div', { class: 'cms-date-body' })
+  const timeInput = withTime
+    ? (el('input', {
+        type: 'text',
+        class: 'cms-date-time-input',
+        placeholder: 'HH:mm:ss',
+        autocomplete: 'off',
+        spellcheck: false,
+        'aria-label': t('common.date.timeLabel'),
+      }) as HTMLInputElement)
+    : null
+  const timeRow = timeInput
+    ? el('div', { class: 'cms-date-time-row' }, [
+        el('span', { class: 'cms-date-time-label' }, [t('common.date.timeLabel')]),
+        timeInput,
+      ])
+    : null
   const todayBtn = el(
     'button',
     {
@@ -195,10 +252,14 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
       'aria-label': t('common.date.selectDate'),
       hidden: true,
     },
-    [head, bodyEl, foot],
+    [head, bodyEl, timeRow, foot].filter(Boolean),
   )
   // 面板内按下鼠标不要抢焦点：焦点留在输入框上，键入和键盘操作才连得上
-  panel.addEventListener('mousedown', (event) => event.preventDefault())
+  panel.addEventListener('mousedown', (event) => {
+    // 时间输入框需要正常聚焦；其余按钮 / 空白仍不抢焦点
+    if (timeInput && (event.target === timeInput || timeRow?.contains(event.target as Node))) return
+    event.preventDefault()
+  })
 
   function labelOf(date: Date): string {
     const formatted = new Intl.DateTimeFormat(intlLocale(), {
@@ -214,6 +275,31 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   function committedDate(): Date | null {
     return parseDateText(committed)
+  }
+
+  function committedTime(): string {
+    return parseDateTimeText(committed)?.time ?? ''
+  }
+
+  function syncTimeInput() {
+    if (timeInput) timeInput.value = committedTime()
+  }
+
+  /** 把面板里的时间输入合并进 committed；空输入表示清除时间（回到只到日的旧格式） */
+  function commitTimeInput() {
+    if (!timeInput) return
+    const parsed = parseTimeText(timeInput.value)
+    const date = committedDate()
+    if (parsed === null || !date) {
+      syncTimeInput()
+      return
+    }
+    const next = parsed ? `${isoOf(date)} ${parsed}` : isoOf(date)
+    timeInput.value = parsed
+    if (next === committed) return
+    committed = next
+    input.value = next
+    emit()
   }
 
   /** 渲染当前视图（日 / 月 / 年） */
@@ -349,9 +435,16 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   }
 
   function pick(next: string) {
-    const changed = next !== committed
-    committed = next
-    input.value = next
+    let value = next
+    if (withTime && timeInput) {
+      const parsed = parseTimeText(timeInput.value)
+      const time = parsed === null ? committedTime() : parsed
+      if (time) value = `${next} ${time}`
+    }
+    const changed = value !== committed
+    committed = value
+    input.value = value
+    syncTimeInput()
     close()
     input.focus({ preventScroll: true })
     if (changed) emit()
@@ -375,23 +468,25 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     if (!raw) {
       if (committed) {
         committed = ''
+        syncTimeInput()
         if (input.isConnected) emit()
       }
       return
     }
-    const parsed = parseDateText(raw)
-    if (!parsed) {
+    const next = normalize(raw)
+    if (!next) {
       input.value = committed
       return
     }
-    const next = isoOf(parsed)
     if (next !== committed) {
       committed = next
       input.value = next
+      syncTimeInput()
       emit()
     } else {
       // 写法不同但同一天（2026/1/2）：只把文本框归一化，不惊动父页面
       input.value = next
+      syncTimeInput()
     }
   }
 
@@ -510,9 +605,10 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     if (open || !root.isConnected) return
     claimOpenPanel(close) // 关掉别的下拉 / 日历面板
     // 外部可能刚改过 .value（syncForm / 切换语言），以输入框为准重算「已提交值」
-    const parsedInput = parseDateText(input.value)
-    committed = parsedInput ? isoOf(parsedInput) : input.value
-    const base = parsedInput ?? new Date()
+    const parsedInput = parseDateTimeText(input.value)
+    committed = parsedInput ? normalize(input.value) : input.value
+    syncTimeInput()
+    const base = parsedInput?.date ?? new Date()
     cursor = startOfDay(base)
     viewYear = cursor.getFullYear()
     viewMonth = cursor.getMonth()
@@ -551,6 +647,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   /** 收起面板（先把文本框里的内容归一化，避免留下半截日期） */
   function closePanel() {
+    commitTimeInput()
     commitTyped()
     close()
   }
@@ -571,8 +668,9 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   // 外部（syncForm / 切换语言）直接改过 .value 时，以它为准
   input.addEventListener('focus', () => {
-    const parsed = parseDateText(input.value)
-    committed = parsed ? isoOf(parsed) : input.value
+    const parsed = parseDateTimeText(input.value)
+    committed = parsed ? normalize(input.value) : input.value
+    syncTimeInput()
   })
 
   // 原生 input / change 一律拦下：半截日期不能流到父页面的 state（自动保存会写坏 frontmatter）。
@@ -588,10 +686,32 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     event.stopImmediatePropagation()
   })
 
-  input.addEventListener('blur', () => {
+  input.addEventListener('blur', (event) => {
+    const next = (event as FocusEvent).relatedTarget as Node | null
+    // 焦点移进面板（比如时间输入框）时先别收起
+    if (next && (next === timeInput || panel.contains(next))) {
+      commitTyped()
+      return
+    }
     commitTyped()
     close()
   })
+
+  if (timeInput) {
+    timeInput.addEventListener('blur', (event) => {
+      commitTimeInput()
+      const next = (event as FocusEvent).relatedTarget as Node | null
+      if (!next || !panel.contains(next)) close()
+    })
+    timeInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        commitTimeInput()
+        closePanel()
+        input.focus({ preventScroll: true })
+      }
+    })
+  }
 
   input.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return

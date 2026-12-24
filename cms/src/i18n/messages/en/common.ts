@@ -52,6 +52,7 @@ const en: Record<keyof typeof zh, string> = {
   'common.date.yearTitle': '{year}',
   'common.date.yearRange': '{start} – {end}',
   'common.date.yearAria': '{year}',
+  'common.date.timeLabel': 'Time (optional)',
 }
 
 export default en

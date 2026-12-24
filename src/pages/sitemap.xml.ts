@@ -69,7 +69,7 @@ export async function GET(_context: APIContext) {
     // 文章（404 不在站点地图里）；私密文章不收录
     for (const post of posts) {
       if (post.data.password) continue;
-      push(`/blog/${post.id}/`, isoDate(post.data.pubDate));
+      push(`/blog/${post.id}/`, isoDate(post.data.updatedDate ?? post.data.pubDate));
     }
   }
 

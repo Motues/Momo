@@ -651,6 +651,36 @@ body {
   border-top: 1px solid var(--border-soft);
 }
 
+.cms-date-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.cms-date-time-label {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.cms-date-time-input {
+  width: 96px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cms-date-time-input:focus { border-color: var(--accent); }
+
 .cms-date-today {
   padding: 4px 10px;
   border: 1px solid var(--border);

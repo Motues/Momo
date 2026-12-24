@@ -8,6 +8,7 @@ import { render } from 'astro:content';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import type { APIContext } from 'astro';
 import { getBlogEntrySort } from './contentUtils';
+import { parseDateInput } from './time';
 import { profileConfig, siteConfig } from '@/config';
 import { getSiteTitle } from '@utils/site/siteTitle';
 import { absoluteUrl, bcp47, siteDescription } from '@utils/site/seo';
@@ -107,8 +108,15 @@ export async function buildFeed(context: APIContext, lang: string) {
 
     const site = context.site ?? siteConfig.rootSiteUrl ?? 'https://momo.motues.top';
     const selfUrl = new URL(context.url.pathname, site).href;
-    // 站点最近一次更新的时间：没有文章时退回构建时间
-    const lastBuild = posts[0]?.data.pubDate ?? new Date();
+    // 站点最近一次更新的时间：优先最后修改时间，没有文章时退回构建时间
+    const lastBuild = posts.reduce<Date | undefined>((latest, post) => {
+        for (const value of [post.data.updatedDate, post.data.pubDate]) {
+            if (!value) continue;
+            const time = value instanceof Date ? value : parseDateInput(value);
+            if (!Number.isNaN(time.valueOf()) && (!latest || time > latest)) latest = time;
+        }
+        return latest;
+    }, undefined) ?? new Date();
 
     const xml = await getRssString({
         title: getSiteTitle(),

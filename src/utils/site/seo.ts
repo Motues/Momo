@@ -200,6 +200,7 @@ export function articleJsonLd(opts: {
     image?: string
     lang?: string
     pubDate: Date | string
+    modifiedTime?: Date | string
     category?: string
     words?: number
     minutes?: number
@@ -210,6 +211,7 @@ export function articleJsonLd(opts: {
         ...(profileConfig.indexPage ? { url: profileConfig.indexPage } : {}),
     }
     const published = toIsoDate(opts.pubDate)
+    const modified = toIsoDate(opts.modifiedTime) || published
     return {
         '@context': 'https://schema.org',
         '@type': 'BlogPosting',
@@ -219,7 +221,7 @@ export function articleJsonLd(opts: {
         url: opts.url,
         mainEntityOfPage: { '@type': 'WebPage', '@id': opts.url },
         inLanguage: bcp47(opts.lang),
-        ...(published ? { datePublished: published, dateModified: published } : {}),
+        ...(published ? { datePublished: published, dateModified: modified } : {}),
         ...(opts.image ? { image: [opts.image], thumbnailUrl: opts.image } : {}),
         ...(opts.category ? { articleSection: opts.category, keywords: [opts.category] } : {}),
         ...(opts.words ? { wordCount: opts.words } : {}),

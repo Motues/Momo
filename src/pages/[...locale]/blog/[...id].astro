@@ -84,6 +84,7 @@ const postJsonLd = [
         image: shareImage,
         lang: currentLang,
         pubDate: entry.data.pubDate,
+        modifiedTime: entry.data.updatedDate,
         category: entry.data.category,
         // 私密文章连字数 / 阅读时间也不进结构化数据，避免解锁前泄露篇幅
         words: masked ? undefined : remarkPluginFrontmatter.words,
@@ -111,6 +112,7 @@ const hasImage = remarkPluginFrontmatter.hasImage === true;
     image={shareImage}
     type="article"
     publishedTime={entry.data.pubDate}
+    modifiedTime={entry.data.updatedDate}
     section={entry.data.category}
     keywords={entry.data.category ? [entry.data.category] : []}
     noindex={entry.data.draft || isPrivate}

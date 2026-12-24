@@ -99,16 +99,50 @@ async function walk(dir) {
   return out
 }
 
+const pad2 = (n) => String(n).padStart(2, '0')
+
+function localDateTime(date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+}
+
+// 当前本地时间（到秒），用于 CMS 自动更新 updatedDate
+export function nowDateTime(date = new Date()) {
+  return localDateTime(date)
+}
+
+// 文章日期字符串：兼容 YYYY-MM-DD 与带时分秒的日期；YAML 解析出来的 Date 转成本地时间
 export function dateStr(v) {
   if (!v) return ''
-  if (v instanceof Date) return v.toISOString().slice(0, 10)
-  return String(v).slice(0, 10)
+  if (v instanceof Date) {
+    if (Number.isNaN(v.valueOf())) return ''
+    // YAML 把不带时间的 YYYY-MM-DD 解析成 UTC 零点，这里还原成日期本身
+    if (
+      v.getUTCHours() === 0 &&
+      v.getUTCMinutes() === 0 &&
+      v.getUTCSeconds() === 0 &&
+      v.getUTCMilliseconds() === 0
+    ) {
+      return v.toISOString().slice(0, 10)
+    }
+    return localDateTime(v)
+  }
+  const raw = String(v).trim()
+  if (!raw) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+  const local = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(raw)
+  if (local) {
+    return `${local[1]}-${pad2(local[2])}-${pad2(local[3])} ${pad2(local[4])}:${pad2(local[5])}:${pad2(local[6] ?? 0)}`
+  }
+  const parsed = new Date(raw)
+  return Number.isNaN(parsed.valueOf()) ? raw : localDateTime(parsed)
 }
 
 // 规范化 frontmatter 字段
 export function normalizeData(data) {
   const d = { ...(data || {}) }
   if (d.pubDate) d.pubDate = dateStr(d.pubDate)
+  if (d.updatedDate) d.updatedDate = dateStr(d.updatedDate)
+  else delete d.updatedDate
   if (typeof d.draft !== 'boolean') d.draft = d.draft ? true : false
   if (typeof d.pinTop !== 'number') d.pinTop = Number(d.pinTop) || 0
   return d
@@ -201,6 +235,8 @@ export async function saveArticle(path, lang, payload) {
   if (!LANGS.includes(lang)) return { error: `不支持的语言: ${lang}` }
 
   const data = normalizeData(payload.data || {})
+  // 每次 CMS 保存都自动更新最后修改时间（非必填字段，旧文章首次保存后补上）
+  data.updatedDate = nowDateTime()
   const newRel = safeRel(data.slugId || rel)
   if (!newRel) return { error: '无效的 slugId' }
   data.slugId = newRel

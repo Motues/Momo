@@ -2,6 +2,8 @@
 export interface FrontmatterData {
   title: string
   pubDate: string
+  /** 最后修改时间（CMS 保存时自动更新，可选） */
+  updatedDate?: string
   description: string
   image: string
   draft: boolean

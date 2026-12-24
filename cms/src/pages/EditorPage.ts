@@ -967,7 +967,7 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
     .catch(() => {})
 
   // 发布日期：自研日历（原生 input[type=date] 的日期面板跟站点风格不搭，深色模式下尤其突兀）
-  const pubDate = createDatePicker({ id: 'f-pubdate', value: state.data.pubDate })
+  const pubDate = createDatePicker({ id: 'f-pubdate', value: state.data.pubDate, time: true })
   infoDate = pubDate
 
   const overlay = el('div', { class: 'cms-modal-overlay info-modal-overlay', id: 'info-modal', hidden: true })

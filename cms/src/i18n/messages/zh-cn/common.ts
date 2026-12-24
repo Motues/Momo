@@ -50,4 +50,5 @@ export default {
   'common.date.yearTitle': '{year} 年',
   'common.date.yearRange': '{start} 至 {end} 年',
   'common.date.yearAria': '{year} 年',
+  'common.date.timeLabel': '时间（可选）',
 } as const
