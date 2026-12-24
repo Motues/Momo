@@ -1,6 +1,6 @@
 // ConfigPage.ts — 网站配置（src/config.ts）可视化编辑：保存时服务端只写回真正改动过的字段，注释与排版保持不变
 import { api } from '../api'
-import type { ConfigDoc, ConfigValues, FriendLinkItem } from '../types'
+import type { CommentedFriendLink, ConfigDoc, ConfigValues, FriendLinkItem } from '../types'
 import { el, escapeHtml } from '../dom'
 import { createSelect } from '../select'
 import { createConfigToc, type ConfigToc } from './config-toc'
@@ -58,6 +58,10 @@ interface ConfigState {
   saving: boolean
   // 本次删掉、但还留在文件里的友链（它们在原文数组里的下标）：保存时交给服务端改写成注释
   removedLinks: number[]
+  // 本次恢复的已注释友链下标（按读取时 commentedFriendLinks 顺序）：保存时交给服务端取消注释
+  restoredLinks: number[]
+  // 文件里仍被注释保留的友链（保存 / 重载后由服务端返回）
+  commentedLinks: CommentedFriendLink[]
   toc: ConfigToc
   // 配置搜索：当前关键词、当前可见分区（联动右侧目录）与表单容器引用
   query: string
@@ -600,6 +604,8 @@ export async function renderConfig(root: HTMLElement) {
     dirty: false,
     saving: false,
     removedLinks: [],
+    restoredLinks: [],
+    commentedLinks: doc.commentedFriendLinks || [],
     toc: createConfigToc(),
     query: '',
     tocSections: [],
@@ -1028,6 +1034,8 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
 // 友链的「原文下标」用不可枚举属性挂在对象上：JSON.stringify（脏标记快照 / 保存载荷）看不到它，
 // 所以不会写进 config.ts；对象在数组里上下移动时它跟着走，删除时才知道该注释文件里的哪一项。
 const LINK_ORIGIN = '__origin'
+const COMMENT_ORIGIN = '__commentId'
+const RESTORE_POSITION = '__restorePosition'
 
 function tagLinkOrigins(state: ConfigState) {
   const list = state.values?.friendLinkConfig
@@ -1046,7 +1054,54 @@ function tagLinkOrigins(state: ConfigState) {
 
 // 脏标记要把「已删除待注释的友链」也算进去：只删不增时 values 可能看起来没变
 function snapshotOf(state: ConfigState): string {
-  return JSON.stringify({ values: state.values, removedLinks: state.removedLinks })
+  return JSON.stringify({
+    values: state.values,
+    removedLinks: state.removedLinks,
+    restoredLinks: state.restoredLinks,
+  })
+}
+
+function hideProp(target: object, key: string, value: unknown) {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: false,
+    configurable: true,
+    writable: true,
+  })
+}
+
+// 把恢复的友链插回原数组位置：已知原文下标的项按 origin 排序，同位置的已恢复项按原注释顺序排
+function insertRestoredLink(list: FriendLinkItem[], item: any, position: number, commentIndex: number) {
+  let insertAt = list.length
+  for (let i = 0; i < list.length; i++) {
+    const current = list[i] as any
+    const origin = typeof current?.[LINK_ORIGIN] === 'number' ? current[LINK_ORIGIN] : null
+    const restoredPos = typeof current?.[RESTORE_POSITION] === 'number' ? current[RESTORE_POSITION] : null
+    const restoredId = typeof current?.[COMMENT_ORIGIN] === 'number' ? current[COMMENT_ORIGIN] : null
+    const comesAfter =
+      (origin !== null && origin >= position) ||
+      (restoredPos !== null &&
+        (restoredPos > position ||
+          (restoredPos === position && restoredId !== null && restoredId > commentIndex)))
+    if (comesAfter) {
+      insertAt = i
+      break
+    }
+  }
+  if (insertAt === list.length) {
+    let lastKnown = -1
+    for (let i = 0; i < list.length; i++) {
+      const current = list[i] as any
+      if (
+        typeof current?.[LINK_ORIGIN] === 'number' ||
+        typeof current?.[RESTORE_POSITION] === 'number'
+      ) {
+        lastKnown = i
+      }
+    }
+    insertAt = lastKnown + 1
+  }
+  list.splice(insertAt, 0, item)
 }
 
 function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLElement): HTMLElement {
@@ -1083,6 +1138,38 @@ function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLEle
     ]),
   )
 
+  const commented = state.commentedLinks
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ index }) => !state.restoredLinks.includes(index))
+
+  const commentedRows = commented.map(({ entry, index }) =>
+    el('div', { class: 'cfg-link-row is-commented' }, [
+      el('div', { class: 'cfg-link-fields' }, [
+        ...([
+          ['name', t('config.linkName')],
+          ['url', t('config.linkUrl')],
+          ['avatar', t('config.linkAvatar')],
+          ['description', t('config.linkDescription')],
+        ] as const).map(([key, label]) =>
+          el('input', {
+            class: 'input' + (key === 'url' || key === 'avatar' ? ' mono' : ''),
+            value: entry.value?.[key] ?? '',
+            placeholder: label,
+            disabled: true,
+            tabindex: '-1',
+          }),
+        ),
+      ]),
+      el('div', { class: 'cfg-link-actions' }, [
+        el('button', {
+          class: 'btn btn-sm cfg-link-restore',
+          type: 'button',
+          onclick: () => restoreLink(state, index, main, badge),
+        }, [t('config.linkRestore')]),
+      ]),
+    ]),
+  )
+
   return el('div', { class: 'cfg-links' }, [
     list.length ? el('div', { class: 'cfg-links-head' }, [
       el('div', { class: 'cfg-link-fields' }, [
@@ -1102,6 +1189,12 @@ function renderFriendLinks(state: ConfigState, main: HTMLElement, badge: HTMLEle
         renderBody(main, state, badge)
       },
     }, [t('config.linkAdd')]),
+    commentedRows.length
+      ? el('div', { class: 'cfg-commented' }, [
+          el('div', { class: 'cfg-commented-title' }, [t('config.commentedLinksTitle')]),
+          ...commentedRows,
+        ])
+      : null,
   ])
 }
 
@@ -1140,10 +1233,29 @@ function removeLink(state: ConfigState, index: number, main: HTMLElement, badge:
   const name = item?.name || t('config.removeLinkNameFallback', { index: index + 1 })
   const ok = window.confirm(t('config.removeLinkConfirm', { name }))
   if (!ok) return
-  // 文件里已有的项记下原文下标，保存时交给服务端注释掉；本次新加、还没保存过的项直接丢弃
-  const origin = (item as any)?.[LINK_ORIGIN]
-  if (typeof origin === 'number' && !state.removedLinks.includes(origin)) state.removedLinks.push(origin)
+  const commentId = (item as any)?.[COMMENT_ORIGIN]
+  if (typeof commentId === 'number') {
+    // 刚恢复还没保存的项：取消恢复即可，文件里的注释保持原样
+    state.restoredLinks = state.restoredLinks.filter((id) => id !== commentId)
+  } else {
+    // 文件里已有的项记下原文下标，保存时交给服务端注释掉；本次新加、还没保存过的项直接丢弃
+    const origin = (item as any)?.[LINK_ORIGIN]
+    if (typeof origin === 'number' && !state.removedLinks.includes(origin)) state.removedLinks.push(origin)
+  }
   list.splice(index, 1)
+  markDirty(state, badge)
+  renderBody(main, state, badge)
+}
+
+function restoreLink(state: ConfigState, commentIndex: number, main: HTMLElement, badge: HTMLElement) {
+  const entry = state.commentedLinks[commentIndex]
+  if (!entry || state.restoredLinks.includes(commentIndex)) return
+  const list = state.values.friendLinkConfig as FriendLinkItem[]
+  const item: FriendLinkItem = { ...entry.value }
+  hideProp(item, COMMENT_ORIGIN, commentIndex)
+  hideProp(item, RESTORE_POSITION, entry.position)
+  if (!state.restoredLinks.includes(commentIndex)) state.restoredLinks.push(commentIndex)
+  insertRestoredLink(list, item, entry.position, commentIndex)
   markDirty(state, badge)
   renderBody(main, state, badge)
 }
@@ -1174,11 +1286,14 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
   if (state.saving) return
   state.saving = true
   const removed = state.removedLinks.length
+  const restored = state.restoredLinks.length
   try {
-    const res = await api.saveConfig(state.values, [...state.removedLinks])
+    const res = await api.saveConfig(state.values, [...state.removedLinks], [...state.restoredLinks])
     state.values = res.values || state.values
     state.source = res.source || state.source
+    state.commentedLinks = res.commentedFriendLinks || []
     state.removedLinks = []
+    state.restoredLinks = []
     tagLinkOrigins(state)
     state.snapshot = snapshotOf(state)
     state.dirty = false
@@ -1191,9 +1306,11 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
     toast(
       res.changed === false
         ? t('config.toastNoChanges')
-        : removed
-          ? t('config.toastSavedRemoved', { count: removed })
-          : t('config.toastSaved'),
+        : restored
+          ? t('config.toastSavedRestored', { count: restored })
+          : removed
+            ? t('config.toastSavedRemoved', { count: removed })
+            : t('config.toastSaved'),
     )
   } catch (e) {
     toast((e as Error).message, 'error')
@@ -1208,7 +1325,9 @@ async function doReload(state: ConfigState, main: HTMLElement, badge: HTMLElemen
     const doc = await api.getConfig()
     state.values = doc.values || {}
     state.source = doc.source || ''
+    state.commentedLinks = doc.commentedFriendLinks || []
     state.removedLinks = []
+    state.restoredLinks = []
     tagLinkOrigins(state)
     state.snapshot = snapshotOf(state)
     state.dirty = false

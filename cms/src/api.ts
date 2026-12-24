@@ -117,10 +117,15 @@ export const api = {
   },
 
   // removedFriendLinks：本次删掉的友链在原文数组里的下标，服务端据此把这些项整段注释保留在文件里
-  saveConfig(values: ConfigValues, removedFriendLinks: number[] = []) {
+  // restoredFriendLinks：本次恢复的已注释友链下标（按 commentedFriendLinks 顺序）
+  saveConfig(
+    values: ConfigValues,
+    removedFriendLinks: number[] = [],
+    restoredFriendLinks: number[] = [],
+  ) {
     return req<ConfigDoc>('/api/config', {
       method: 'PUT',
-      body: JSON.stringify({ values, removedFriendLinks }),
+      body: JSON.stringify({ values, removedFriendLinks, restoredFriendLinks }),
     })
   },
 

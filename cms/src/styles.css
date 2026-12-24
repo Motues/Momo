@@ -2480,6 +2480,28 @@ body {
 
 .cfg-links .btn { margin-top: 12px; }
 
+.cfg-commented {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.cfg-commented-title {
+  padding-bottom: 4px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.cfg-link-row.is-commented .cfg-link-fields { opacity: 0.55; }
+
+.cfg-link-row.is-commented .input {
+  background: transparent;
+  color: var(--text-sub);
+  cursor: default;
+}
+
+.cfg-link-restore { margin-top: 0; white-space: nowrap; }
+
 /* 源码预览 */
 .cfg-source-panel { padding: 0; }
 

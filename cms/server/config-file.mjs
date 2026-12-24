@@ -442,6 +442,123 @@ export function commentOutArrayItems(source, arrayPath, indices) {
   return out
 }
 
+// 解析数组区域里「整行被注释」的条目（CMS 删除友链时写下的格式），返回可恢复的块。
+// 每个块带原文行范围、解析出的对象值与它是原数组第几个有效元素之前（position）；
+// 无法解析成对象的注释块（例如说明文字）直接忽略，不会被当成可恢复的友链。
+export function parseCommentedArrayItems(source, arrayPath) {
+  const parent = locatePath(source, arrayPath)
+  if (!parent || source[parent.start] !== '[') return []
+  const close = matchDelim(source, parent.start)
+  if (close < 0) return []
+  const members = iterateMembers(source, parent.start)
+  const activeRanges = members.map((m) => {
+    const start = source.lastIndexOf('\n', m.start) + 1
+    const nl = source.indexOf('\n', m.end)
+    return { start, end: nl < 0 ? source.length : nl }
+  })
+  const inActive = (lineStart, lineEnd) =>
+    activeRanges.some((r) => lineStart <= r.end && lineEnd >= r.start)
+
+  const blocks = []
+  // run = 当前连续的整行注释块：start / end 是原文行范围（end 含换行）
+  let run = null
+
+  const isFriendLinkObject = (value) => {
+    if (!isPlainObject(value)) return false
+    const keys = ['name', 'avatar', 'url', 'description']
+    return keys.some((key) => typeof value[key] === 'string')
+  }
+
+  const countNewlines = (text, index) => {
+    let count = 0
+    for (let i = 0; i < index && i < text.length; i++) if (text[i] === '\n') count++
+    return count
+  }
+
+  const flush = () => {
+    if (!run) return
+    const { start, end } = run
+    run = null
+    // 还原成一行行去掉了行注释前缀的文本，并保留每行对应原文的起止位置
+    const lines = []
+    let cursor = start
+    while (cursor < end) {
+      const nl = source.indexOf('\n', cursor)
+      const lineEnd = nl < 0 || nl >= end ? end : nl
+      const next = nl < 0 || nl >= end ? end : nl + 1
+      lines.push({
+        start: cursor,
+        end: next,
+        text: source.slice(cursor, lineEnd).replace(/^([ \t]*)\/\/ ?/, '$1'),
+      })
+      cursor = next
+    }
+    const joined = lines.map((line) => line.text).join('\n')
+    let pos = 0
+    while (pos < joined.length) {
+      while (pos < joined.length && /[\s,;]/.test(joined[pos])) pos++
+      if (pos >= joined.length) break
+      // 注释块里残留的普通说明注释：跳过整行，不当作友链
+      if (joined.slice(pos, pos + 2) === '//') {
+        const nl = joined.indexOf('\n', pos)
+        pos = nl < 0 ? joined.length : nl + 1
+        continue
+      }
+      const [value, consumed] = parseLiteral(joined, pos)
+      if (!isFriendLinkObject(value)) break
+      let lineEndPos = joined.indexOf('\n', consumed)
+      if (lineEndPos < 0) lineEndPos = joined.length
+      const tail = joined.slice(consumed, lineEndPos)
+      if (!/^[ \t]*,?[ \t]*(\/\/.*)?$/.test(tail)) break
+      const startLine = countNewlines(joined, pos)
+      const endLine = countNewlines(joined, consumed - 1)
+      const startOffset = lines[startLine].start
+      const endOffset = lines[endLine].end
+      blocks.push({
+        start: startOffset,
+        end: endOffset,
+        value,
+        position: members.filter((m) => m.start < startOffset).length,
+      })
+      pos = lineEndPos + 1
+    }
+  }
+
+  let pos = parent.start
+  while (pos < close) {
+    const nl = source.indexOf('\n', pos)
+    const lineEndFull = nl < 0 ? source.length : nl
+    const lineEnd = Math.min(lineEndFull, close)
+    const rawLine = source.slice(pos, lineEnd)
+    const next = nl < 0 ? source.length : nl + 1
+    const active = inActive(pos, lineEnd)
+    const commented = !active && /^[ \t]*\/\//.test(rawLine)
+    const blank = !active && /^[ \t]*$/.test(rawLine)
+
+    if (commented) {
+      // 块内空行在遇到下一行注释时会被一并包含（end 直接延伸到当前行末尾）
+      if (run) run.end = Math.min(next, close)
+      else run = { start: pos, end: Math.min(next, close) }
+    } else if (blank && run) {
+      // 注释块内部空行：先不结束，下一行若仍是注释就包含进来
+    } else {
+      flush()
+    }
+    pos = next
+    if (nl < 0) break
+  }
+  flush()
+  return blocks
+}
+
+/** 供 API 返回的已注释友链：值 + 恢复后在原数组中的插入位置 */
+export function commentedFriendLinks(source) {
+  return parseCommentedArrayItems(source, ['friendLinkConfig']).map((block) => ({
+    value: block.value,
+    position: block.position,
+  }))
+}
+
 // ---------------- diff 与写回 ----------------
 
 function isPlainObject(v) {
@@ -628,27 +745,75 @@ export function applyOps(source, ops) {
 // 读取 config.ts 原文与解析结果
 export async function readConfig() {
   const source = await readFile(CONFIG_PATH, 'utf-8')
-  return { path: CONFIG_REL, source, values: parseConfig(source) }
+  return {
+    path: CONFIG_REL,
+    source,
+    values: parseConfig(source),
+    commentedFriendLinks: commentedFriendLinks(source),
+  }
 }
 
-// 用客户端提交的完整配置值写回 config.ts，返回 { path, source, values, changed }；
+// 在原文上一次完成「删除友链 -> 整段注释」与「恢复友链 -> 取消注释」；两边用同一份原文坐标定位，
+// 同时操作也不会因为行号位移而错位。返回修改后的源码。
+function applyFriendLinkCommentEdits(source, liveCount, removals, restorations) {
+  const blocks = parseCommentedArrayItems(source, ['friendLinkConfig'])
+  for (const index of removals) {
+    if (index >= liveCount) throw new Error(`无法定位友链: friendLinkConfig[${index}]`)
+  }
+  for (const index of restorations) {
+    if (!blocks[index]) throw new Error(`无法定位已注释的友链: ${index}`)
+  }
+  const parent = locatePath(source, ['friendLinkConfig'])
+  if (!parent || source[parent.start] !== '[') {
+    throw new Error('无法定位配置数组: friendLinkConfig')
+  }
+  const members = iterateMembers(source, parent.start)
+  const edits = []
+  for (const index of removals) {
+    const member = members[index]
+    if (!member) throw new Error(`无法定位友链: friendLinkConfig[${index}]`)
+    const edit = commentOutSpan(source, member.start, member.end)
+    if (!edit) {
+      throw new Error(`友链 friendLinkConfig[${index}] 不是独占整行的写法，无法整行注释（请手工删除）`)
+    }
+    edits.push(edit)
+  }
+  for (const index of restorations) {
+    const block = blocks[index]
+    const text = source.slice(block.start, block.end).replace(/^([ \t]*)\/\/ ?/gm, '$1')
+    edits.push({ start: block.start, end: block.end, text })
+  }
+  edits.sort((a, b) => a.start - b.start || a.end - b.end)
+  for (let i = 1; i < edits.length; i++) {
+    if (edits[i].start < edits[i - 1].end) throw new Error('友链注释 / 恢复区间重叠，已放弃写入')
+  }
+  let out = source
+  for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, edit.start) + edit.text + out.slice(edit.end)
+  }
+  return out
+}
+
+// 用客户端提交的完整配置值写回 config.ts，返回 { path, source, values, commentedFriendLinks, changed }；
 // 任何异常都不会留下半成品文件。
 // options.removedFriendLinks：本次删掉的友链在**原文数组里的下标**，这些项不删除而是整段注释掉
-// （保留内容，取消注释即可恢复），注释完再按剩下的值走常规 diff。
+// （保留内容，取消注释即可恢复）；options.restoredFriendLinks：要取消注释的已注释友链下标（按读取时顺序）。
+// 完成注释 / 恢复后，再按剩下的值走常规 diff。
 export async function writeConfig(nextValues, options = {}) {
   const before = await readConfig()
   const removals = normalizeIndices(options.removedFriendLinks)
+  const restorations = normalizeIndices(options.restoredFriendLinks)
 
   let base = before.source
   let baseValues = before.values
-  if (removals.length) {
-    base = commentOutArrayItems(before.source, ['friendLinkConfig'], removals)
+  if (removals.length || restorations.length) {
+    const live = Array.isArray(before.values.friendLinkConfig) ? before.values.friendLinkConfig.length : 0
+    base = applyFriendLinkCommentEdits(before.source, live, removals, restorations)
     baseValues = parseConfig(base)
     const kept = Array.isArray(baseValues.friendLinkConfig) ? baseValues.friendLinkConfig.length : 0
-    const total = Array.isArray(before.values.friendLinkConfig) ? before.values.friendLinkConfig.length : 0
-    // 注释掉的项必须正好从解析结果里消失，否则说明文件结构与预期不符，直接放弃写入
-    if (kept !== total - removals.length) {
-      throw new Error('友链注释写回校验失败（为安全起见未写入文件）')
+    // 注释 / 恢复后的有效项数必须正好对得上，否则说明文件结构与预期不符，直接放弃写入
+    if (kept !== live - removals.length + restorations.length) {
+      throw new Error('友链注释 / 恢复写回校验失败（为安全起见未写入文件）')
     }
   }
 
@@ -657,7 +822,7 @@ export async function writeConfig(nextValues, options = {}) {
   if (!ops.length && base === before.source) return { ...before, changed: false }
 
   const { source, changedPaths } = applyOps(base, ops)
-  if (removals.length) changedPaths.push(['friendLinkConfig'])
+  if (removals.length || restorations.length) changedPaths.push(['friendLinkConfig'])
   const values = parseConfig(source)
   // 写回前校验：改动过的路径必须与期望值一致，否则整体放弃
   for (const path of changedPaths) {
@@ -666,5 +831,5 @@ export async function writeConfig(nextValues, options = {}) {
     }
   }
   await writeFile(CONFIG_PATH, source, 'utf-8')
-  return { path: CONFIG_REL, source, values, changed: true }
+  return { path: CONFIG_REL, source, values, commentedFriendLinks: commentedFriendLinks(source), changed: true }
 }
