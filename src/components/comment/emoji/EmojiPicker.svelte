@@ -44,6 +44,7 @@
     '--text-color',
     '--text-color-70',
     '--link-color',
+    '--accent-soft',
     '--button-border-color',
     '--button-hover-bg-color',
     '--momo-panel-bg',

@@ -150,7 +150,7 @@
   opacity: 1;
 }
 
-.momo-toast-close:active {
+.momo-toast:not(.is-press-off) .momo-toast-close:active {
   color: var(--link-color);
 }
 

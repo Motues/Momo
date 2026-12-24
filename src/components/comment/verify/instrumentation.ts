@@ -3,7 +3,7 @@
  * 隔离 iframe 只给 allow-same-origin、不执行内联脚本，因此不受宿主页面 CSP 的 script-src 限制。
  */
 
-/** 操作码表：必须与 nodejs/src/utils/instrumentation.ts 的 InstrOp 完全一致 */
+/** 操作码表：必须与 nodejs/src/utils/verify/instrumentation.ts 的 InstrOp 完全一致 */
 const enum InstrOp {
 	CONST = 0,
 	MOV = 1,
@@ -43,7 +43,7 @@ const INSTR_ATTR = 'data-v';
 /** 布局探针的探测串：与服务端一致 */
 export const PROBE_TEXT = 'MomoVerify1234';
 
-/** 字体栈：必须与 nodejs/src/utils/instrumentation.ts 的 FONT_STACKS 逐项一致 */
+/** 字体栈：必须与 nodejs/src/utils/verify/instrumentation.ts 的 FONT_STACKS 逐项一致 */
 export const FONT_STACKS = [
 	'monospace',
 	'sans-serif',

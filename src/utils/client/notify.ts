@@ -53,13 +53,14 @@ function getToastHost(): HTMLElement | null {
 }
 
 /** 创建一条 toast（供 `notify: 'toast'` 使用）；文本一律走 textContent，不拼 HTML */
-export function showToast(message: string, kind: NotifyKind = 'info'): void {
+export function showToast(message: string, kind: NotifyKind = 'info', press: boolean = true): void {
   const host = getToastHost();
   if (!host) return;
 
   toastSeq += 1;
   const toast = document.createElement('div');
   toast.className = `momo-toast momo-toast-${kind}`;
+  if (!press) toast.classList.add('is-press-off');
   toast.setAttribute('data-test', 'momo-toast');
   toast.setAttribute('data-toast-id', String(toastSeq));
   toast.setAttribute('role', kind === 'error' ? 'alert' : 'status');
@@ -104,11 +105,12 @@ export function clearToasts(): void {
 export function notify(
   message: string,
   option: NotifyOption = 'native',
-  kind: NotifyKind = 'info'
+  kind: NotifyKind = 'info',
+  press: boolean = true
 ): void {
   if (option === 'toast') {
     try {
-      showToast(message, kind);
+      showToast(message, kind, press);
     } catch (e) {
       safeWarn('[momo-comment] toast is unavailable:', message, e);
     }
