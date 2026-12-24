@@ -213,6 +213,10 @@ export default {
   'config.licenseSectionDesc': '文章底部的版权声明',
   'config.licenseEnableLabel': '启用许可信息',
   'config.licenseEnableHint': '文章底部显示许可信息',
+  'config.licensePresetLabel': '常用协议',
+  'config.licensePresetHint': '选择常用协议自动填入名称与地址，也可选「自定义」或直接修改下方两项',
+  'config.licensePresetCustom': '自定义',
+  'config.licensePresetAllRights': '保留所有权利',
   'config.licenseNameLabel': '协议名称',
   'config.licenseUrlLabel': '协议地址',
 

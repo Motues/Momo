@@ -215,6 +215,10 @@ const en: Record<keyof typeof zh, string> = {
   'config.licenseSectionDesc': 'Copyright notice at the bottom of posts',
   'config.licenseEnableLabel': 'Enable license',
   'config.licenseEnableHint': 'Show license info at the bottom of posts',
+  'config.licensePresetLabel': 'Common license',
+  'config.licensePresetHint': 'Pick a common license to fill in the name and URL, or choose Custom / edit the two fields below',
+  'config.licensePresetCustom': 'Custom',
+  'config.licensePresetAllRights': 'All rights reserved',
   'config.licenseNameLabel': 'License name',
   'config.licenseUrlLabel': 'License URL',
 

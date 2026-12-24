@@ -6,6 +6,7 @@ import { Icon } from "astro-icon/components"
 import { i18n } from "astro:config/client";
 import i18nit from "@i18n/translation";
 import { formatFullDate } from '@/utils/content/time'
+import { licenseIcon } from '@/utils/site/license'
 
 interface Props {
     title: string;
@@ -28,6 +29,7 @@ const t = i18nit(currentLang);
 const postUrl = url ?? decodeURIComponent(Astro.url.toString());
 const postLicense = license ?? licenseConfig;
 const postAuthor = author ?? profileConfig.name;
+const iconName = licenseIcon(postLicense);
 ---
 
 <div data-reveal="rise" class={`momo-card relative py-5 px-6 ${className}`}>
@@ -48,8 +50,10 @@ const postAuthor = author ?? profileConfig.name;
         </div>
         <div class="min-w-0">
             <div class="transition text-[var(--text-color-70)]">{t("license.license")}</div>
-            <a href={postLicense.url} target="_blank" class="transition-colors text-[var(--text-color)] hover:text-[var(--link-color)] active:text-[var(--link-color)] font-bold break-all">{postLicense.name}</a>
+            {postLicense.url
+                ? <a href={postLicense.url} target="_blank" class="transition-colors text-[var(--text-color)] hover:text-[var(--link-color)] active:text-[var(--link-color)] font-bold break-all">{postLicense.name}</a>
+                : <span class="transition text-[var(--text-color)] font-bold break-all">{postLicense.name}</span>}
         </div>
     </div>
-    <Icon name="fa6-brands:creative-commons" class="transition text-[15rem] absolute pointer-events-none right-6 top-1/2 -translate-y-1/2 text-[var(--text-color)]/5"></Icon>
+    <Icon name={iconName} class="transition text-[15rem] absolute pointer-events-none right-6 top-1/2 -translate-y-1/2 text-[var(--text-color)]/5"></Icon>
 </div>

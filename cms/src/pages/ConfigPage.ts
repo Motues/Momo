@@ -3,6 +3,7 @@ import { api } from '../api'
 import type { CommentedFriendLink, ConfigDoc, ConfigValues, FriendLinkItem } from '../types'
 import { el, escapeHtml } from '../dom'
 import { createSelect } from '../select'
+import type { SelectControl } from '../select'
 import { createConfigToc, type ConfigToc } from './config-toc'
 import { openMediaPicker } from './media-picker'
 import { pageHeader, updateMemosNav } from './header'
@@ -13,7 +14,7 @@ import { onBeforeLocaleChange, t } from '../i18n'
 
 // ---------------- 表单描述 ----------------
 
-type FieldType = 'text' | 'number' | 'bool' | 'select' | 'tags' | 'textarea'
+type FieldType = 'text' | 'number' | 'bool' | 'select' | 'tags' | 'textarea' | 'licensePreset'
 
 interface ShowCondition {
   path: (string | number)[]
@@ -67,6 +68,37 @@ interface ConfigState {
   query: string
   tocSections: { id: string; title: string }[]
   main: HTMLElement | null
+}
+
+// 常用许可协议：选择后自动填入 name / url；手动改 name / url 会回到「自定义」
+const LICENSE_PRESET_CUSTOM = '__custom'
+let licensePresetControl: SelectControl | null = null
+
+function licensePresets() {
+  return [
+    { id: 'cc-by-4.0', label: 'CC BY 4.0', name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
+    { id: 'cc-by-sa-4.0', label: 'CC BY-SA 4.0', name: 'CC BY-SA 4.0', url: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+    { id: 'cc-by-nd-4.0', label: 'CC BY-ND 4.0', name: 'CC BY-ND 4.0', url: 'https://creativecommons.org/licenses/by-nd/4.0/' },
+    { id: 'cc-by-nc-4.0', label: 'CC BY-NC 4.0', name: 'CC BY-NC 4.0', url: 'https://creativecommons.org/licenses/by-nc/4.0/' },
+    { id: 'cc-by-nc-sa-4.0', label: 'CC BY-NC-SA 4.0', name: 'CC BY-NC-SA 4.0', url: 'https://creativecommons.org/licenses/by-nc-sa/4.0/' },
+    { id: 'cc-by-nc-nd-4.0', label: 'CC BY-NC-ND 4.0', name: 'CC BY-NC-ND 4.0', url: 'https://creativecommons.org/licenses/by-nc-nd/4.0/' },
+    { id: 'cc0-1.0', label: 'CC0 1.0', name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+    { id: 'mit', label: 'MIT', name: 'MIT', url: 'https://opensource.org/license/mit' },
+    { id: 'apache-2.0', label: 'Apache 2.0', name: 'Apache 2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0' },
+    { id: 'gpl-3.0', label: 'GPL-3.0', name: 'GPL-3.0', url: 'https://www.gnu.org/licenses/gpl-3.0.html' },
+    { id: 'lgpl-3.0', label: 'LGPL-3.0', name: 'LGPL-3.0', url: 'https://www.gnu.org/licenses/lgpl-3.0.html' },
+    { id: 'agpl-3.0', label: 'AGPL-3.0', name: 'AGPL-3.0', url: 'https://www.gnu.org/licenses/agpl-3.0.html' },
+    { id: 'bsd-3-clause', label: 'BSD-3-Clause', name: 'BSD-3-Clause', url: 'https://opensource.org/license/bsd-3-clause' },
+    { id: 'mpl-2.0', label: 'MPL-2.0', name: 'MPL-2.0', url: 'https://www.mozilla.org/MPL/2.0/' },
+    { id: 'unlicense', label: 'Unlicense', name: 'Unlicense', url: 'https://unlicense.org/' },
+    { id: 'wtfpl', label: 'WTFPL', name: 'WTFPL', url: 'https://www.wtfpl.net/' },
+    { id: 'all-rights', label: t('config.licensePresetAllRights'), name: t('config.licensePresetAllRights'), url: '' },
+  ]
+}
+
+function licensePresetId(name: string, url: string): string {
+  const match = licensePresets().find((preset) => preset.name === name && preset.url === url)
+  return match ? match.id : LICENSE_PRESET_CUSTOM
 }
 
 // 各页面 Cover 文案的字段（与 i18nConfig.translations 结构对应）
@@ -536,6 +568,13 @@ function buildSections(values: ConfigValues): SectionDef[] {
       fields: [
         { path: ['licenseConfig', 'enable'], label: t('config.licenseEnableLabel'), type: 'bool', hint: t('config.licenseEnableHint') },
         {
+          path: ['licenseConfig', '__preset'],
+          label: t('config.licensePresetLabel'),
+          type: 'licensePreset',
+          hint: t('config.licensePresetHint'),
+          showWhen: { path: ['licenseConfig', 'enable'], equals: 'true' },
+        },
+        {
           path: ['licenseConfig', 'name'],
           label: t('config.licenseNameLabel'),
           wide: true,
@@ -901,6 +940,13 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
   const set = (v: unknown) => {
     setByPath(state.values, field.path, v)
     markDirty(state, badge)
+    if (field.path[0] === 'licenseConfig' && (field.path[1] === 'name' || field.path[1] === 'url')) {
+      if (licensePresetControl) {
+        const name = String(getByPath(state.values, ['licenseConfig', 'name']) ?? '')
+        const url = String(getByPath(state.values, ['licenseConfig', 'url']) ?? '')
+        licensePresetControl.value = licensePresetId(name, url)
+      }
+    }
     syncFieldVisibility(state)
   }
   const tagSearch = (row: HTMLElement) => {
@@ -924,6 +970,37 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
           }),
         ),
       ]),
+    ])
+    tagSearch(wrapper)
+    applyShowWhen(wrapper, field, state)
+    return wrapper
+  }
+
+  if (field.type === 'licensePreset') {
+    const name = String(getByPath(state.values, ['licenseConfig', 'name']) ?? '')
+    const url = String(getByPath(state.values, ['licenseConfig', 'url']) ?? '')
+    const presets = licensePresets()
+    const control = createSelect({
+      class: 'cfg-license-preset',
+      options: [
+        ...presets.map((preset) => ({ value: preset.id, label: preset.label })),
+        { value: LICENSE_PRESET_CUSTOM, label: t('config.licensePresetCustom') },
+      ],
+      value: licensePresetId(name, url),
+      onChange: (next) => {
+        if (next === LICENSE_PRESET_CUSTOM) return
+        const preset = licensePresets().find((item) => item.id === next)
+        if (!preset) return
+        setByPath(state.values, ['licenseConfig', 'name'], preset.name)
+        setByPath(state.values, ['licenseConfig', 'url'], preset.url)
+        markDirty(state, badge)
+        if (state.main) renderBody(state.main, state, badge)
+      },
+    })
+    licensePresetControl = control
+    const wrapper = el('label', { class: 'cfg-row cfg-row-license-preset' }, [
+      renderRowInfo(field),
+      el('div', { class: 'cfg-row-control' }, [control]),
     ])
     tagSearch(wrapper)
     applyShowWhen(wrapper, field, state)
