@@ -45,7 +45,7 @@ See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-exp
 - **Posts** live in `src/content/blog/<path>/<lang>.md`: one folder per post, the file name is the language (`zh-cn` / `en`), translations sit side by side; files starting with `_` are ignored.
 - **Standalone pages** live in `src/content/spec/<name>/<lang>.md` (`about`, `friends`) and are read by `getSpec` from `@utils/content/contentUtils`, without the blog schema.
 - **Memos** live in `src/content/memos/<YYYY-MM-DD>.md` (a second memo that day is `<YYYY-MM-DD>-2.md`), one file per memo, images in `src/content/memos/images/`; the page exists only when `siteConfig.memos.enable` is on, and `provider` picks `local` (build-time, editable in the CMS) or `memos-api` (browser runtime, read-only).
-- **Frontmatter**: `title`, `pubDate`, `slugId` (post identity, matches the comment system's `postSlug`, independent of the folder path) are required; `draft`, `description`, `image` (relative to the post folder like `./cover.jpg`, or a `/`-prefixed public path), `category`, `pinTop`, `password` are optional. **New fields must be mirrored in the types and the docs.**
+- **Frontmatter**: `title`, `pubDate`, `slugId` (post identity, matches the comment system's `postSlug`, independent of the folder path) are required; `pubDate` accepts `YYYY-MM-DD` or `YYYY-MM-DD HH:mm:ss` (site dates still render to the day); `updatedDate` (optional, CMS-maintained for SEO/sitemap only), `draft`, `description`, `image` (relative to the post folder like `./cover.jpg`, or a `/`-prefixed public path), `category`, `pinTop`, `password` are optional. **New fields must be mirrored in the types and the docs.**
 - A post's images live in its folder (CMS uploads land in `images/` and are referenced as `./images/xxx.png`); assets in `public/` are referenced as `/xxx`.
 
 ## Markdown & plugins
@@ -73,7 +73,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 ## Configuration & i18n
 
-- Site config lives in `src/config.ts` — edit it by hand or through the CMS (`pnpm cms` → `#/config`). The CMS only rewrites fields that actually changed, keeping comments and formatting; **deleting a friend link is the exception** — the whole entry is commented out in place, uncomment to restore.
+- Site config lives in `src/config.ts` — edit it by hand or through the CMS (`pnpm cms` → `#/config`). The CMS only rewrites fields that actually changed, keeping comments and formatting; **deleting a friend link is the exception** — the whole entry is commented out in place and still shown greyed in the CMS with a Restore action.
 - `astro.config.mjs` holds no site data (`site` comes from `rootSiteUrl`, i18n from `i18nConfig`); **never set `trailingSlash: 'always'`** (the dev server then misses `404.astro`).
 - `description` accepts a per-language map and `pageDescription()` falls back page → current-language site → default language → `profileConfig`. `i18nConfig.translations[<lang>].Cover` holds the home / archive / about / friends titles and subtitles; every other translated string is defined by the `Translation` interface in `src/i18n/key.ts`, and language files reference the config for `cover`. Pages live under `src/pages/[...locale]/`, with no prefix for the default language.
 - Colors and the rest of the design tokens live in `src/styles/variables.css`: `--link-color` is for text and borders only, while blue as a background needs `--accent-bg` + `--accent-fg`.

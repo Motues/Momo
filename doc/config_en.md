@@ -88,12 +88,16 @@ For the backend project, refer to [Momo-backend](https://github.com/Motues/Momo-
 * `name`: License name
 * `url`: License URL
 
+The CMS license section offers a list of common licenses (CC series, MIT, Apache 2.0, GPL, etc.); picking one fills in `name` and `url`, and choosing Custom lets you edit them manually. The icon on the right side of the license card is detected from `name` / `url`: the CC family uses the Creative Commons icon, MIT / Apache / GPL / BSD / MPL / Unlicense use their own icons, and unknown licenses fall back to a generic license icon.
+
 ### `friendLinkConfig`
 
 * `name`: Friend link name
 * `avatar`: Friend link icon
 * `url`: Friend link URL
 * `description`: Friend link description, set to an empty string if not needed
+
+Deleting a friend link in the CMS keeps the whole item commented out in `src/config.ts`; commented links are still shown in grey below the friend link list, and clicking Restore followed by Save uncomments and restores them.
 
 ### `i18nConfig`
 
@@ -197,6 +201,8 @@ const exampleProvider: MemoProvider = {
 
 The post frontmatter schema lives in `src/content.config.ts`. Besides the required `title`, `pubDate` and `slugId`, these fields are available:
 
+* `pubDate`: publish date; supports the old `YYYY-MM-DD` format and `YYYY-MM-DD HH:mm:ss` with seconds (quote values that include a time so YAML does not parse them as UTC); article pages still show the date only, while sorting and SEO use the full timestamp
+* `updatedDate`: optional last-modified time in the same format as `pubDate`; the CMS updates it automatically on every save and it is not shown on the post page, but feeds SEO `article:modified_time`, JSON-LD `dateModified`, the sitemap, and the RSS last-build time
 * `draft`: draft post, not emitted by a production build
 * `description`: summary used in lists and SEO
 * `image`: cover image, relative to the post folder (e.g. `./cover.jpg`) or a `/`-prefixed public path

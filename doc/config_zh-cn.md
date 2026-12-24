@@ -86,12 +86,16 @@
 * `name`: License 名称
 * `url`: License 的 URL
 
+CMS 的许可协议分区提供常用协议下拉（CC 系列、MIT、Apache 2.0、GPL 等），选中后自动填入 `name` 和 `url`，也可以选择「自定义」后手动修改。协议卡片右侧的图标会根据 `name` / `url` 自动识别：CC 系列统一使用 Creative Commons 图标，MIT、Apache、GPL、BSD、MPL、Unlicense 等使用对应图标，无法识别时使用通用许可图标。
+
 ### `friendLinkConfig`
 
 * `name`: 友链名称
 * `avatar`: 友链图标
 * `url`: 友链 URL
 * `description`: 友链描述，不需要时填空字符串
+
+在 CMS 配置页删除友链时，整项会以 `// ` 注释保留在 `src/config.ts` 中；被注释的友链仍会以灰色显示在友链列表下方，点击「恢复」并保存即可取消注释还原。
 
 ### `i18nConfig`
 
@@ -195,6 +199,8 @@ const exampleProvider: MemoProvider = {
 
 文章 frontmatter 的 schema 在 `src/content.config.ts`。除必需的 `title`、`pubDate`、`slugId` 外，还可以使用：
 
+* `pubDate`：发布日期，支持旧版 `YYYY-MM-DD`，也支持精确到秒的 `YYYY-MM-DD HH:mm:ss`（带时间时建议加引号，避免 YAML 按 UTC 解析）；前台文章日期仍只显示到日，排序与 SEO 使用完整时间
+* `updatedDate`：最后修改时间（可选），格式同 `pubDate`；CMS 每次保存修改后自动更新，不在文章页展示，用于 SEO 的 `article:modified_time`、结构化数据 `dateModified`、站点地图和 RSS 的最后更新时间
 * `draft`：草稿，生产构建不输出
 * `description`：文章摘要，用于列表与 SEO
 * `image`：封面图，相对文章目录（如 `./cover.jpg`）或以 `/` 开头的 public 路径
