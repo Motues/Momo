@@ -51,11 +51,22 @@
   window.addEventListener('resize', schedule)
 
   // ---------------- 增量更新 ----------------
-  // 已经在这个文档里跑过的内联脚本（文档加载时执行的那些先登记进来）
+  // 已经在这个文档里跑过的脚本（文档加载时执行的那些先登记进来）。
+  // 内联脚本按正文去重，外链脚本按 src 去重，避免每次补丁都重复加载。
+  function scriptKey(script) {
+    var src = script.getAttribute('src')
+    if (src) return 'src:' + src
+    var text = script.textContent || ''
+    return text ? 'inline:' + text : ''
+  }
+
   var executed = []
   ;(function seed() {
     var list = document.querySelectorAll('script')
-    for (var i = 0; i < list.length; i++) executed.push(list[i].textContent)
+    for (var i = 0; i < list.length; i++) {
+      var key = scriptKey(list[i])
+      if (key) executed.push(key)
+    }
   })()
 
   function htmlOf(node) {
@@ -81,22 +92,22 @@
     articleApplied.set(article, blocks)
   })()
 
-  function isExecuted(text) {
+  function isExecuted(key) {
     for (var i = 0; i < executed.length; i++) {
-      if (executed[i] === text) return true
+      if (executed[i] === key) return true
     }
     return false
   }
 
-  /** 收集「还没跑过」的内联脚本；先不执行（EC 的脚本一执行就会扫一遍 document） */
+  /** 收集「还没跑过」的脚本（内联与外链都包括）；先不执行 */
   function collectScripts(fragment, out) {
     var list = fragment.querySelectorAll('script')
     for (var i = 0; i < list.length; i++) {
-      var text = list[i].textContent
-      if (!text || isExecuted(text)) continue
+      var key = scriptKey(list[i])
+      if (!key || isExecuted(key)) continue
       var dup = false
       for (var k = 0; k < out.length; k++) {
-        if (out[k].textContent === text) {
+        if (scriptKey(out[k]) === key) {
           dup = true
           break
         }
@@ -109,13 +120,57 @@
   function runScripts(list) {
     for (var i = 0; i < list.length; i++) {
       var source = list[i]
-      executed.push(source.textContent)
+      var key = scriptKey(source)
+      if (key) executed.push(key)
       var fresh = document.createElement('script')
       for (var a = 0; a < source.attributes.length; a++) {
         fresh.setAttribute(source.attributes[a].name, source.attributes[a].value)
       }
       fresh.textContent = source.textContent
       document.body.appendChild(fresh)
+    }
+  }
+
+  /** 平台脚本已经加载过时，让它重新扫描新增的嵌入卡片 */
+  function refreshSocialEmbeds() {
+    var root = patchRoot || document
+    try {
+      if (
+        window.twttr &&
+        window.twttr.widgets &&
+        typeof window.twttr.widgets.load === 'function' &&
+        root.querySelector('blockquote.twitter-tweet')
+      ) {
+        window.twttr.widgets.load(root)
+      }
+    } catch (err) {
+      /* 平台脚本异常不影响预览更新 */
+    }
+    try {
+      if (
+        window.instgrm &&
+        window.instgrm.Embeds &&
+        typeof window.instgrm.Embeds.process === 'function' &&
+        root.querySelector('blockquote.instagram-media')
+      ) {
+        window.instgrm.Embeds.process()
+      }
+    } catch (err) {
+      /* 同上 */
+    }
+    try {
+      var render = window.tiktokEmbed && window.tiktokEmbed.lib && window.tiktokEmbed.lib.render
+      if (typeof render === 'function') {
+        var pending = root.querySelectorAll(
+          'blockquote.tiktok-embed:not([data-tiktok-rendered]):not([data-cms-tiktok-rendered])',
+        )
+        if (pending.length) {
+          render(pending)
+          for (var i = 0; i < pending.length; i++) pending[i].setAttribute('data-cms-tiktok-rendered', '')
+        }
+      }
+    } catch (err) {
+      /* 同上 */
     }
   }
 
@@ -343,6 +398,7 @@
     }
     reconcileRoot(nodes, blocks)
     runScripts(scripts)
+    refreshSocialEmbeds()
     // 拼图组可能是新加 / 换过的：拖拽脚本要重新扫一遍（它自己会跳过已绑定的节点）
     if (typeof window.__cmsPreviewDragScan === 'function') window.__cmsPreviewDragScan()
     // Mermaid 容器同理：新加的图表要渲染，被换掉的画布要重画
