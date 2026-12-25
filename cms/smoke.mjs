@@ -789,6 +789,25 @@ findCaret('选择链接打开方式').click()
 await pickPop('当前页打开')
 if (editorMd.value.includes('target=')) throw new Error('FAIL: 当前页打开未移除 target: ' + editorMd.value)
 
+// 下拉选择时没有既有链接：立即在光标处插入对应打开方式的链接片段
+editorMd.value = '前文 '
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(editorMd.value.length, editorMd.value.length)
+findCaret('选择链接打开方式').click()
+await pickPop('新标签页打开')
+if (!editorMd.value.endsWith('[](https://){target="_blank"}')) {
+  throw new Error('FAIL: 链接下拉未在光标处直接插入: ' + editorMd.value)
+}
+editorMd.value = '看 Momo'
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(2, editorMd.value.length)
+findCaret('选择链接打开方式').click()
+await pickPop('当前页打开')
+if (editorMd.value !== '看 [Momo](https://)') {
+  throw new Error('FAIL: 链接下拉未用选中文字插入: ' + editorMd.value)
+}
+console.log('PASS: 链接下拉在无既有链接时直接于光标处插入')
+
 // 链接菜单里的「插入已发布文章」：搜索并插入站内文章链接
 editorMd.value = ''
 editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
@@ -829,6 +848,17 @@ await pickPop('warning')
 if (!editorMd.value.startsWith(':::warning{name="提示"}')) {
   throw new Error('FAIL: 提示块类型未立即应用到选中提示块: ' + editorMd.value)
 }
+
+// 下拉选择时不在既有提示块内：立即在光标处插入所选类型的提示块
+editorMd.value = '前文\n\n'
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(editorMd.value.length, editorMd.value.length)
+findCaret('选择提示块类型').click()
+await pickPop('tip')
+if (!editorMd.value.endsWith(':::tip{name="提示"}\n内容\n:::')) {
+  throw new Error('FAIL: 提示块下拉未在光标处直接插入: ' + editorMd.value)
+}
+console.log('PASS: 提示块下拉在无既有提示块时直接于光标处插入')
 console.log('PASS: 图片 / 链接 / 提示块下拉选择后立即应用并切换')
 
 // ---------- 12. 预览里的图片拖拽排序：服务端分组元数据 + 源码改写的纯函数 ----------
@@ -961,7 +991,6 @@ if (mediaKindOfFile({ name: 'clip.mp4', type: '' }) !== 'video' || mediaKindOfFi
 }
 console.log('PASS: 视频 HTML5 片段与媒体类型识别正确')
 
-// ---------- 12.2 已发布文章链接：语言回退与站内路径 ----------
 const { articleLinkUrl, articleTargetLang } = await import('./src/pages/article-picker.ts')
 if (articleLinkUrl('a/b', 'zh-cn', 'zh-cn') !== '/blog/a/b/') {
   throw new Error('FAIL: 默认语言的文章链接路径错误: ' + articleLinkUrl('a/b', 'zh-cn', 'zh-cn'))

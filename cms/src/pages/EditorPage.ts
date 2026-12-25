@@ -466,11 +466,11 @@ function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTML
 }
 
 // 在光标处插入 / 包裹选中文本，随后触发 input 事件更新状态与预览
-function applyTool(md: HTMLTextAreaElement | null, tool: InsertTool) {
+function applyTool(md: HTMLTextAreaElement | null, tool: InsertTool, range?: EditorSelection) {
   if (!md) return
   if (!tool.wrap && !tool.template && !tool.linePrefix) return
-  const start = md.selectionStart
-  const end = md.selectionEnd
+  const start = range ? range.start : md.selectionStart
+  const end = range ? range.end : md.selectionEnd
   const sel = md.value.slice(start, end)
 
   // 行前缀工具（引用 > ）：按行处理，不能把多行选中压成一行
@@ -478,19 +478,17 @@ function applyTool(md: HTMLTextAreaElement | null, tool: InsertTool) {
     const prefix = tool.linePrefix
     const lineStart = md.value.lastIndexOf('\n', start - 1) + 1
     if (start === end) {
-      md.setRangeText(prefix, lineStart, lineStart, 'end')
-      md.setSelectionRange(start + prefix.length, start + prefix.length)
+      const caret = start + prefix.length
+      writeEditorText(md, { start: lineStart, end: lineStart, text: prefix }, { start: caret, end: caret })
     } else {
       const block = md.value.slice(lineStart, end)
       const prefixed = block
         .split('\n')
         .map((line) => prefix + line)
         .join('\n')
-      md.setRangeText(prefixed, lineStart, end, 'end')
-      md.setSelectionRange(lineStart + prefixed.length, lineStart + prefixed.length)
+      const caret = lineStart + prefixed.length
+      writeEditorText(md, { start: lineStart, end, text: prefixed }, { start: caret, end: caret })
     }
-    md.focus()
-    md.dispatchEvent(new Event('input', { bubbles: true }))
     return
   }
 
@@ -513,14 +511,11 @@ function applyTool(md: HTMLTextAreaElement | null, tool: InsertTool) {
     caret = curIdx >= 0 ? curIdx : text.length
   }
 
-  md.setRangeText(text, start, end, 'end')
-  md.setSelectionRange(start + caret, start + caret)
-  md.focus()
-  md.dispatchEvent(new Event('input', { bubbles: true }))
+  writeEditorText(md, { start, end, text }, { start: start + caret, end: start + caret })
 }
 
-function insertCallout(md: HTMLTextAreaElement | null, type: string) {
-  applyTool(md, { template: t('editor.calloutTemplate', { type }) })
+function insertCallout(md: HTMLTextAreaElement | null, type: string, range?: EditorSelection) {
+  applyTool(md, { template: t('editor.calloutTemplate', { type }) }, range)
 }
 
 // 工具栏图片主按钮：光标/选区在多张图片上时按当前样式加框或移除，否则走原来的单图插入模板
@@ -540,12 +535,52 @@ function handleImageTool(md: HTMLTextAreaElement | null, state: EditorState) {
   applyTool(md, { template: t('editor.imageTemplate') })
 }
 
-// 统一的选区改写：替换文本、恢复选区、触发 input（状态栏 / 预览 / 行号都靠它更新）
+interface EditorSelection {
+  start: number
+  end: number
+}
+
+function captureEditorSelection(md: HTMLTextAreaElement): EditorSelection {
+  return { start: md.selectionStart, end: md.selectionEnd }
+}
+
+function focusEditorSelection(md: HTMLTextAreaElement, range: EditorSelection) {
+  md.focus({ preventScroll: true })
+  md.setSelectionRange(range.start, range.end)
+}
+
+/**
+ * 统一的程序化改写入口。用 execCommand('insertText') 而不是 setRangeText：
+ * 前者进入浏览器原生撤销栈，快捷栏操作之后按 Ctrl+Z 才能撤回（拖动排序用的也是它）。
+ * execCommand 需要焦点在 textarea 上；写完后恢复预期选区与滚动位置，不跳版。
+ * 浏览器不支持时退回 setRangeText，并手动补 input 事件，至少保证内容正确。
+ */
+function writeEditorText(
+  md: HTMLTextAreaElement,
+  patch: { start: number; end: number; text: string },
+  selection: EditorSelection,
+) {
+  const scrollTop = md.scrollTop
+  const scrollLeft = md.scrollLeft
+  let ok = false
+  try {
+    md.focus({ preventScroll: true })
+    md.setSelectionRange(patch.start, patch.end)
+    ok = document.execCommand('insertText', false, patch.text)
+  } catch {
+    ok = false
+  }
+  if (!ok) md.setRangeText(patch.text, patch.start, patch.end, 'preserve')
+  md.setSelectionRange(selection.start, selection.end)
+  md.scrollTop = scrollTop
+  md.scrollLeft = scrollLeft
+  // execCommand 成功时浏览器会自己触发 input；只有退化写法需要手动补
+  if (!ok) md.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+// 统一的选区改写：替换文本、恢复选区（状态栏 / 预览 / 行号都靠 input 更新）
 function applyTextPatch(md: HTMLTextAreaElement, patch: TextPatch) {
-  md.setRangeText(patch.text, patch.start, patch.end, 'end')
-  md.setSelectionRange(patch.selectionStart, patch.selectionEnd)
-  md.focus()
-  md.dispatchEvent(new Event('input', { bubbles: true }))
+  writeEditorText(md, patch, { start: patch.selectionStart, end: patch.selectionEnd })
 }
 
 // 图片排版样式：选择后立即应用到选中的图片块并切换当前模式
@@ -581,6 +616,8 @@ function openImageLayouts(pop: Popover, anchor: HTMLElement, main: HTMLButtonEle
 // 提示块类型菜单：选中的类型会成为主按钮的插入类型
 // 菜单锚在整颗拆分按钮上，所以面板左边和按钮左边对齐（不是跟着箭头走）
 function openNoteTypes(pop: Popover, anchor: HTMLElement, main: HTMLButtonElement, state: EditorState) {
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  const range = md ? captureEditorSelection(md) : null
   openChoices(pop, anchor, {
     head: t('editor.noteTypeTitle'),
     current: state.noteType,
@@ -588,9 +625,17 @@ function openNoteTypes(pop: Popover, anchor: HTMLElement, main: HTMLButtonElemen
     onPick: (value) => {
       state.noteType = value
       main.setAttribute('data-tip-hint', t('editor.calloutHint', { type: value }))
-      const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
-      const res = md ? applyCalloutType(md.value, md.selectionStart, md.selectionEnd, value) : null
-      if (md && res && res.changed) applyTextPatch(md, res.patch)
+      if (md && range) {
+        const res = applyCalloutType(md.value, range.start, range.end, value)
+        if (res) {
+          // 光标 / 选区内已有提示块：切换类型，不重复插入
+          if (res.changed) applyTextPatch(md, res.patch)
+          else focusEditorSelection(md, range)
+        } else {
+          // 没有既有提示块：直接在记录的选区插入所选类型，免去再点一次主按钮
+          insertCallout(md, value, range)
+        }
+      }
       toast(t('editor.noteTypeToast', { type: value }))
     },
   })
@@ -604,6 +649,8 @@ function openLinkMode(
   state: EditorState,
   root: HTMLElement,
 ) {
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  const range = md ? captureEditorSelection(md) : null
   pop.open(anchor, (box) => {
     box.append(el('div', { class: 'cms-pop-head' }, [t('editor.linkModeTitle')]))
     const items: ChoiceItem[] = [
@@ -614,11 +661,17 @@ function openLinkMode(
       const row = popItem(pop, item.label, item.note || '', icon(item.icon || 'chevronDown'), () => {
         state.linkBlank = item.value === 'blank'
         main.setAttribute('data-tip-hint', linkHint(state.linkBlank))
-        const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
-        const res = md
-          ? applyLinkTargetMode(md.value, md.selectionStart, md.selectionEnd, state.linkBlank)
-          : null
-        if (md && res && res.changed) applyTextPatch(md, res.patch)
+        if (md && range) {
+          const res = applyLinkTargetMode(md.value, range.start, range.end, state.linkBlank)
+          if (res) {
+            // 光标 / 选区已有链接：只切换打开方式
+            if (res.changed) applyTextPatch(md, res.patch)
+            else focusEditorSelection(md, range)
+          } else {
+            // 没有既有链接：直接按所选方式插入，免去再点一次主按钮
+            applyTool(md, { template: linkTemplate(state.linkBlank) }, range)
+          }
+        }
         toast(state.linkBlank ? t('editor.linkToastBlank') : t('editor.linkToastSame'))
       })
       if (item.value === (state.linkBlank ? 'blank' : 'same')) {
@@ -628,17 +681,17 @@ function openLinkMode(
     }
     box.append(el('div', { class: 'cms-pop-sep', role: 'separator' }))
     box.append(
-      popItem(pop, t('editor.pickArticle'), '', icon('article'), () => pickArticleLink(root, state)),
+      popItem(pop, t('editor.pickArticle'), '', icon('article'), () => pickArticleLink(root, state, range || undefined)),
     )
   })
 }
 
 // 从已发布文章里选择：用光标处 / 选中的正文插入站内链接
-function pickArticleLink(root: HTMLElement, state: EditorState) {
+function pickArticleLink(root: HTMLElement, state: EditorState, range?: EditorSelection) {
   const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
   if (!md) return
-  const start = md.selectionStart
-  const end = md.selectionEnd
+  const start = range ? range.start : md.selectionStart
+  const end = range ? range.end : md.selectionEnd
   openArticlePicker({
     root,
     currentPath: state.path,
@@ -1804,6 +1857,8 @@ function pickMedia(root: HTMLElement, state: EditorState) {
 function pickVideo(root: HTMLElement, state: EditorState) {
   const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
   if (!md) return
+  const start = md.selectionStart
+  const end = md.selectionEnd
   openMediaPicker({
     root,
     articleDir: state.path,
@@ -1813,7 +1868,7 @@ function pickVideo(root: HTMLElement, state: EditorState) {
     kinds: ['video'],
     onPick: (picked) => {
       const blocks = picked.map(({ item, scope }) => videoEmbed(item, scope, state.path))
-      insertMarkdown(md, blocks.join('\n\n'))
+      insertMarkdown(md, blocks.join('\n\n'), start, end)
     },
   })
 }
@@ -1842,7 +1897,6 @@ function insertMarkdown(
   start = md.selectionStart,
   end = md.selectionEnd,
 ) {
-  md.setRangeText(text, start, end, 'end')
-  md.focus()
-  md.dispatchEvent(new Event('input', { bubbles: true }))
+  const caret = start + text.length
+  writeEditorText(md, { start, end, text }, { start: caret, end: caret })
 }
