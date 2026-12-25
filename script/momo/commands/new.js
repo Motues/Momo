@@ -2,6 +2,7 @@
 import { writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { c, ensureDir, fail, fromRoot, log, pathExists, relPath } from '../lib.js'
+import { msg } from '../i18n.js'
 
 const LANGS = ['zh-cn', 'en']
 
@@ -22,31 +23,42 @@ function autoPath(date = new Date()) {
 
 export default {
   name: 'new',
-  summary: '新建一篇文章（默认路径按日期生成）',
-  usage: 'pnpm momo new [路径] [--lang <zh-cn|en>] [--title <标题>] [--category <分类>] [--draft] [--force]',
+  summary: msg('新建一篇文章（默认路径按日期生成）', 'Create a new post (default path is date-based)'),
+  usage: msg(
+    'pnpm momo new [路径] [--lang <zh-cn|en>] [--title <标题>] [--category <分类>] [--draft] [--force]',
+    'pnpm momo new [path] [--lang <zh-cn|en>] [--title <title>] [--category <category>] [--draft] [--force]',
+  ),
   details: [
-    '创建 src/content/blog/<路径>/<语言>.md，并写入符合 schema 的 frontmatter。',
-    '路径省略时按日期生成，例如 2026/2026-09-10。',
+    msg(
+      '创建 src/content/blog/<路径>/<语言>.md，并写入符合 schema 的 frontmatter。',
+      'Creates src/content/blog/<path>/<lang>.md with frontmatter matching the schema.',
+    ),
+    msg('路径省略时按日期生成，例如 2026/2026-09-10。', 'When the path is omitted, it is generated from the date, e.g. 2026/2026-09-10.'),
   ].join('\n'),
   options: {
-    lang: { type: 'string', desc: `语言版本，默认 zh-cn（可选 ${LANGS.join(' / ')}）` },
-    title: { type: 'string', desc: '文章标题，默认取路径最后一段' },
-    category: { type: 'string', desc: '文章分类' },
-    draft: { type: 'boolean', desc: '标记为草稿（默认 false）' },
-    force: { type: 'boolean', desc: '文件已存在时覆盖' },
+    lang: {
+      type: 'string',
+      desc: msg(`语言版本，默认 zh-cn（可选 ${LANGS.join(' / ')}）`, `Content language, default zh-cn (options: ${LANGS.join(' / ')})`),
+    },
+    title: { type: 'string', desc: msg('文章标题，默认取路径最后一段', 'Post title (defaults to the last path segment)') },
+    category: { type: 'string', desc: msg('文章分类', 'Post category') },
+    draft: { type: 'boolean', desc: msg('标记为草稿（默认 false）', 'Mark as draft (default: false)') },
+    force: { type: 'boolean', desc: msg('文件已存在时覆盖', 'Overwrite an existing file') },
   },
 
   async run({ positional, flags }) {
     const lang = flags.lang ?? 'zh-cn'
-    if (!LANGS.includes(lang)) fail(`不支持的语言：${lang}（可选 ${LANGS.join(' / ')}）`)
+    if (!LANGS.includes(lang)) {
+      fail(msg(`不支持的语言：${lang}（可选 ${LANGS.join(' / ')}）`, `Unsupported language: ${lang} (options: ${LANGS.join(' / ')})`))
+    }
 
     let path = (positional[0] ?? '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
     if (!path) path = autoPath()
-    if (path.split('/').some((part) => part === '..')) fail('路径不能包含 ..')
+    if (path.split('/').some((part) => part === '..')) fail(msg('路径不能包含 ..', 'Path must not contain ..'))
 
     const file = join(fromRoot('src/content/blog'), ...path.split('/'), `${lang}.md`)
     if ((await pathExists(file)) && !flags.force) {
-      fail(`文件已存在：${relPath(file)}（用 --force 覆盖）`)
+      fail(msg(`文件已存在：${relPath(file)}（用 --force 覆盖）`, `File already exists: ${relPath(file)} (use --force to overwrite)`))
     }
 
     const title = flags.title ?? path.split('/').pop()
@@ -72,7 +84,7 @@ export default {
     await writeFile(file, frontmatter + body, 'utf8')
 
     log.raw()
-    log.ok(`已创建文章：${c.bold(relPath(file))}`)
-    log.hint('用 pnpm dev 预览，或用 pnpm cms 在管理后台里编辑')
+    log.ok(msg(`已创建文章：${c.bold(relPath(file))}`, `Created post: ${c.bold(relPath(file))}`))
+    log.hint(msg('用 pnpm dev 预览，或用 pnpm cms 在管理后台里编辑', 'Preview with pnpm dev, or edit in the CMS with pnpm cms'))
   },
 }

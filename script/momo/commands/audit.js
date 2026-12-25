@@ -13,6 +13,7 @@ import {
   readJson,
   writeJson,
 } from '../lib.js'
+import { msg } from '../i18n.js'
 
 const FONT_EXT = /\.(woff2?|ttf|otf|eot)$/i
 const LINK_TAG_RE = /<link\b[^>]*>/gi
@@ -163,21 +164,36 @@ async function pickPages(distDir) {
 }
 
 function showReport(report) {
-  log.title('构建产物审计')
-  log.hint(`dist/ 共 ${formatBytes(report.distBytes)}`)
+  log.title(msg('构建产物审计', 'Build output audit'))
+  log.hint(msg(`dist/ 共 ${formatBytes(report.distBytes)}`, `dist/ total: ${formatBytes(report.distBytes)}`))
 
   for (const page of report.pages) {
     log.raw()
     log.raw(c.bold(page.path))
     log.table([
-      ['HTML 体积', c.bold(formatBytes(page.htmlBytes))],
-      ['阻塞样式表', `${page.blockingCount} 个 / ${formatBytes(page.blockingBytes)}`],
-      ['非阻塞样式表', `${page.deferredCount} 个 / ${formatBytes(page.deferredBytes)}`],
-      ['其中 @font-face', `${page.fontFaceCount} 条（阻塞部分 ${page.blockingFontFaces} 条）`],
-      ['外链 JS', `${page.scriptCount} 个 / ${formatBytes(page.scriptBytes)}`],
-      ['内联 <script>', `${page.inlineScripts} 个`],
-      ['transition-all', `${page.transitionAll} 处`],
-      ['backdrop 模糊', `${page.backdrop} 处`],
+      [msg('HTML 体积', 'HTML size'), c.bold(formatBytes(page.htmlBytes))],
+      [
+        msg('阻塞样式表', 'Blocking stylesheets'),
+        msg(`${page.blockingCount} 个 / ${formatBytes(page.blockingBytes)}`, `${page.blockingCount} / ${formatBytes(page.blockingBytes)}`),
+      ],
+      [
+        msg('非阻塞样式表', 'Non-blocking stylesheets'),
+        msg(`${page.deferredCount} 个 / ${formatBytes(page.deferredBytes)}`, `${page.deferredCount} / ${formatBytes(page.deferredBytes)}`),
+      ],
+      [
+        msg('其中 @font-face', '@font-face rules'),
+        msg(
+          `${page.fontFaceCount} 条（阻塞部分 ${page.blockingFontFaces} 条）`,
+          `${page.fontFaceCount} (${page.blockingFontFaces} in blocking CSS)`,
+        ),
+      ],
+      [
+        msg('外链 JS', 'External JS'),
+        msg(`${page.scriptCount} 个 / ${formatBytes(page.scriptBytes)}`, `${page.scriptCount} / ${formatBytes(page.scriptBytes)}`),
+      ],
+      [msg('内联 <script>', 'Inline <script>'), msg(`${page.inlineScripts} 个`, `${page.inlineScripts}`)],
+      ['transition-all', msg(`${page.transitionAll} 处`, `${page.transitionAll}`)],
+      [msg('backdrop 模糊', 'backdrop blur'), msg(`${page.backdrop} 处`, `${page.backdrop}`)],
     ])
 
     if (page.stylesheets.length) {
@@ -186,7 +202,7 @@ function showReport(report) {
           c.gray(sheet.name),
           formatBytes(sheet.bytes),
           `@font-face ${sheet.fontFaces}`,
-          sheet.deferred ? c.yellow('非阻塞') : '',
+          sheet.deferred ? c.yellow(msg('非阻塞', 'non-blocking')) : '',
         ]),
         { indent: 6, aligns: ['left', 'right', 'left', 'left'] },
       )
@@ -194,34 +210,42 @@ function showReport(report) {
   }
 
   log.raw()
-  log.raw(c.bold('全站资源'))
+  log.raw(c.bold(msg('全站资源', 'Site assets')))
   log.table([
-    ['dist 字体文件', `${report.fontFiles} 个 / ${formatBytes(report.fontBytes)}`],
+    [msg('dist 字体文件', 'dist font files'), msg(`${report.fontFiles} 个 / ${formatBytes(report.fontBytes)}`, `${report.fontFiles} / ${formatBytes(report.fontBytes)}`)],
     ['dist/_astro CSS', formatBytes(report.astroCssBytes)],
     ['dist/_astro JS', formatBytes(report.astroJsBytes)],
   ])
 }
 
-const SIZE_KEYS = /体积|CSS|JS|字节|HTML/
+const SIZE_LABELS = /体积|CSS|JS|字节|HTML|size|bytes/i
+
+/** 只看指标名，不看页面路径（否则 index.html 会让计数项也被当成体积） */
+const isSizeMetric = (key) => {
+  const separator = key.indexOf(' · ')
+  const label = separator >= 0 ? key.slice(separator + 3) : key
+  return SIZE_LABELS.test(label)
+}
 
 /** 把审计结果拍平成「指标名 -> 数值」，便于逐项对比 */
 function flatten(data) {
   const out = {}
   for (const page of data.pages ?? []) {
     const prefix = page.path.replace(/\/index\.html$/, '') || 'index'
-    out[`${prefix} · HTML`] = page.htmlBytes
-    out[`${prefix} · 阻塞 CSS`] = page.blockingBytes
-    out[`${prefix} · 非阻塞 CSS`] = page.deferredBytes
-    out[`${prefix} · 阻塞 @font-face`] = page.blockingFontFaces
-    out[`${prefix} · 外链 JS`] = page.scriptBytes
-    out[`${prefix} · 内联 script`] = page.inlineScripts
+    out[`${prefix} · ${msg('HTML 体积', 'HTML size')}`] = page.htmlBytes
+    out[`${prefix} · ${msg('阻塞 CSS', 'Blocking CSS')}`] = page.blockingBytes
+    out[`${prefix} · ${msg('非阻塞 CSS', 'Non-blocking CSS')}`] = page.deferredBytes
+    out[`${prefix} · ${msg('阻塞 @font-face', 'Blocking @font-face')}`] = page.blockingFontFaces
+    out[`${prefix} · ${msg('外链 JS', 'External JS')}`] = page.scriptBytes
+    out[`${prefix} · ${msg('内联 script', 'Inline script')}`] = page.inlineScripts
     out[`${prefix} · transition-all`] = page.transitionAll
     out[`${prefix} · backdrop`] = page.backdrop
   }
-  out['全站 · 字体文件数'] = data.fontFiles
-  out['全站 · 字体体积'] = data.fontBytes
-  out['全站 · _astro CSS'] = data.astroCssBytes
-  out['全站 · _astro JS'] = data.astroJsBytes
+  const site = msg('全站', 'Site')
+  out[`${site} · ${msg('字体文件数', 'Font files')}`] = data.fontFiles
+  out[`${site} · ${msg('字体体积', 'Font size')}`] = data.fontBytes
+  out[`${site} · _astro CSS`] = data.astroCssBytes
+  out[`${site} · _astro JS`] = data.astroJsBytes
   return out
 }
 
@@ -230,14 +254,14 @@ function compareWithBaseline(current, baseline) {
   const before = flatten(baseline)
   const after = flatten(current)
 
-  log.title('与基线对比')
+  log.title(msg('与基线对比', 'Comparison with baseline'))
   const rows = []
   for (const [key, value] of Object.entries(after)) {
     const old = before[key]
-    const sizeLike = SIZE_KEYS.test(key)
+    const sizeLike = isSizeMetric(key)
     const fmt = (n) => (sizeLike ? formatBytes(n) : String(n))
     if (old === undefined) {
-      rows.push([key, fmt(value), c.gray('基线缺少该项'), ''])
+      rows.push([key, fmt(value), c.gray(msg('基线缺少该项', 'Missing from baseline')), ''])
       continue
     }
     const delta = value - old
@@ -251,26 +275,35 @@ function compareWithBaseline(current, baseline) {
   log.table(rows, { aligns: ['left', 'right', 'right', 'right'] })
 
   log.raw()
-  log.hint('依次为：当前值 / 基线值 / 变化量（绿色为优化）')
+  log.hint(msg('依次为：当前值 / 基线值 / 变化量（绿色为优化）', 'Columns: current / baseline / change (green means smaller)'))
 }
 
 export default {
   name: 'audit',
-  summary: '统计构建产物的 CSS / JS / 字体体积与页面脚本开销',
-  usage: 'pnpm momo audit [--dist <目录>] [--json] [--save <文件>] [--compare <文件>]',
-  details:
+  summary: msg(
+    '统计构建产物的 CSS / JS / 字体体积与页面脚本开销',
+    'Measure CSS / JS / font sizes and page script overhead in the build output',
+  ),
+  usage: msg(
+    'pnpm momo audit [--dist <目录>] [--json] [--save <文件>] [--compare <文件>]',
+    'pnpm momo audit [--dist <dir>] [--json] [--save <file>] [--compare <file>]',
+  ),
+  details: msg(
     '对 dist/ 做静态统计：页面的外链样式表 / 脚本体积、@font-face 数量、内联脚本数，\n' +
-    '以及全站字体文件与 _astro 资源总量。用 --save 存下基线，之后 --compare 一键对比。',
+      '以及全站字体文件与 _astro 资源总量。用 --save 存下基线，之后 --compare 一键对比。',
+    'Statically analyze dist/: linked stylesheet/script sizes, @font-face count, inline script count,\n' +
+      'plus total site font files and _astro assets. Use --save to store a baseline and --compare to diff against it.',
+  ),
   options: {
-    dist: { type: 'string', desc: '构建产物目录，默认 dist' },
-    json: { type: 'boolean', desc: '以 JSON 输出（便于脚本消费）' },
-    save: { type: 'string', desc: '把本次结果写入指定 JSON 文件（作为基线）' },
-    compare: { type: 'string', desc: '与指定的基线 JSON 文件对比' },
+    dist: { type: 'string', desc: msg('构建产物目录，默认 dist', 'Build output directory (default: dist)') },
+    json: { type: 'boolean', desc: msg('以 JSON 输出（便于脚本消费）', 'Output JSON (for scripts)') },
+    save: { type: 'string', desc: msg('把本次结果写入指定 JSON 文件（作为基线）', 'Write this result to a JSON file (as a baseline)') },
+    compare: { type: 'string', desc: msg('与指定的基线 JSON 文件对比', 'Compare with a baseline JSON file') },
   },
 
   async run({ flags }) {
     const distDir = fromRoot(flags.dist || 'dist')
-    if (!(await pathExists(distDir))) fail('没有找到构建产物，请先执行 pnpm build')
+    if (!(await pathExists(distDir))) fail(msg('没有找到构建产物，请先执行 pnpm build', 'Build output not found. Run pnpm build first.'))
 
     const articleRel = await pickArticlePage(distDir)
     const pages = []
@@ -289,8 +322,8 @@ export default {
     if (flags.save) {
       await writeJson(fromRoot(flags.save), result)
       // --json 时 stdout 只留 JSON，人读的提示改走 stderr，避免脚本 jq 解析失败
-      if (flags.json) console.error(`${c.green('✓')} 已写入基线：${flags.save}`)
-      else log.ok(`已写入基线：${flags.save}`)
+      if (flags.json) console.error(`${c.green('✓')} ${msg(`已写入基线：${flags.save}`, `Baseline written: ${flags.save}`)}`)
+      else log.ok(msg(`已写入基线：${flags.save}`, `Baseline written: ${flags.save}`))
     }
 
     if (flags.json) {
@@ -302,7 +335,7 @@ export default {
 
     if (flags.compare) {
       const baseline = await readJson(fromRoot(flags.compare), null)
-      if (!baseline) fail(`无法读取基线文件：${flags.compare}`)
+      if (!baseline) fail(msg(`无法读取基线文件：${flags.compare}`, `Cannot read baseline file: ${flags.compare}`))
       log.raw()
       compareWithBaseline(result, baseline)
     }

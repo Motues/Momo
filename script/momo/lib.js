@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { msg } from './i18n.js'
 
 // 仓库根目录（script/momo/ -> ../../）
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -329,17 +330,17 @@ export function parseArgs(argv, spec = {}) {
 
     const name = aliasMap.get(key) ?? key
     const def = spec[name]
-    if (!def) fail(`未知选项：${arg}（用 --help 查看可用选项）`)
+    if (!def) fail(msg(`未知选项：${arg}（用 --help 查看可用选项）`, `Unknown option: ${arg} (use --help to see available options)`))
 
     const type = def.type ?? 'boolean'
     if (type === 'boolean') {
       flags[name] = !negated
       continue
     }
-    if (negated) fail(`选项 --no-${key} 不适用于 ${name}`)
+    if (negated) fail(msg(`选项 --no-${key} 不适用于 ${name}`, `Option --no-${key} cannot be used with ${name}`))
     if (value === null) {
       value = argv[++i]
-      if (value === undefined) fail(`选项 ${arg} 需要一个值`)
+      if (value === undefined) fail(msg(`选项 ${arg} 需要一个值`, `Option ${arg} requires a value`))
     }
     flags[name] = value
   }
@@ -365,7 +366,12 @@ export function formatOptions(spec) {
 /** 询问是否继续；非交互环境（CI、管道）下按默认值处理 */
 export async function confirm(question, { default: def = true } = {}) {
   if (!process.stdin.isTTY) {
-    log.warn(`非交互环境，${question} 默认按「${def ? '是' : '否'}」处理`)
+    log.warn(
+      msg(
+        `非交互环境，${question} 默认按「${def ? '是' : '否'}」处理`,
+        `Non-interactive environment; using the default (${def ? 'yes' : 'no'}) for: ${question}`,
+      ),
+    )
     return def
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout })
@@ -404,8 +410,10 @@ export function run(cmd, args, { cwd = ROOT, allowFail = false, quiet = false } 
   if (!quiet) log.dim(`$ ${cmd} ${args.join(' ')}`)
   const { command, args: spawnArgs, shell } = spawnTarget(cmd, args)
   const result = spawnSync(command, spawnArgs, { cwd, shell, stdio: 'inherit' })
-  if (result.error) fail(`执行 ${cmd} 失败：${result.error.message}`)
-  if (result.status !== 0 && !allowFail) fail(`命令执行失败（退出码 ${result.status}）：${cmd} ${args.join(' ')}`)
+  if (result.error) fail(msg(`执行 ${cmd} 失败：${result.error.message}`, `Failed to run ${cmd}: ${result.error.message}`))
+  if (result.status !== 0 && !allowFail) {
+    fail(msg(`命令执行失败（退出码 ${result.status}）：${cmd} ${args.join(' ')}`, `Command failed (exit code ${result.status}): ${cmd} ${args.join(' ')}`))
+  }
   return result.status ?? 0
 }
 

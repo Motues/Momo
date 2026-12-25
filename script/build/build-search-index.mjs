@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
 import { pinyin } from 'pinyin-pro';
 import { c, log } from '../momo/lib.js';
+import { msg } from '../momo/i18n.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
@@ -268,13 +269,13 @@ async function collectHtmlFiles(dir) {
 }
 
 async function main() {
-    if (!process.env.MOMO_BUILD_STEP) log.title('生成搜索索引');
+    if (!process.env.MOMO_BUILD_STEP) log.title(msg('生成搜索索引', 'Build search index'));
 
     let files;
     try {
         files = await collectHtmlFiles(DIST);
     } catch {
-        throw new Error(`找不到构建产物目录：${DIST}（先执行 astro build）`);
+        throw new Error(msg('找不到构建产物目录：{dist}（先执行 astro build）', 'Build output directory not found: {dist} (run astro build first)', { dist: DIST }));
     }
 
     const byLang = new Map();
@@ -286,7 +287,7 @@ async function main() {
         try {
             doc = parse(html);
         } catch (error) {
-            throw new Error(`解析失败：${relative(DIST, file)}：${error.message}`);
+            throw new Error(msg('解析失败：{file}：{error}', 'Failed to parse: {file}: {error}', { file: relative(DIST, file), error: error.message }));
         }
 
         const root = findSearchRoot(doc);
@@ -311,7 +312,7 @@ async function main() {
     }
 
     if (byLang.size === 0) {
-        log.warn('没有找到任何带 data-search-content 的页面，索引为空', { indent: STEP_INDENT });
+        log.warn(msg('没有找到任何带 data-search-content 的页面，索引为空', 'No pages with data-search-content found; index is empty'), { indent: STEP_INDENT });
     }
 
     // 先清掉上一次的索引：语言被删掉时不会留下孤立的旧文件
@@ -319,7 +320,12 @@ async function main() {
     await mkdir(OUT_DIR, { recursive: true });
 
     const locales = [];
-    const rows = [[c.gray('语言'), c.gray('页面'), c.gray('块'), c.gray('体积')]];
+    const rows = [[
+        c.gray(msg('语言', 'Lang')),
+        c.gray(msg('页面', 'Pages')),
+        c.gray(msg('块', 'Blocks')),
+        c.gray(msg('体积', 'Size')),
+    ]];
     for (const [lang, pages] of [...byLang.entries()].sort(([a], [b]) => a.localeCompare(b))) {
         pages.sort((a, b) => a.u.localeCompare(b.u));
 
@@ -359,7 +365,12 @@ async function main() {
         locales.push(lang);
 
         const kb = (Buffer.byteLength(json, 'utf8') / 1024).toFixed(1);
-        rows.push([c.cyan(lang), `${outputPages.length} 页`, `${outputBlocks.length} 块`, `${kb} KB`]);
+        rows.push([
+            c.cyan(lang),
+            msg('{count} 页', '{count} {noun}', { count: outputPages.length, noun: outputPages.length === 1 ? 'page' : 'pages' }),
+            msg('{count} 块', '{count} {noun}', { count: outputBlocks.length, noun: outputBlocks.length === 1 ? 'block' : 'blocks' }),
+            `${kb} KB`,
+        ]);
     }
     if (rows.length > 1) log.table(rows, { indent: STEP_INDENT, aligns: ['left', 'right', 'right', 'right'] });
 
@@ -369,7 +380,7 @@ async function main() {
         locales,
     };
     await writeFile(join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest), 'utf8');
-    log.ok(`共收录 ${contentPages} 个正文页，输出到 ${c.gray(relative(ROOT, OUT_DIR))}`, { indent: STEP_INDENT });
+    log.ok(msg('共收录 {count} 个正文页，输出到 {dir}', 'Indexed {count} {noun}; output in {dir}', { count: contentPages, noun: contentPages === 1 ? 'content page' : 'content pages', dir: c.gray(relative(ROOT, OUT_DIR)) }), { indent: STEP_INDENT });
 }
 
 try {

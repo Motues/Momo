@@ -2,6 +2,7 @@
 //
 // ⚠️ 安全：向第三方镜像请求时不发送 GITHUB_TOKEN，只有 GitHub 直连才带 Authorization
 import { fromRoot, readJson, writeJson } from './lib.js'
+import { msg } from './i18n.js'
 
 const UA = 'momo-cli'
 
@@ -22,6 +23,13 @@ const DEFAULT_TOTAL_TIMEOUT = 15 * 60 * 1000
 
 /** GitHub 直连：prefix 为空，URL 原样请求 */
 export const DIRECT_SOURCE = Object.freeze({ name: 'GitHub 直连', prefix: '', direct: true })
+
+/** 展示用名称：直连的 name 是内部标识，保留兼容；显示时按当前语言翻译 */
+export function sourceLabel(source) {
+  const name = typeof source === 'string' ? source : source?.name
+  if (!name) return ''
+  return name === DIRECT_SOURCE.name ? msg('GitHub 直连', 'GitHub direct') : name
+}
 
 /**
  * 内置公共镜像（都按「前缀 + 完整 GitHub 地址」转发）；
@@ -156,7 +164,9 @@ export async function fetchFile(url, { headers = {}, idleTimeout = DEFAULT_IDLE_
   } catch (error) {
     stop()
     throw new SourceError(
-      timedOut ? `${seconds} 秒内没有响应（连接超时）` : `连接失败（${error?.message ?? error}）`,
+      timedOut
+        ? msg(`${seconds} 秒内没有响应（连接超时）`, `No response within ${seconds}s (connection timed out)`)
+        : msg(`连接失败（${error?.message ?? error}）`, `Connection failed (${error?.message ?? error})`),
       { kind: timedOut ? 'timeout' : 'network' },
     )
   }
@@ -176,7 +186,15 @@ export async function fetchFile(url, { headers = {}, idleTimeout = DEFAULT_IDLE_
       if (!head.length) {
         head = buffer.subarray(0, 96)
         const bad = expect === 'json' ? looksLikeHtml(head) : looksLikeErrorPage(head)
-        if (bad) throw new SourceError(`返回的是网页而不是${expect === 'json' ? ' JSON' : '源码包'}（镜像可能已失效）`, { kind: 'content' })
+        if (bad) {
+          throw new SourceError(
+            msg(
+              `返回的是网页而不是${expect === 'json' ? ' JSON' : '源码包'}（镜像可能已失效）`,
+              `Returned a web page instead of ${expect === 'json' ? 'JSON' : 'a source archive'} (the mirror may be stale)`,
+            ),
+            { kind: 'content' },
+          )
+        }
       }
       chunks.push(buffer)
       total += buffer.length
@@ -187,12 +205,14 @@ export async function fetchFile(url, { headers = {}, idleTimeout = DEFAULT_IDLE_
     stop()
     if (error instanceof SourceError) throw error
     throw new SourceError(
-      timedOut ? `下载中断：${seconds} 秒没有新数据` : `传输中断（${error?.message ?? error}）`,
+      timedOut
+        ? msg(`下载中断：${seconds} 秒没有新数据`, `Download interrupted: no new data for ${seconds}s`)
+        : msg(`传输中断（${error?.message ?? error}）`, `Transfer interrupted (${error?.message ?? error})`),
       { kind: timedOut ? 'timeout' : 'network' },
     )
   }
   stop()
-  if (!total) throw new SourceError('返回了空内容', { kind: 'content' })
+  if (!total) throw new SourceError(msg('返回了空内容', 'Empty response'), { kind: 'content' })
   return { buffer: Buffer.concat(chunks), bytes: total, ms: Date.now() - started }
 }
 
@@ -219,12 +239,14 @@ async function probeFile(source, url, { timeout = FILE_PROBE_TIMEOUT } = {}) {
       if (bytes >= FILE_PROBE_BYTES) break
     }
     const ms = Date.now() - started
-    if (looksLikeErrorPage(head)) return { source, ok: false, note: '返回网页', ms }
-    if (bytes < FILE_PROBE_MIN_BYTES) return { source, ok: false, note: `只拿到 ${(bytes / 1024).toFixed(0)} KB`, ms }
-    if (!looksLikeArchive(head)) return { source, ok: false, note: '内容不是源码包', ms }
+    if (looksLikeErrorPage(head)) return { source, ok: false, note: msg('返回网页', 'returned a web page'), ms }
+    if (bytes < FILE_PROBE_MIN_BYTES) {
+      return { source, ok: false, note: msg(`只拿到 ${(bytes / 1024).toFixed(0)} KB`, `only got ${(bytes / 1024).toFixed(0)} KB`), ms }
+    }
+    if (!looksLikeArchive(head)) return { source, ok: false, note: msg('内容不是源码包', 'not a source archive'), ms }
     return { source, ok: true, bytes, ms, rate: bytes / Math.max(ms, 1) } // KB/s
   } catch (error) {
-    return { source, ok: false, note: error?.name === 'AbortError' ? '探测超时' : `${error?.name ?? error}`, ms: Date.now() - started }
+    return { source, ok: false, note: error?.name === 'AbortError' ? msg('探测超时', 'probe timed out') : `${error?.name ?? error}`, ms: Date.now() - started }
   } finally {
     clearTimeout(timer)
   }
@@ -246,13 +268,13 @@ async function probeApi(source, url, { timeout = API_PROBE_TIMEOUT } = {}) {
     const text = (await response.text()).slice(0, 256 * 1024)
     try {
       const data = JSON.parse(text)
-      if (!data || typeof data !== 'object') return { source, ok: false, note: '返回的不是 JSON', ms }
+      if (!data || typeof data !== 'object') return { source, ok: false, note: msg('返回的不是 JSON', 'not JSON'), ms }
       return { source, ok: true, ms }
     } catch {
-      return { source, ok: false, note: '返回的不是 JSON', ms }
+      return { source, ok: false, note: msg('返回的不是 JSON', 'not JSON'), ms }
     }
   } catch (error) {
-    return { source, ok: false, note: error?.name === 'AbortError' ? '探测超时' : `${error?.name ?? error}`, ms: Date.now() - started }
+    return { source, ok: false, note: error?.name === 'AbortError' ? msg('探测超时', 'probe timed out') : `${error?.name ?? error}`, ms: Date.now() - started }
   } finally {
     clearTimeout(timer)
   }
@@ -260,7 +282,7 @@ async function probeApi(source, url, { timeout = API_PROBE_TIMEOUT } = {}) {
 
 /** 并发探测所有源，返回按「可用优先 + 速度」排好序的结果 */
 async function probePool(kind, url, pool, onStatus) {
-  onStatus(`正在探测 ${pool.length} 个下载源…`)
+  onStatus(msg(`正在探测 ${pool.length} 个下载源…`, `Probing ${pool.length} download ${pool.length === 1 ? 'source' : 'sources'}…`))
   const probe = kind === 'file' ? probeFile : probeApi
   const queue = [...pool]
   const results = []
@@ -281,12 +303,22 @@ async function probePool(kind, url, pool, onStatus) {
   const usable = results.filter((item) => item.ok)
   if (usable.length) {
     onStatus(
-      `可用源：${usable
-        .map((item) => (kind === 'file' ? `${item.source.name} ${(item.rate / 1024).toFixed(2)} MB/s` : `${item.source.name} ${item.ms}ms`))
-        .join('、')}`,
+      msg(
+        `可用源：${usable
+          .map((item) => (kind === 'file' ? `${sourceLabel(item.source)} ${(item.rate / 1024).toFixed(2)} MB/s` : `${sourceLabel(item.source)} ${item.ms}ms`))
+          .join('、')}`,
+        `Available sources: ${usable
+          .map((item) => (kind === 'file' ? `${sourceLabel(item.source)} ${(item.rate / 1024).toFixed(2)} MB/s` : `${sourceLabel(item.source)} ${item.ms}ms`))
+          .join(', ')}`,
+      ),
     )
   } else {
-    onStatus(`没有源通过探测（${results.length} 个都失败），按默认顺序依次尝试…`)
+    onStatus(
+      msg(
+        `没有源通过探测（${results.length} 个都失败），按默认顺序依次尝试…`,
+        `No source passed probing (${results.length} failed); trying the default order…`,
+      ),
+    )
   }
   return results
 }
@@ -331,7 +363,12 @@ export function createSourcePlan({ mirror = process.env.MOMO_MIRROR, onStatus = 
     }
 
     if (cachedSource && !refresh) {
-      onStatus(`沿用上次的下载源：${cachedSource.name}（一小时内直接复用，失败会自动重新探测）`)
+      onStatus(
+        msg(
+          `沿用上次的下载源：${sourceLabel(cachedSource)}（一小时内直接复用，失败会自动重新探测）`,
+          `Reusing the last working source: ${sourceLabel(cachedSource)} (reused for one hour; failures trigger re-probing)`,
+        ),
+      )
       const result = { sources: [cachedSource, ...pool.filter((source) => source.prefix !== cachedSource.prefix)], probed: false }
       resolved.set(key, result)
       return result

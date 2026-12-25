@@ -20,6 +20,7 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { formatBytes, log } from '../momo/lib.js';
+import { msg } from '../momo/i18n.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
@@ -309,11 +310,11 @@ const STRIPPERS = new Map([
 ]);
 
 async function main() {
-    if (!process.env.MOMO_BUILD_STEP) log.title('清理产物注释');
+    if (!process.env.MOMO_BUILD_STEP) log.title(msg('清理产物注释', 'Strip output comments'));
 
     const all = await walk(DIST);
     if (all.length === 0) {
-        log.fail(`找不到构建产物：${DIST}（先跑 astro build）`, { indent: STEP_INDENT });
+        log.fail(msg('找不到构建产物：{dist}（先跑 astro build）', 'Build output not found: {dist} (run astro build first)', { dist: DIST }), { indent: STEP_INDENT });
         process.exit(1);
     }
 
@@ -333,10 +334,10 @@ async function main() {
     }
 
     if (commentsRemoved === 0) {
-        log.ok('没有可删除的注释', { indent: STEP_INDENT });
+        log.ok(msg('没有可删除的注释', 'No comments to remove'), { indent: STEP_INDENT });
         return;
     }
-    log.ok(`已删除 ${commentsRemoved} 条注释，节省 ${formatBytes(bytesSaved)}（${filesChanged} 个文件）`, {
+    log.ok(msg('已删除 {comments} 条注释，节省 {size}（{files} 个文件）', 'Removed {comments} {commentNoun}, saved {size} ({files} {fileNoun})', { comments: commentsRemoved, commentNoun: commentsRemoved === 1 ? 'comment' : 'comments', size: formatBytes(bytesSaved), files: filesChanged, fileNoun: filesChanged === 1 ? 'file' : 'files' }), {
         indent: STEP_INDENT,
     });
 }

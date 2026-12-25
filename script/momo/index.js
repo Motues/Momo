@@ -8,8 +8,10 @@ import newPost from './commands/new.js'
 import clean from './commands/clean.js'
 import doctor from './commands/doctor.js'
 import audit from './commands/audit.js'
+import lang from './commands/lang.js'
+import { msg } from './i18n.js'
 
-const COMMANDS = [backup, restore, update, newPost, clean, doctor, audit]
+const COMMANDS = [backup, restore, update, newPost, clean, doctor, audit, lang]
 
 const ALIASES = {
   b: 'backup',
@@ -20,12 +22,12 @@ const ALIASES = {
 
 // 帮助页的示例：命令与说明分两列，便于扫读
 const EXAMPLES = [
-  ['pnpm momo backup', '备份 src/config.ts'],
-  ['pnpm momo backup --config', '备份全部配置文件'],
-  ['pnpm momo backup --all', '备份全部配置和文章内容'],
-  ['pnpm momo update', '从 GitHub Release 更新模板代码'],
-  ['pnpm momo update --dry-run', '预览更新会改动哪些文件'],
-  ['pnpm momo new my-post', '新建文章'],
+  ['pnpm momo backup', msg('备份 src/config.ts', 'Back up src/config.ts')],
+  ['pnpm momo backup --config', msg('备份全部配置文件', 'Back up all configuration files')],
+  ['pnpm momo backup --all', msg('备份全部配置和文章内容', 'Back up all configuration files and content')],
+  ['pnpm momo update', msg('从 GitHub Release 更新模板代码', 'Update template code from a GitHub Release')],
+  ['pnpm momo update --dry-run', msg('预览更新会改动哪些文件', 'Preview which files an update would change')],
+  ['pnpm momo new my-post', msg('新建文章', 'Create a new post')],
 ]
 
 /** 某个命令的全部别名（帮助页用） */
@@ -37,18 +39,18 @@ function aliasesOf(name) {
 
 function printHeader(version) {
   log.raw(`${c.bold('Momo CLI')} ${c.gray(`v${version}`)}`)
-  log.raw(c.gray('博客与 CMS 的本地工具箱'))
+  log.raw(c.gray(msg('博客与 CMS 的本地工具箱', 'Local toolbox for the blog and CMS')))
   log.raw()
 }
 
 function printHelp(version) {
   printHeader(version)
 
-  log.raw(c.bold('用法'))
+  log.raw(c.bold(msg('用法', 'Usage')))
   log.raw('  pnpm momo <command> [options]')
 
   log.raw()
-  log.raw(c.bold('命令'))
+  log.raw(c.bold(msg('命令', 'Commands')))
   log.table(
     [...COMMANDS]
       .sort((a, b) => a.name.localeCompare(b.name))
@@ -59,14 +61,14 @@ function printHelp(version) {
   )
 
   log.raw()
-  log.raw(c.bold('示例'))
+  log.raw(c.bold(msg('示例', 'Examples')))
   log.table(EXAMPLES.map(([command, summary]) => [c.gray(command), summary]))
 
   log.raw()
-  log.raw(c.bold('更多'))
+  log.raw(c.bold(msg('更多', 'More')))
   log.table([
-    [c.gray('pnpm momo <command> --help'), '查看某个命令的详细用法'],
-    [c.gray('pnpm momo --version'), '查看 CLI 版本'],
+    [c.gray('pnpm momo <command> --help'), msg('查看某个命令的详细用法', 'Show detailed usage for a command')],
+    [c.gray('pnpm momo --version'), msg('查看 CLI 版本', 'Show the CLI version')],
   ])
 }
 
@@ -76,19 +78,19 @@ function printCommandHelp(command) {
   log.raw(c.gray(command.summary))
 
   log.raw()
-  log.raw(c.bold('用法'))
+  log.raw(c.bold(msg('用法', 'Usage')))
   for (const line of wrapBlock(command.usage, { indent: 2 })) log.raw(`  ${line}`)
 
   if (command.details) {
     log.raw()
-    log.raw(c.bold('说明'))
+    log.raw(c.bold(msg('说明', 'Details')))
     for (const line of wrapBlock(command.details, { indent: 2 })) log.raw(line ? `  ${line}` : '')
   }
 
   const options = formatOptions(command.options ?? {})
   if (options) {
     log.raw()
-    log.raw(c.bold('选项'))
+    log.raw(c.bold(msg('选项', 'Options')))
     log.raw(options)
   }
   log.raw()
@@ -127,7 +129,7 @@ async function main() {
   const argv = process.argv.slice(2)
   const name = argv[0]
   const pkg = await readJson(fromRoot('package.json'), {})
-  const version = pkg.version ?? '未知'
+  const version = pkg.version ?? msg('未知', 'unknown')
 
   if (!name || name === 'help' || name === '-h' || name === '--help') {
     const target = argv[1] ? COMMANDS.find((cmd) => cmd.name === argv[1]) : null
@@ -145,11 +147,18 @@ async function main() {
   const command = COMMANDS.find((cmd) => cmd.name === lookup)
   if (!command) {
     log.raw()
-    log.fail(`未知命令：${name}`)
+    log.fail(msg(`未知命令：${name}`, `Unknown command: ${name}`))
     const suggestion = suggestCommand(name)
-    if (suggestion) log.hint(`你是不是想用：pnpm momo ${suggestion}`)
-    else log.hint(`可用命令：${COMMANDS.map((cmd) => cmd.name).join('、')}`)
-    log.hint('执行 pnpm momo --help 查看全部命令')
+    if (suggestion) log.hint(msg(`你是不是想用：pnpm momo ${suggestion}`, `Did you mean: pnpm momo ${suggestion}`))
+    else {
+      log.hint(
+        msg(
+          `可用命令：${COMMANDS.map((cmd) => cmd.name).join('、')}`,
+          `Available commands: ${COMMANDS.map((cmd) => cmd.name).join(', ')}`,
+        ),
+      )
+    }
+    log.hint(msg('执行 pnpm momo --help 查看全部命令', 'Run pnpm momo --help to see all commands'))
     process.exitCode = 1
     return
   }
@@ -171,9 +180,9 @@ try {
     log.fail(error.message)
     process.exitCode = 1
   } else {
-    log.fail(`执行出错：${error?.message ?? error}`)
+    log.fail(msg(`执行出错：${error?.message ?? error}`, `Error: ${error?.message ?? error}`))
     if (process.env.MOMO_DEBUG) console.error(error)
-    else log.hint('加 MOMO_DEBUG=1 再执行可以打印完整堆栈')
+    else log.hint(msg('加 MOMO_DEBUG=1 再执行可以打印完整堆栈', 'Run again with MOMO_DEBUG=1 to print the full stack trace'))
     process.exitCode = 1
   }
 }

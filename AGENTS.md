@@ -22,7 +22,7 @@ A minimal Astro blog template (Simplified Chinese / English) — monochrome pale
 | `pnpm build` | `astro build` then `node script/build.mjs` → `dist/` |
 | `pnpm preview` | Preview the build (search works only after a build) |
 | `pnpm cms` | CMS → http://localhost:5188, starts the blog dev server too; normal logs go to `.momo/*.log`, only errors reach the terminal |
-| `pnpm momo <cmd>` | Repo CLI: `backup` / `restore` / `update` / `new` / `clean` / `doctor` / `audit` |
+| `pnpm momo <cmd>` | Repo CLI: `backup` / `restore` / `update` / `new` / `clean` / `doctor` / `audit` / `lang` |
 
 See `pnpm momo --help` and `<cmd> --help`. **Adding a CLI command**: default-export `{ name, summary, usage, options?, run }` from a module in `script/momo/commands/`, register it in `index.js`, and reuse `log` / `parseArgs` / `confirm` / `run` plus the path constants from `lib.js`; Node built-ins only, and destructive commands need `--dry-run` or a confirmation.
 

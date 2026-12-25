@@ -19,6 +19,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import matter from 'gray-matter';
 import { c, log } from '../momo/lib.js';
+import { msg } from '../momo/i18n.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
@@ -143,11 +144,11 @@ async function walkHtml(dir) {
 }
 
 function resolveSource(source) {
-    if (!source) fail('页面缺少 data-private-source');
+    if (!source) fail(msg('页面缺少 data-private-source', 'Page is missing data-private-source'));
     const abs = isAbsolute(source) ? source : resolve(ROOT, source);
     const normalized = resolve(abs);
     if (!normalized.startsWith(BLOG_DIR + sep) || !normalized.endsWith('.md')) {
-        fail(`源文件路径不在 src/content/blog 下：${source}`);
+        fail(msg('源文件路径不在 src/content/blog 下：{source}', 'Source path is not under src/content/blog: {source}', { source }));
     }
     return normalized;
 }
@@ -158,12 +159,12 @@ function readStats(tag) {
     for (const match of tag.matchAll(STATS_ATTR)) {
         const value = Number(match[2]);
         if (!Number.isFinite(value) || value < 0) {
-            fail(`data-private-${match[1]} 不是有效数字：${match[2]}`);
+            fail(msg('data-private-{name} 不是有效数字：{value}', 'data-private-{name} is not a valid number: {value}', { name: match[1], value: match[2] }));
         }
         stats[match[1]] = value;
     }
     if (stats.words === undefined || stats.minutes === undefined) {
-        fail('私密页 root 缺少 data-private-words / data-private-minutes，无法加密真实字数与阅读时间');
+        fail(msg('私密页 root 缺少 data-private-words / data-private-minutes，无法加密真实字数与阅读时间', 'Private page root is missing data-private-words / data-private-minutes; cannot encrypt word count and reading time'));
     }
     return stats;
 }
@@ -171,7 +172,7 @@ function readStats(tag) {
 /** 处理完之后不允许再出现块的密码 / 明文占位标记 */
 function assertNoPlainBlocks(html, page) {
     if (BLOCK_LEFTOVER.test(html)) {
-        fail(`正文块处理不完整（仍残留 data-private-block-key / data-private-block-body）：${page}`);
+        fail(msg('正文块处理不完整（仍残留 data-private-block-key / data-private-block-body）：{page}', 'Inline block processing incomplete (data-private-block-key / data-private-block-body remain): {page}', { page }));
     }
 }
 
@@ -190,18 +191,18 @@ function encryptBlocks(html, page) {
     while ((match = re.exec(html))) {
         const [full, attrs, inner] = match;
         // ⚠️ 匹配 <momo-encrypt …> 而不是 <momo-encrypt-body>：后者是正文占位，不算嵌套
-        if (/<momo-encrypt[\s>]/.test(inner)) fail(`正文块不支持嵌套：${page}`);
+        if (/<momo-encrypt[\s>]/.test(inner)) fail(msg('正文块不支持嵌套：{page}', 'Inline blocks cannot be nested: {page}', { page }));
 
         const key = attrs.match(BLOCK_KEY);
-        if (!key) fail(`正文块缺少 data-private-block-key：${page}`);
+        if (!key) fail(msg('正文块缺少 data-private-block-key：{page}', 'Inline block is missing data-private-block-key: {page}', { page }));
         const password = Buffer.from(key[1], 'base64').toString('utf8');
-        if (!password) fail(`正文块的访问密码为空：${page}`);
+        if (!password) fail(msg('正文块的访问密码为空：{page}', 'Inline block password is empty: {page}', { page }));
 
         const bodyOpen = inner.match(BLOCK_BODY);
-        if (!bodyOpen) fail(`正文块找不到 data-private-block-body：${page}`);
+        if (!bodyOpen) fail(msg('正文块找不到 data-private-block-body：{page}', 'Inline block is missing data-private-block-body: {page}', { page }));
         const bodyStart = bodyOpen.index + bodyOpen[0].length;
         const bodyEnd = inner.lastIndexOf(BLOCK_BODY_END);
-        if (bodyEnd < bodyStart) fail(`正文块的 momo-encrypt-body 未闭合：${page}`);
+        if (bodyEnd < bodyStart) fail(msg('正文块的 momo-encrypt-body 未闭合：{page}', 'Inline block momo-encrypt-body is not closed: {page}', { page }));
 
         const body = inner.slice(bodyStart, bodyEnd);
         // 只在开标签里删密码属性：后面的密码框 / 提示文案保持原样
@@ -226,7 +227,7 @@ function encryptBlocks(html, page) {
 
     // 有开标签却没配对的闭合标签：不能放过，否则密码与明文会原样留在产物里
     const opens = (html.match(/<momo-encrypt[\s>]/gi) || []).length;
-    if (opens !== count) fail(`正文块标签不配对（${opens} 个 <momo-encrypt> / ${count} 个闭合）：${page}`);
+    if (opens !== count) fail(msg('正文块标签不配对（{opens} 个 <momo-encrypt> / {count} 个闭合）：{page}', 'Inline block tags are unbalanced ({opens} <momo-encrypt> / {count} closing): {page}', { opens, count, page }));
     if (!count) return null;
     output.push(html.slice(cursor));
     return { html: output.join(''), count };
@@ -239,7 +240,7 @@ async function processPage(file) {
     // 明文块标记 = 构建时插件走了「开发模式」分支：构建配置被改成 development 了，
     // 这种产物会把加密内容原样发布，必须当场失败（见 astro.config.mjs 的 encryptBlocks）
     if (html.includes('data-private-block-plain')) {
-        fail(`产物里有未加密的 :::encrypt 块（检查 NODE_ENV，构建应为 production）：${page}`);
+        fail(msg('产物里有未加密的 :::encrypt 块（检查 NODE_ENV，构建应为 production）：{page}', 'Output contains an unencrypted :::encrypt block (check NODE_ENV; build should be production): {page}', { page }));
     }
 
     // ① 先处理正文内加密块（公开文章与私密文章里都可能出现）
@@ -258,12 +259,12 @@ async function processPage(file) {
         if (blocks) {
             assertNoPlainBlocks(html, page);
             await writeFile(file, html, 'utf8');
-            log.info(`已加密 ${blocks} 个正文块  ${c.gray(page)}`, { indent: STEP_INDENT });
+            log.info(msg('已加密 {blocks} 个正文块  {page}', 'Encrypted {blocks} {noun}  {page}', { blocks, noun: blocks === 1 ? 'inline block' : 'inline blocks', page: c.gray(page) }), { indent: STEP_INDENT });
         }
         return { page: false, blocks };
     }
-    if (!rootTag) fail(`私密正文缺少根节点：${page}`);
-    if (!TEMPLATE_OPEN.test(html)) fail(`找不到 data-private-body template：${page}`);
+    if (!rootTag) fail(msg('私密正文缺少根节点：{page}', 'Private body is missing its root element: {page}', { page }));
+    if (!TEMPLATE_OPEN.test(html)) fail(msg('找不到 data-private-body template：{page}', 'data-private-body template not found: {page}', { page }));
 
     const sourceMatch = rootTag[0].match(SOURCE_ATTR);
     const source = resolveSource(sourceMatch?.[1]);
@@ -275,18 +276,18 @@ async function processPage(file) {
 
     // 根节点去掉属性后重新定位 template，后面的字符偏移都以新 HTML 为准
     const templateOpen = html.match(TEMPLATE_OPEN);
-    if (!templateOpen) fail(`找不到 data-private-body template：${page}`);
+    if (!templateOpen) fail(msg('找不到 data-private-body template：{page}', 'data-private-body template not found: {page}', { page }));
 
     const bodyStart = templateOpen.index + templateOpen[0].length;
     const bodyEnd = html.indexOf(TEMPLATE_CLOSE, bodyStart);
-    if (bodyEnd === -1) fail(`template 未闭合：${page}`);
+    if (bodyEnd === -1) fail(msg('template 未闭合：{page}', 'template is not closed: {page}', { page }));
 
     const body = html.slice(bodyStart, bodyEnd);
 
     const raw = await readFile(source, 'utf8');
     const { data } = matter(raw);
     const password = String(data.password ?? '').trim();
-    if (!password) fail(`frontmatter 没有 password（空白也算空）：${relative(ROOT, source)}`);
+    if (!password) fail(msg('frontmatter 没有 password（空白也算空）：{source}', 'frontmatter has no password (blank counts as empty): {source}', { source: relative(ROOT, source) }));
 
     const title = String(data.title ?? '');
     const description = String(data.description ?? '');
@@ -299,10 +300,10 @@ async function processPage(file) {
 
     html = html.slice(0, templateOpen.index) + payloadTag + html.slice(bodyEnd + TEMPLATE_CLOSE.length);
     if (TEMPLATE_OPEN.test(html)) {
-        fail(`页面仍有未处理的 data-private-body：${page}`);
+        fail(msg('页面仍有未处理的 data-private-body：{page}', 'Page still contains an unprocessed data-private-body: {page}', { page }));
     }
     if (STATS_LEFTOVER.test(html)) {
-        fail(`页面仍残留 data-private-words / data-private-minutes：${page}`);
+        fail(msg('页面仍残留 data-private-words / data-private-minutes：{page}', 'Page still has data-private-words / data-private-minutes: {page}', { page }));
     }
     assertNoPlainBlocks(html, page);
 
@@ -310,23 +311,23 @@ async function processPage(file) {
     // 万一构建模式不对（如 astro build --mode development），真实标题会留在 <title> / h1 / JSON-LD 里：
     // 正文已经进密文，这几个位置就不该再有它——命中就当场失败，不能带着泄漏发布。
     if (titleLeaked(html, title)) {
-        fail(`私密文章的真实标题仍留在产物里（检查构建模式）：${page}`);
+        fail(msg('私密文章的真实标题仍留在产物里（检查构建模式）：{page}', 'Real title of the private post is still in the output (check build mode): {page}', { page }));
     }
 
     collectAssets(body);
     await writeFile(file, html, 'utf8');
-    log.info(`已加密 ${c.gray(page)}  ${c.dim(`${(body.length / 1024).toFixed(1)} KB`)}`, { indent: STEP_INDENT });
+    log.info(msg('已加密 {page}  {size}', 'Encrypted {page}  {size}', { page: c.gray(page), size: c.dim(`${(body.length / 1024).toFixed(1)} KB`) }), { indent: STEP_INDENT });
     return { page: true, blocks };
 }
 
 async function main() {
-    if (!process.env.MOMO_BUILD_STEP) log.title('加密私密文章');
+    if (!process.env.MOMO_BUILD_STEP) log.title(msg('加密私密文章', 'Encrypt private posts'));
 
     let files;
     try {
         files = await walkHtml(DIST);
     } catch (error) {
-        fail(`找不到构建产物目录：${DIST}\n${error.message}`);
+        fail(msg('找不到构建产物目录：{dist}\n{error}', 'Build output directory not found: {dist}\n{error}', { dist: DIST, error: error.message }));
     }
 
     let pages = 0;
@@ -341,9 +342,16 @@ async function main() {
     await writeFile(MANIFEST, JSON.stringify({ assets: [...assets].sort() }, null, 2), 'utf8');
 
     if (pages === 0 && blocks === 0) {
-        log.info('没有私密文章或正文加密块，跳过加密', { indent: STEP_INDENT });
+        log.info(msg('没有私密文章或正文加密块，跳过加密', 'No private posts or inline encrypted blocks; skipping encryption'), { indent: STEP_INDENT });
     } else {
-        log.ok(`共加密 ${pages} 个页面、${blocks} 个正文块，登记 ${assets.size} 个图片资源`, { indent: STEP_INDENT });
+        log.ok(msg('共加密 {pages} 个页面、{blocks} 个正文块，登记 {assets} 个图片资源', 'Encrypted {pages} {pageNoun}, {blocks} {blockNoun}; registered {assets} {assetNoun}', {
+            pages,
+            blocks,
+            assets: assets.size,
+            pageNoun: pages === 1 ? 'page' : 'pages',
+            blockNoun: blocks === 1 ? 'inline block' : 'inline blocks',
+            assetNoun: assets.size === 1 ? 'image asset' : 'image assets',
+        }), { indent: STEP_INDENT });
     }
 }
 

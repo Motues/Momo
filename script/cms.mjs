@@ -19,6 +19,7 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { dirname, join } from 'node:path'
 import { ROOT, c, log, pnpmCommand } from './momo/lib.js'
+import { msg } from './momo/i18n.js'
 
 const CMS_DIR = join(ROOT, 'cms')
 const BLOG_URL = process.env.CMS_BLOG_URL || 'http://localhost:4321'
@@ -236,7 +237,7 @@ function printLogTail(logPath, label, lines = 12) {
   }
   const tail = text.split(/\r?\n/).filter(Boolean).slice(-lines)
   if (!tail.length) return
-  log.dim(`  最近的 ${label} 末尾：`)
+  log.dim(msg('  最近的 {label} 末尾：', '  Tail of {label}:', { label }))
   for (const line of tail) log.dim(`  ${line}`)
 }
 
@@ -253,25 +254,26 @@ function startBlog() {
     // 默认不进终端：正常日志写进日志文件，报错由 pipeChildLogs 打到终端；
     // 必须 pipe 出来消费掉，否则子进程的 stdout 缓冲区写满会卡住
     blogChild = spawnPnpm(['run', 'dev'], { ...options, stdio: ['ignore', 'pipe', 'pipe'] })
-    logs = pipeChildLogs(blogChild, { tag: '博客', file: BLOG_LOG })
+    logs = pipeChildLogs(blogChild, { tag: msg('博客', 'blog'), file: BLOG_LOG })
   }
   blogOwned = true
   blogChild.on('error', (error) => {
     blogOwned = false
-    log.warn(`启动博客 dev 失败：${error.message}`)
+    log.warn(msg('启动博客 dev 失败：{error}', 'Failed to start blog dev: {error}', { error: error.message }))
   })
   // 用 close 而不是 exit：等 stdout / stderr 收完再读日志，末尾几行才不会缺
   blogChild.on('close', (code, signal) => {
     if (closing) return
     blogOwned = false
-    log.warn(`博客 dev 已退出（${signal ?? `退出码 ${code}`}），CMS 继续运行`)
+    const reason = signal ?? msg('退出码 {code}', 'exit code {code}', { code })
+    log.warn(msg('博客 dev 已退出（{reason}），CMS 继续运行', 'Blog dev exited ({reason}); CMS keeps running', { reason }))
     // 报错已经打到终端就不再重复；静默退出（没报错）时贴末尾帮忙定位
     if (!showBlogLogs && !blogReady && !logs?.errorLines()) printLogTail(BLOG_LOG, BLOG_LOG_LABEL)
   })
 }
 
 function startCms() {
-  log.step(`启动 CMS（正常日志写进 ${CMS_LOG_LABEL}，报错会直接显示）`)
+  log.step(msg('启动 CMS（正常日志写进 {log}，报错会直接显示）', 'Starting CMS (logs go to {log}; errors appear here)', { log: CMS_LOG_LABEL }))
   // stdin 继承：Vite dev 的快捷键（r 重启 / q 退出 / h 帮助）还能用
   cmsChild = spawnPnpm(['dev', ...cmsArgs], { cwd: CMS_DIR, stdio: ['inherit', 'pipe', 'pipe'] })
   const logs = pipeChildLogs(cmsChild, {
@@ -283,24 +285,27 @@ function startCms() {
       if (cmsReady || !/\bready in\b/.test(line)) return
       cmsReady = true
       // 横幅（含地址）已经收进日志了，终端这一行得自己打
-      log.ok(`CMS 已就绪：http://localhost:${CMS_PORT}/`)
+      log.ok(msg('CMS 已就绪：http://localhost:{port}/', 'CMS ready: http://localhost:{port}/', { port: CMS_PORT }))
     },
   })
   // 迟迟没见到就绪横幅就提示一下（不阻塞：也可能只是启动得慢）
   setTimeout(() => {
     if (closing || cmsReady) return
-    log.warn(`CMS 在 ${CMS_READY_TIMEOUT / 1000}s 内没有打出就绪日志，可能仍在启动`)
+    log.warn(msg('CMS 在 {timeout}s 内没有打出就绪日志，可能仍在启动', 'CMS not ready after {timeout}s; it may still be starting', { timeout: CMS_READY_TIMEOUT / 1000 }))
     printLogTail(CMS_LOG, CMS_LOG_LABEL)
   }, CMS_READY_TIMEOUT).unref()
   cmsChild.on('error', (error) => {
-    log.fail(`启动 CMS 失败：${error.message}`)
+    log.fail(msg('启动 CMS 失败：{error}', 'Failed to start CMS: {error}', { error: error.message }))
     void shutdown(1)
   })
   // 用 close：等两路输出都收完再贴日志末尾
   cmsChild.on('close', (code, signal) => {
     if (!closing) {
       const clean = (code ?? 0) === 0 && !signal
-      if (!clean) log.warn(`CMS dev 已退出（${signal ?? `退出码 ${code}`}）`)
+      if (!clean) {
+        const reason = signal ?? msg('退出码 {code}', 'exit code {code}', { code })
+        log.warn(msg('CMS dev 已退出（{reason}）', 'CMS dev exited ({reason})', { reason }))
+      }
       // 报错已经打到终端就不再重复；静默退出 / 没就绪时贴末尾帮忙定位
       if ((!clean || !cmsReady) && !logs.errorLines()) printLogTail(CMS_LOG, CMS_LOG_LABEL)
     }
@@ -318,7 +323,7 @@ function stopBlog() {
 async function shutdown(code) {
   if (closing) return
   closing = true
-  if (blogOwned) log.step('正在关闭自己拉起的博客 dev…')
+  if (blogOwned) log.step(msg('正在关闭自己拉起的博客 dev…', 'Stopping the blog dev we started…'))
   stopBlog()
   if (cmsChild && cmsChild.exitCode === null && cmsChild.signalCode === null) {
     // Ctrl+C 时 CMS 通常也收到了同一个信号，先给它一点时间自己收尾，超时再强杀
@@ -350,30 +355,31 @@ async function watchBlog(owned) {
       // 端口通了不代表第一次请求快：Astro / Vite 首次请求要优化依赖（实测 4-10s），
       // 顺手打一个预热请求，免得用户第一次点「在博客中打开」被编辑器那 1.2s 的探测超时挡回去
       void httpAlive(TARGETS.urls[0], 20_000)
-      log.ok(`博客 dev 已就绪：${BLOG_URL}（${((Date.now() - started) / 1000).toFixed(1)}s）`)
+      log.ok(msg('博客 dev 已就绪：{url}（{seconds}s）', 'Blog dev ready: {url} ({seconds}s)', { url: BLOG_URL, seconds: ((Date.now() - started) / 1000).toFixed(1) }))
       return
     }
     if (owned && !blogOwned) return
     await sleep(POLL_INTERVAL)
   }
   if (closing) return
-  log.warn(`等待博客 dev 就绪超时（${BLOG_READY_TIMEOUT / 1000}s），它可能仍在启动；CMS 继续运行`)
+  log.warn(msg('等待博客 dev 就绪超时（{timeout}s），它可能仍在启动；CMS 继续运行', 'Timed out waiting for blog dev ({timeout}s); it may still be starting; CMS keeps running', { timeout: BLOG_READY_TIMEOUT / 1000 }))
   if (!showBlogLogs) printLogTail(BLOG_LOG, BLOG_LOG_LABEL)
 }
 
 async function main() {
   let watch = false
   if (skipBlog) {
-    log.dim('已跳过博客 dev（--no-blog）')
+    log.dim(msg('已跳过博客 dev（--no-blog）', 'Skipped blog dev (--no-blog)'))
   } else {
-    log.step(`检查博客 dev：${BLOG_URL}`)
+    log.step(msg('检查博客 dev：{url}', 'Checking blog dev: {url}', { url: BLOG_URL }))
     if (await blogServing()) {
-      log.ok('已在运行，直接复用（退出 CMS 时保持运行）')
+      log.ok(msg('已在运行，直接复用（退出 CMS 时保持运行）', 'Already running; reusing it (kept running when CMS exits)'))
     } else if (await blogPortOpen()) {
       // 端口已占用但还没响应：多半是另一个终端里的 pnpm dev 还在启动，别重复拉起一个
-      log.ok('端口已被占用（可能正在启动），直接复用（退出 CMS 时保持运行）')
+      log.ok(msg('端口已被占用（可能正在启动），直接复用（退出 CMS 时保持运行）', 'Port in use (maybe still starting); reusing it (kept running when CMS exits)'))
     } else {
-      log.step(`未运行，正在启动 \`pnpm dev\`…${showBlogLogs ? '' : `（输出写进 ${BLOG_LOG_LABEL}）`}`)
+      const outputNote = showBlogLogs ? '' : msg('（输出写进 {log}）', ' (output goes to {log})', { log: BLOG_LOG_LABEL })
+      log.step(msg('未运行，正在启动 `pnpm dev`…{note}', 'Not running; starting `pnpm dev`…{note}', { note: outputNote }))
       startBlog()
       watch = true
     }

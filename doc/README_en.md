@@ -19,7 +19,7 @@ Momo is taken from the initial nickname of every new user on Xiaohongshu, symbol
 * **Private posts**: Body text is encrypted with AES-GCM; titles and excerpts are uniformly displayed externally as "Password required"; excluded from search, RSS, and sitemap; restored after unlocking
 * **Memos**: Optional `/memos/` page for casual one-entry-per-paragraph notes; the data source can switch from local Markdown (editable via CMS) to a self-hosted Memos instance; cards show date, word count, and reading time; long content automatically collapses
 * **Local CMS admin panel**: Start with `pnpm cms`; visually edit posts, live preview, and site configuration; includes a media library (image hosting upload, adjustable compression quality, content-based deduplication, queryable references) and batch operations on lists
-* **Command-line tool**: `pnpm momo` provides config backup/restore, one-click updates, new post creation, environment checks, etc.
+* **Command-line tool**: `pnpm momo` provides config backup/restore, one-click updates, new post creation, environment checks, etc.; terminal output supports Chinese and English
 * Other basic features: post categories, image lightbox, table of contents, RSS subscription, word count, reading time, reading progress bar on post pages, archive page collapsible by year, etc.
 
 ## 🚀 Quick Start

@@ -15,15 +15,16 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { c, formatDuration, log } from './momo/lib.js'
+import { msg } from './momo/i18n.js'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const STEPS = [
-    ['加密私密文章', 'script/build/encrypt-private-posts.mjs'],
-    ['生成搜索索引', 'script/build/build-search-index.mjs'],
-    ['清理未引用图片', 'script/build/prune-unused-images.mjs'],
-    ['清理产物注释', 'script/build/strip-comments.mjs'],
-    ['校验私密产物', 'script/build/verify-private-dist.mjs'],
+    [msg('加密私密文章', 'Encrypt private posts'), 'script/build/encrypt-private-posts.mjs'],
+    [msg('生成搜索索引', 'Build search index'), 'script/build/build-search-index.mjs'],
+    [msg('清理未引用图片', 'Prune unused images'), 'script/build/prune-unused-images.mjs'],
+    [msg('清理产物注释', 'Strip output comments'), 'script/build/strip-comments.mjs'],
+    [msg('校验私密产物', 'Verify private output'), 'script/build/verify-private-dist.mjs'],
 ]
 
 // 参数透传给每个脚本（如 --dist <dir>），与单独运行它们时一致
@@ -39,16 +40,16 @@ function run(script) {
         })
         child.on('error', reject)
         child.on('exit', (code, signal) => {
-            if (signal) reject(new Error(`被信号 ${signal} 终止`))
+            if (signal) reject(new Error(msg('被信号 {signal} 终止', 'terminated by signal {signal}', { signal })))
             else if (code === 0) resolve()
-            else reject(new Error(`退出码 ${code}`))
+            else reject(new Error(msg('退出码 {code}', 'exit code {code}', { code })))
         })
     })
 }
 
 const startedAt = Date.now()
 log.raw()
-log.title('构建收尾')
+log.title(msg('构建收尾', 'Finalizing build'))
 
 for (const [index, [label, script]] of STEPS.entries()) {
     log.step(label, { index: index + 1, total: STEPS.length })
@@ -58,8 +59,8 @@ for (const [index, [label, script]] of STEPS.entries()) {
     try {
         await run(script)
     } catch (error) {
-        log.fail(`构建中止：${label}（${error.message}）`)
-        log.hint('dist/ 里是半成品，修好后重新执行 pnpm build')
+        log.fail(msg('构建中止：{label}（{error}）', 'Build aborted: {label} ({error})', { label, error: error.message }))
+        log.hint(msg('dist/ 里是半成品，修好后重新执行 pnpm build', 'dist/ is incomplete; fix the issue and run pnpm build again'))
         process.exit(1)
     }
     log.ok(`${c.gray(`[${index + 1}/${STEPS.length}]`)} ${label}`, { ms: Date.now() - stepStartedAt })
@@ -67,5 +68,5 @@ for (const [index, [label, script]] of STEPS.entries()) {
 
 log.raw()
 log.rule()
-log.ok(`构建完成，${STEPS.length} 个步骤，用时 ${formatDuration(Date.now() - startedAt)}`)
-log.hint('产物在 dist/；用 pnpm preview 可以本地预览（搜索索引只在构建后可用）')
+log.ok(msg('构建完成，{steps} 个步骤，用时 {duration}', 'Build complete: {steps} steps in {duration}', { steps: STEPS.length, duration: formatDuration(Date.now() - startedAt) }))
+log.hint(msg('产物在 dist/；用 pnpm preview 可以本地预览（搜索索引只在构建后可用）', 'Output is in dist/; use pnpm preview for a local preview (search index works only after build)'))

@@ -9,6 +9,7 @@ import { readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { c, formatBytes, log } from '../momo/lib.js';
+import { msg } from '../momo/i18n.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const distArg = process.argv.indexOf('--dist');
@@ -47,11 +48,11 @@ async function walk(dir) {
 }
 
 async function main() {
-    if (!process.env.MOMO_BUILD_STEP) log.title('清理未引用图片');
+    if (!process.env.MOMO_BUILD_STEP) log.title(msg('清理未引用图片', 'Prune unused images'));
 
     const all = await walk(DIST);
     if (all.length === 0) {
-        log.fail(`找不到构建产物：${DIST}（先跑 astro build）`, { indent: STEP_INDENT });
+        log.fail(msg('找不到构建产物：{dist}（先跑 astro build）', 'Build output not found: {dist} (run astro build first)', { dist: DIST }), { indent: STEP_INDENT });
         process.exit(1);
     }
 
@@ -84,24 +85,25 @@ async function main() {
     }
 
     if (unused.length === 0) {
-        log.ok(`没有未引用的图片（共 ${images.length} 个，${formatBytes(keptBytes)}）`, { indent: STEP_INDENT });
+        log.ok(msg('没有未引用的图片（共 {count} 个，{size}）', 'No unused images ({count} total, {size})', { count: images.length, size: formatBytes(keptBytes) }), { indent: STEP_INDENT });
         return;
     }
 
     const unusedBytes = unused.reduce((sum, item) => sum + item.size, 0);
-    log.info(`未引用图片 ${unused.length} 个，共 ${formatBytes(unusedBytes)}`, { indent: STEP_INDENT });
+    log.info(msg('未引用图片 {count} 个，共 {size}', '{count} {noun}, {size} total', { count: unused.length, noun: unused.length === 1 ? 'unused image' : 'unused images', size: formatBytes(unusedBytes) }), { indent: STEP_INDENT });
     log.table(
         unused.map(({ file, size }) => [c.gray(relative(DIST, file).replace(/\\/g, '/')), formatBytes(size)]),
         { indent: STEP_INDENT + 2, aligns: ['left', 'right'] },
     );
 
     if (checkOnly) {
-        log.warn('--check 模式：文件未删除（有未引用图片时以退出码 1 结束）', { indent: STEP_INDENT });
+        log.warn(msg('--check 模式：文件未删除（有未引用图片时以退出码 1 结束）', '--check mode: files not deleted (exit code 1 when unused images exist)'), { indent: STEP_INDENT });
         process.exit(1);
     }
 
     for (const { file } of unused) await unlink(file);
-    log.ok(`已删除；剩余图片 ${images.length - unused.length} 个，${formatBytes(keptBytes)}`, { indent: STEP_INDENT });
+    const remaining = images.length - unused.length;
+    log.ok(msg('已删除；剩余图片 {count} 个，{size}', 'Deleted; {count} {noun} left, {size}', { count: remaining, noun: remaining === 1 ? 'image' : 'images', size: formatBytes(keptBytes) }), { indent: STEP_INDENT });
 }
 
 await main();

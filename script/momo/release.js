@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { SourceError, DIRECT_SOURCE, createSourcePlan, fetchFile, isGzip, looksLikeArchive } from './mirrors.js'
+import { SourceError, DIRECT_SOURCE, createSourcePlan, fetchFile, isGzip, looksLikeArchive, sourceLabel } from './mirrors.js'
+import { msg } from './i18n.js'
 
 const gunzipAsync = promisify(gunzip)
 
@@ -35,9 +36,14 @@ function mirrorHeaders() {
 function allSourcesFailed(what, errors) {
   const lines = errors.map((item) => `  - ${item}`)
   return new Error(
-    `${what}，已尝试 ${errors.length} 个下载源：\n${lines.join('\n')}\n` +
-      '请检查网络或代理；也可以用 --mirror <镜像前缀> 指定镜像（例如 --mirror https://gh-proxy.com/），\n' +
-      '或设 MOMO_MIRROR 环境变量；--mirror direct 则强制只用 GitHub 直连',
+    msg(
+      `${what}，已尝试 ${errors.length} 个下载源：\n${lines.join('\n')}\n` +
+        '请检查网络或代理；也可以用 --mirror <镜像前缀> 指定镜像（例如 --mirror https://gh-proxy.com/），\n' +
+        '或设 MOMO_MIRROR 环境变量；--mirror direct 则强制只用 GitHub 直连',
+      `${what}: tried ${errors.length} download ${errors.length === 1 ? 'source' : 'sources'}:\n${lines.join('\n')}\n` +
+        'Check your network or proxy; you can also pass --mirror <prefix> (e.g. --mirror https://gh-proxy.com/),\n' +
+        'set MOMO_MIRROR, or use --mirror direct to force a direct GitHub connection',
+    ),
   )
 }
 
@@ -63,18 +69,23 @@ async function apiGet(path, { token, plan, probeUrl, onStatus = () => {} } = {})
         try {
           data = JSON.parse(buffer.toString('utf8'))
         } catch {
-          throw new SourceError('返回的不是 JSON（镜像可能已失效）', { kind: 'content' })
+          throw new SourceError(msg('返回的不是 JSON（镜像可能已失效）', 'Not JSON (the mirror may be stale)'), { kind: 'content' })
         }
-        if (!data || typeof data !== 'object') throw new SourceError('返回的不是 JSON', { kind: 'content' })
+        if (!data || typeof data !== 'object') throw new SourceError(msg('返回的不是 JSON', 'Not JSON'), { kind: 'content' })
         if (!source.direct) {
-          onStatus(`GitHub API 经由镜像 ${source.name}`)
+          onStatus(msg(`GitHub API 经由镜像 ${sourceLabel(source)}`, `GitHub API via mirror ${sourceLabel(source)}`))
           await planner.remember('api', source)
         }
         return data
       } catch (error) {
         const note = error instanceof Error ? error.message : String(error)
-        errors.push(`${source.name}：${note}`)
-        onStatus(`${source.name} 不可用（${note}），换下一个源…`)
+        errors.push(msg(`${sourceLabel(source)}：${note}`, `${sourceLabel(source)}: ${note}`))
+        onStatus(
+          msg(
+            `${sourceLabel(source)} 不可用（${note}），换下一个源…`,
+            `${sourceLabel(source)} unavailable (${note}); trying the next source…`,
+          ),
+        )
         if (stopEarly) return null
       }
     }
@@ -86,12 +97,12 @@ async function apiGet(path, { token, plan, probeUrl, onStatus = () => {} } = {})
   if (hit) return hit
 
   if (!first.probed) {
-    onStatus('上次记录的源不可用，重新探测…')
+    onStatus(msg('上次记录的源不可用，重新探测…', 'The last recorded source is unavailable; probing again…'))
     const refreshed = await planner.order('api', probe, { refresh: true })
     const retry = await trySources(refreshed.sources, false)
     if (retry) return retry
   }
-  throw allSourcesFailed('访问 GitHub API 失败', errors)
+  throw allSourcesFailed(msg('访问 GitHub API 失败', 'Failed to access the GitHub API'), errors)
 }
 
 /** 版本号 → 数字数组，便于比较（26.9.26 > 26.9.10；支持 v 前缀与额外后缀） */
@@ -115,7 +126,7 @@ export function compareVersions(a, b) {
 export async function listReleases({ repo = DEFAULT_REPO, token, perPage = 30, plan, onStatus } = {}) {
   const probeUrl = `${API_ROOT}/repos/${repo}/releases?per_page=1`
   const data = await apiGet(`/repos/${repo}/releases?per_page=${perPage}`, { token, plan, probeUrl, onStatus })
-  if (!Array.isArray(data)) throw new Error(`无法解析 ${repo} 的 Release 列表`)
+  if (!Array.isArray(data)) throw new Error(msg(`无法解析 ${repo} 的 Release 列表`, `Could not parse the Release list for ${repo}`))
   return data
     .filter((item) => !item.draft)
     .map((item) => ({
@@ -185,13 +196,24 @@ export async function resolveCommit({ repo = DEFAULT_REPO, ref, token, plan, onS
     const message = error instanceof Error ? error.message : String(error)
     if (missingRef(message)) {
       throw new Error(
-        `远端仓库 ${repo} 里找不到 ${ref}：请确认分支 / 标签名是否写对，或这个 commit 是否已经推送到 GitHub` +
-          '（只存在于本地的提交无法同步）',
+        msg(
+          `远端仓库 ${repo} 里找不到 ${ref}：请确认分支 / 标签名是否写对，或这个 commit 是否已经推送到 GitHub` +
+            '（只存在于本地的提交无法同步）',
+          `Could not find ${ref} in remote repository ${repo}: check the branch/tag name, or whether this commit has been pushed to GitHub ` +
+            '(local-only commits cannot be synced)',
+        ),
       )
     }
     throw error
   }
-  if (!data?.sha) throw new Error(`无法解析 ${repo} 的 ${ref}，请确认分支 / 标签 / commit 是否存在`)
+  if (!data?.sha) {
+    throw new Error(
+      msg(
+        `无法解析 ${repo} 的 ${ref}，请确认分支 / 标签 / commit 是否存在`,
+        `Could not resolve ${ref} in ${repo}; check that the branch, tag, or commit exists`,
+      ),
+    )
+  }
   return {
     ref: String(ref),
     sha: String(data.sha),
@@ -204,10 +226,16 @@ export async function resolveCommit({ repo = DEFAULT_REPO, ref, token, plan, onS
 
 /** 直连 GitHub 回了 404/422：说明远端没有这个 ref（GH 对不存在的 ref 回 422） */
 function missingRef(message) {
+  const prefixes = new Set([
+    `- ${DIRECT_SOURCE.name}：`,
+    `- ${DIRECT_SOURCE.name}:`,
+    `- ${sourceLabel(DIRECT_SOURCE)}：`,
+    `- ${sourceLabel(DIRECT_SOURCE)}:`,
+  ])
   const line = String(message)
     .split('\n')
     .map((item) => item.trim())
-    .find((item) => item.startsWith(`- ${DIRECT_SOURCE.name}：`))
+    .find((item) => [...prefixes].some((prefix) => item.startsWith(prefix)))
   return Boolean(line) && /HTTP (404|422)\b/.test(line)
 }
 
@@ -335,7 +363,7 @@ export async function downloadRelease({ target, repo = DEFAULT_REPO, token, dir,
 
   /** 依次尝试若干源（每个源再依次尝试几种 URL 形式）；stopEarly 见 apiGet 的说明 */
   const trySources = async (sources, stopEarly) => {
-    onStatus(`下载 ${label} 源码包…`)
+    onStatus(msg(`下载 ${label} 源码包…`, `Downloading source archive for ${label}…`))
     for (const source of sources) {
       const forms = archiveForms(source, repo, target)
       for (let i = 0; i < forms.length; i++) {
@@ -345,11 +373,15 @@ export async function downloadRelease({ target, repo = DEFAULT_REPO, token, dir,
             headers: source.direct ? githubHeaders(token) : mirrorHeaders(),
             onProgress,
           })
-          if (!looksLikeArchive(buffer.subarray(0, 96))) throw new SourceError('内容不是源码包（镜像可能已失效）', { kind: 'content' })
+          if (!looksLikeArchive(buffer.subarray(0, 96))) {
+            throw new SourceError(msg('内容不是源码包（镜像可能已失效）', 'Content is not a source archive (the mirror may be stale)'), { kind: 'content' })
+          }
           // 镜像可能自己解压过 gzip，所以按内容判断而不是按 URL
           const tar = isGzip(buffer) ? await gunzipAsync(buffer) : buffer
           const version = readArchiveVersion(tar)
-          if (!version) throw new SourceError('源码包里没有 package.json（镜像返回了错误内容）', { kind: 'content' })
+          if (!version) {
+            throw new SourceError(msg('源码包里没有 package.json（镜像返回了错误内容）', 'The archive has no package.json (the mirror returned bad content)'), { kind: 'content' })
+          }
 
           const extracted = await extractTar(tar, dir)
           // 额外校验（commit 模式：解压结果必须与远端文件树逐个哈希一致）
@@ -376,17 +408,26 @@ export async function downloadRelease({ target, repo = DEFAULT_REPO, token, dir,
           )
           if (!source.direct) await planner.remember('file', source)
           onStatus(
-            `已下载 ${(bytes / 1024 / 1024).toFixed(1)} MB（${(ms / 1000).toFixed(1)} 秒）` +
-              `，解压 ${extracted.files} 个文件（${(extracted.bytes / 1024 / 1024).toFixed(1)} MB）`,
+            msg(
+              `已下载 ${(bytes / 1024 / 1024).toFixed(1)} MB（${(ms / 1000).toFixed(1)} 秒）` +
+                `，解压 ${extracted.files} 个文件（${(extracted.bytes / 1024 / 1024).toFixed(1)} MB）`,
+              `Downloaded ${(bytes / 1024 / 1024).toFixed(1)} MB (${(ms / 1000).toFixed(1)}s), ` +
+                `extracted ${extracted.files} ${extracted.files === 1 ? 'file' : 'files'} (${(extracted.bytes / 1024 / 1024).toFixed(1)} MB)`,
+            ),
           )
           return { files: extracted.files, bytes: extracted.bytes, version, source: source.name, url, ms }
         } catch (error) {
           const note = error instanceof Error ? error.message : String(error)
-          errors.push(`${source.name}${i ? `（备用地址 ${i + 1}）` : ''}：${note}`)
+          errors.push(msg(`${sourceLabel(source)}${i ? `（备用地址 ${i + 1}）` : ''}：${note}`, `${sourceLabel(source)}${i ? ` (fallback URL ${i + 1})` : ''}: ${note}`))
           // HTTP 错误说明该地址不被这个镜像支持，换它的下一种形式；超时 / 网络错误直接换源
           const retryForm = error instanceof SourceError && error.kind === 'http' && i + 1 < forms.length
           if (retryForm) continue
-          onStatus(`${source.name} 下载失败（${note}）${stopEarly ? '' : '，换下一个源…'}`)
+          onStatus(
+            msg(
+              `${sourceLabel(source)} 下载失败（${note}）${stopEarly ? '' : '，换下一个源…'}`,
+              `${sourceLabel(source)} download failed (${note})${stopEarly ? '' : '; trying the next source…'}`,
+            ),
+          )
           if (stopEarly) return null
           break
         }
@@ -400,15 +441,15 @@ export async function downloadRelease({ target, repo = DEFAULT_REPO, token, dir,
   if (hit) return hit
 
   if (!first.probed) {
-    onStatus('上次记录的源下载失败，重新探测最快的镜像…')
+    onStatus(msg('上次记录的源下载失败，重新探测最快的镜像…', 'The last recorded source failed; probing the fastest mirror again…'))
     const refreshed = await planner.order('file', probeUrl, { refresh: true })
     const retry = await trySources(refreshed.sources, false)
     if (retry) return retry
   } else {
-    onStatus('所有下载源都失败了，可稍后重试或换一个镜像')
+    onStatus(msg('所有下载源都失败了，可稍后重试或换一个镜像', 'All download sources failed; try again later or choose another mirror'))
   }
 
-  throw allSourcesFailed('下载源码包失败', errors)
+  throw allSourcesFailed(msg('下载源码包失败', 'Failed to download the source archive'), errors)
 }
 
 // ---------------- 文件比对 ----------------
@@ -523,8 +564,10 @@ export async function compareTree(entries, { root, preserve = [], skip = [], pre
 export async function verifyTree(dir, entries) {
   for (const entry of entries) {
     const buffer = await readFile(join(dir, ...entry.path.split('/'))).catch(() => null)
-    if (!buffer) return `源码包里缺少 ${entry.path}`
-    if (gitBlobHash(buffer) !== entry.sha) return `源码包里的 ${entry.path} 与远端内容不一致`
+    if (!buffer) return msg(`源码包里缺少 ${entry.path}`, `The archive is missing ${entry.path}`)
+    if (gitBlobHash(buffer) !== entry.sha) {
+      return msg(`源码包里的 ${entry.path} 与远端内容不一致`, `Archive file ${entry.path} does not match remote content`)
+    }
   }
   return null
 }
