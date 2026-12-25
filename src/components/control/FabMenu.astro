@@ -11,14 +11,18 @@ interface Props {
   showBackTop?: boolean;
   showBackBottom?: boolean;
   showComment?: boolean;
+  showCategories?: boolean;
+  categories?: string[];
   scrollToTopDistance?: number; // 滚动多少高度后显示菜单
   headings?: MarkdownHeading[]; // 接收 Astro 解析出来的目录数组
 }
 
 const { 
   showBackTop = true, 
-  showBackBottom = false, 
+  showBackBottom = false,
   showComment = false,
+  showCategories = false,
+  categories = [],
   scrollToTopDistance = 100,
   headings = [] 
 } = Astro.props;
@@ -28,6 +32,7 @@ const tocHeadings = headings.filter(h => h.depth > 1 && h.depth < 5);
 // 私密文章的标题在密文里，构建期是空数组：入口与面板照样渲染，但先隐藏，
 // 解锁后由脚本按正文 DOM 回填（见 syncToc）。公开文章为空时同样不显示。
 const hasToc = tocHeadings.length > 0;
+const hasCategories = showCategories && categories.length > 0;
 ---
 
 <div 
@@ -56,7 +61,10 @@ const hasToc = tocHeadings.length > 0;
 
     <button
       id="tocTrigger"
+      type="button"
       title={t("button.toc") || "目录"}
+      aria-expanded="false"
+      aria-controls="tocPanel"
       class:list={[
         "fab-item lg:hidden w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100",
         { 'is-empty': !hasToc },
@@ -64,6 +72,20 @@ const hasToc = tocHeadings.length > 0;
     >
       <Icon name="fa6-solid:list-ul" class="text-lg text-[var(--text-color)]" />
     </button>
+
+    {hasCategories && (
+      <button
+        id="categoryTrigger"
+        type="button"
+        title={t("category")}
+        aria-label={t("category")}
+        aria-expanded="false"
+        aria-controls="categoryPanel"
+        class="fab-item lg:hidden w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100"
+      >
+        <Icon name="fa6-solid:tags" class="text-lg text-[var(--text-color)]" />
+      </button>
+    )}
 
     {showBackBottom && (
       <button id="backBottom" title={t("button.backToBottom")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
@@ -85,6 +107,10 @@ const hasToc = tocHeadings.length > 0;
 
   <div 
     id="tocPanel" 
+    role="region"
+    aria-label={t("button.toc") || "目录"}
+    aria-hidden="true"
+    inert
     class:list={[
       "lg:hidden absolute bottom-25 right-0 lg:bottom-0 lg:left-14 w-60 lg:w-72 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right lg:origin-bottom-left scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:-translate-x-4 [.is-visible.toc-active_&]:scale-100 [.is-visible.toc-active_&]:opacity-100 [.is-visible.toc-active_&]:pointer-events-auto [.is-visible.toc-active_&]:translate-y-0 [.is-visible.toc-active_&]:translate-x-0 z-[var(--momo-z-fab)]",
       { 'is-empty': !hasToc },
@@ -92,7 +118,7 @@ const hasToc = tocHeadings.length > 0;
   >
     <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
       <span>{t("button.toc")}</span>
-      <button id="closeToc" class="opacity-50 hover:opacity-100 rounded-[var(--momo-radius-sm)] transition-opacity p-1">
+      <button id="closeToc" type="button" aria-label={t("a11y.closeMenu")} class="opacity-50 hover:opacity-100 rounded-[var(--momo-radius-sm)] transition-opacity p-1">
         <Icon name="fa6-solid:xmark" class="text-sm text-[var(--text-color)]" />
       </button>
     </div>
@@ -112,6 +138,36 @@ const hasToc = tocHeadings.length > 0;
       </ul>
     </div>
   </div>
+
+  {hasCategories && (
+    <div
+      id="categoryPanel"
+      role="region"
+      aria-label={t("category")}
+      aria-hidden="true"
+      inert
+      class="lg:hidden absolute bottom-25 right-0 w-60 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right scale-50 opacity-0 pointer-events-none translate-y-4 [.is-visible.category-active_&]:scale-100 [.is-visible.category-active_&]:opacity-100 [.is-visible.category-active_&]:pointer-events-auto [.is-visible.category-active_&]:translate-y-0 z-[var(--momo-z-fab)]"
+    >
+      <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
+        <span>{t("category")}</span>
+        <button id="closeCategory" type="button" aria-label={t("a11y.closeMenu")} class="opacity-50 hover:opacity-100 rounded-[var(--momo-radius-sm)] transition-opacity p-1">
+          <Icon name="fa6-solid:xmark" class="text-sm text-[var(--text-color)]" />
+        </button>
+      </div>
+      <div class="overflow-y-auto p-3 overscroll-contain flex-1 scrollbar-thin scrollbar-thumb-[var(--text-color)]/20 scrollbar-track-transparent">
+        <div id="fabCategoryList" class="flex flex-wrap gap-2">
+          <button type="button" class="momo-chip" data-category-clear aria-current="false">
+            {t("search.allCategories")}
+          </button>
+          {categories.map((category) => (
+            <button type="button" class="momo-chip" data-category={category} aria-current="false">
+              {category === 'undefined' ? t('pagecard.uncategorized') : category}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )}
 </div>
 
 <script>
@@ -135,6 +191,9 @@ function initFabMenu() {
   const tocPanel = document.getElementById('tocPanel');
   const tocList = document.querySelector('[data-toc-list]');
   const closeToc = document.getElementById('closeToc');
+  const categoryTrigger = document.getElementById('categoryTrigger');
+  const categoryPanel = document.getElementById('categoryPanel');
+  const closeCategory = document.getElementById('closeCategory');
   // 每次 syncToc 重新采集：私密文章解锁后目录项是新建的
   let tocLinks = [];
   /** 目录项锚点：定位器只认 slug（见 @utils/page/tocTracker），列表重建后一起换 */
@@ -146,7 +205,38 @@ function initFabMenu() {
 
   const threshold = parseInt(container.dataset.scrollDistance) || 100;
   let isTocOpen = false;
+  let isCategoryOpen = false;
   let scrollPosOnTocOpen = 0;
+  let scrollPosOnCategoryOpen = 0;
+  let suppressScrollClose = false;
+  let suppressScrollTimer = 0;
+
+  function setTocOpen(open: boolean) {
+    isTocOpen = open;
+    container.classList.toggle('toc-active', open);
+    tocTrigger?.setAttribute('aria-expanded', String(open));
+    if (tocPanel) {
+      tocPanel.inert = !open;
+      tocPanel.setAttribute('aria-hidden', String(!open));
+    }
+    if (open) scrollPosOnTocOpen = window.scrollY || document.documentElement.scrollTop;
+  }
+
+  function setCategoryOpen(open: boolean) {
+    isCategoryOpen = open;
+    container.classList.toggle('category-active', open);
+    categoryTrigger?.setAttribute('aria-expanded', String(open));
+    if (categoryPanel) {
+      categoryPanel.inert = !open;
+      categoryPanel.setAttribute('aria-hidden', String(!open));
+    }
+    if (open) scrollPosOnCategoryOpen = window.scrollY || document.documentElement.scrollTop;
+  }
+
+  function closePanels() {
+    setTocOpen(false);
+    setCategoryOpen(false);
+  }
 
   // ---- 滚动处理：统一调度 + 缓存文档高度 + 进度条去抖 ----
   let docHeight = 0;
@@ -161,7 +251,14 @@ function initFabMenu() {
   function updateScroll(scrollTop) {
     // FAB 显隐：切 is-visible（CSS 里对应 visibility）而不是 opacity，
     // 否则容器 opacity < 1 会成为 backdrop 根，内部按钮的毛玻璃在动画期间失效。
-    const visible = scrollTop > threshold;
+    // 归档页有分类筛选或浮窗还开着时保持可见：筛选后页面变短、滚动位置被收回，
+    // 也不能让用户失去继续切换分类的入口。
+    const categoryFiltered = (() => {
+      if (!categoryPanel || !window.matchMedia('(max-width: 1023.98px)').matches) return false;
+      const value = new URLSearchParams(window.location.search).get('category');
+      return Boolean(value && value !== 'null');
+    })();
+    const visible = scrollTop > threshold || isTocOpen || isCategoryOpen || categoryFiltered;
     if (visible !== lastVisible) {
       lastVisible = visible;
       if (visible) {
@@ -169,15 +266,19 @@ function initFabMenu() {
         container.classList.add('is-visible', 'pointer-events-auto');
       } else {
         container.classList.add('pointer-events-none');
-        container.classList.remove('is-visible', 'pointer-events-auto', 'is-active', 'toc-active');
-        isTocOpen = false; // 回到顶部时同时关闭目录状态
+        container.classList.remove('is-visible', 'pointer-events-auto', 'is-active');
+        closePanels(); // 回到顶部时同时关闭目录与分类浮窗
       }
     }
 
-    // 滑动页面时平滑关闭目录 (设置 50px 的缓冲阈值，防止误触)
-    if (isTocOpen && Math.abs(scrollTop - scrollPosOnTocOpen) > 50) {
-      isTocOpen = false;
-      container.classList.remove('toc-active');
+    // 滑动页面时关闭目录 / 分类浮窗（设置 50px 的缓冲阈值，防止误触）
+    if (!suppressScrollClose) {
+      if (isTocOpen && Math.abs(scrollTop - scrollPosOnTocOpen) > 50) {
+        setTocOpen(false);
+      }
+      if (isCategoryOpen && Math.abs(scrollTop - scrollPosOnCategoryOpen) > 50) {
+        setCategoryOpen(false);
+      }
     }
 
     if (progressCircle && docHeight > 0) {
@@ -203,18 +304,30 @@ function initFabMenu() {
     e.stopPropagation();
     container.classList.toggle('is-active');
     if (!container.classList.contains('is-active')) {
-      isTocOpen = false;
-      container.classList.remove('toc-active');
+      closePanels();
     }
   };
 
   if (tocTrigger) {
     tocTrigger.onclick = (e) => {
       e.stopPropagation();
-      isTocOpen = !isTocOpen;
-      container.classList.toggle('toc-active', isTocOpen);
       if (isTocOpen) {
-        scrollPosOnTocOpen = window.scrollY || document.documentElement.scrollTop;
+        setTocOpen(false);
+      } else {
+        setCategoryOpen(false);
+        setTocOpen(true);
+      }
+    };
+  }
+
+  if (categoryTrigger) {
+    categoryTrigger.onclick = (e) => {
+      e.stopPropagation();
+      if (isCategoryOpen) {
+        setCategoryOpen(false);
+      } else {
+        setTocOpen(false);
+        setCategoryOpen(true);
       }
     };
   }
@@ -222,8 +335,14 @@ function initFabMenu() {
   if (closeToc) {
     closeToc.onclick = (e) => {
       e.stopPropagation();
-      isTocOpen = false;
-      container.classList.remove('toc-active');
+      setTocOpen(false);
+    };
+  }
+
+  if (closeCategory) {
+    closeCategory.onclick = (e) => {
+      e.stopPropagation();
+      setCategoryOpen(false);
     };
   }
 
@@ -308,14 +427,14 @@ function initFabMenu() {
     const empty = links.length === 0;
     tocTrigger?.classList.toggle('is-empty', empty);
     tocPanel?.classList.toggle('is-empty', empty);
+    if (empty && isTocOpen) setTocOpen(false);
 
     links.forEach(link => {
       link.onclick = (e) => {
         // 只阻止默认跳转：落位与平滑滚动交给 Layout 的全局锚点跟随，
         // 避免这里再滚一次、两段平滑动画互相打断
         e.preventDefault();
-        isTocOpen = false;
-        container.classList.remove('toc-active');
+        setTocOpen(false);
       };
     });
 
@@ -333,16 +452,16 @@ function initFabMenu() {
   if (backTop) {
     backTop.onclick = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      container.classList.remove('is-active', 'toc-active');
-      isTocOpen = false;
+      container.classList.remove('is-active');
+      closePanels();
     };
   }
 
   if (backBottom) {
     backBottom.onclick = () => {
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
-      container.classList.remove('is-active', 'toc-active');
-      isTocOpen = false;
+      container.classList.remove('is-active');
+      closePanels();
     };
   }
 
@@ -350,25 +469,50 @@ function initFabMenu() {
     backComment.onclick = () => {
       const comments = document.getElementById('comments');
       comments.scrollIntoView({ behavior: 'smooth' });
-      container.classList.remove('is-active', 'toc-active');
-      isTocOpen = false;
+      container.classList.remove('is-active');
+      closePanels();
     };
   }
 
   // 点击外部关闭所有展开项
   const onDocumentClick = (e) => {
     if (!container.contains(e.target)) {
-      container.classList.remove('is-active', 'toc-active');
-      isTocOpen = false;
+      container.classList.remove('is-active');
+      closePanels();
     }
+  };
+
+  const onDocumentKeydown = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || (!isTocOpen && !isCategoryOpen)) return;
+    closePanels();
+  };
+
+  // 归档筛选改变列表高度时，滚动位置可能被浏览器收回；同步基准并刷新显隐，
+  // 避免把这次布局位移当成用户主动滑动而收起浮窗。
+  const onArchiveFiltered = () => {
+    suppressScrollClose = true;
+    window.clearTimeout(suppressScrollTimer);
+    const scrollTop = window.scrollY || document.documentElement.scrollTop;
+    if (isTocOpen) scrollPosOnTocOpen = scrollTop;
+    if (isCategoryOpen) scrollPosOnCategoryOpen = scrollTop;
+    updateScroll(scrollTop);
+    // 列表变短后浏览器会同步收回滚动位置；等这次布局与滚动事件落定后再恢复正常判断
+    suppressScrollTimer = window.setTimeout(() => {
+      suppressScrollClose = false;
+      const settled = window.scrollY || document.documentElement.scrollTop;
+      if (isTocOpen) scrollPosOnTocOpen = settled;
+      if (isCategoryOpen) scrollPosOnCategoryOpen = settled;
+    }, 200);
   };
 
   window.addEventListener('resize', handleResize, { passive: true });
   document.addEventListener('click', onDocumentClick);
+  document.addEventListener('keydown', onDocumentKeydown);
 
   measure();
   updateScroll(window.scrollY);
   syncToc();
+  document.addEventListener('momo:archive-filtered', onArchiveFiltered);
 
   window.__momoFabMenu = {
     cleanup() {
@@ -376,6 +520,9 @@ function initFabMenu() {
       unsubscribeScroll();
       window.removeEventListener('resize', handleResize);
       document.removeEventListener('click', onDocumentClick);
+      document.removeEventListener('keydown', onDocumentKeydown);
+      document.removeEventListener('momo:archive-filtered', onArchiveFiltered);
+      window.clearTimeout(suppressScrollTimer);
       document.removeEventListener('momo:content-injected', onContentInjected);
       tocTracker?.destroy();
       tocTracker = null;
@@ -423,11 +570,13 @@ registerPageInit(initFabMenu);
     transition-duration: var(--momo-t-press);
   }
 
-  #fabMenu #closeToc:hover {
+  #fabMenu #closeToc:hover,
+  #fabMenu #closeCategory:hover {
     opacity: 1;
   }
 
-  #fabMenu #closeToc:active {
+  #fabMenu #closeToc:active,
+  #fabMenu #closeCategory:active {
     background-color: var(--button-hover-color);
     opacity: 1;
   }

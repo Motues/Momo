@@ -18,17 +18,18 @@ interface ArchiveItem {
 
 interface Props {
   sortedPosts?: ArchiveItem[];
+  categories?: string[];
   currentLang?: string;
   defaultLocale?: string;
 }
 
-const { sortedPosts = [], currentLang = 'zh-cn', defaultLocale = 'zh-cn' } = Astro.props;
+const { sortedPosts = [], categories: providedCategories, currentLang = 'zh-cn', defaultLocale = 'zh-cn' } = Astro.props;
 const t = i18nit(currentLang);
 
 /** 未分类统一用字符串 'undefined'（与迁移前一致，也是 ?category=undefined 的取值） */
 const categoryOf = (post: ArchiveItem) => post.data.category || 'undefined';
 
-const categories = [...new Set(sortedPosts.map(categoryOf))].sort();
+const categories = providedCategories ?? [...new Set(sortedPosts.map(categoryOf))].sort();
 
 const postsByYear = sortedPosts.reduce<Record<string, ArchiveItem[]>>((acc, post) => {
   const year = String(new Date(post.data.pubDate).getFullYear());

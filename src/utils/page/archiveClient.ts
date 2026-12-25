@@ -29,6 +29,10 @@ export function initArchive(): void {
   // 显式标注类型：闭包里要用它，不能被重新推断成 null
   const root: HTMLElement = found;
   const aside = document.getElementById('category-sidebar');
+  const fabCategoryList = document.getElementById('fabCategoryList');
+  const categoryRoots = [aside, fabCategoryList].filter(
+    (node): node is HTMLElement => node instanceof HTMLElement,
+  );
   const countNode = document.getElementById('archive-count');
   const countTemplate = countNode?.dataset.template ?? '';
 
@@ -116,9 +120,13 @@ export function initArchive(): void {
   }
 
   function syncChips(): void {
-    if (!aside) return;
-    for (const chip of aside.querySelectorAll<HTMLButtonElement>('[data-category]')) {
-      chip.setAttribute('aria-current', selected.has(chip.dataset.category ?? '') ? 'true' : 'false');
+    for (const categoryRoot of categoryRoots) {
+      for (const chip of categoryRoot.querySelectorAll<HTMLButtonElement>('[data-category]')) {
+        chip.setAttribute('aria-current', selected.has(chip.dataset.category ?? '') ? 'true' : 'false');
+      }
+      for (const clear of categoryRoot.querySelectorAll<HTMLButtonElement>('[data-category-clear]')) {
+        clear.setAttribute('aria-current', selected.size === 0 ? 'true' : 'false');
+      }
     }
   }
 
@@ -289,6 +297,8 @@ export function initArchive(): void {
     for (const row of fadeOut) fadeRowOut(row);
 
     syncAsideHeight();
+    // 列表高度变化可能让浏览器收回滚动位置；通知 FabMenu 不要把这次布局位移当成用户滑动
+    document.dispatchEvent(new CustomEvent('momo:archive-filtered'));
   }
 
   /** 折叠 / 展开年份正文，返回本次动画的时长（ms），供侧栏高度在结束后对齐 */
@@ -404,6 +414,10 @@ export function initArchive(): void {
 
   function onCategoryClick(event: MouseEvent): void {
     const target = event.target as Element | null;
+    if (target?.closest?.('[data-category-clear]')) {
+      toggleCategory(null);
+      return;
+    }
     const chip = target?.closest?.('[data-category]');
     if (!(chip instanceof HTMLElement)) return;
     toggleCategory(chip.dataset.category ?? null);
@@ -437,7 +451,7 @@ export function initArchive(): void {
   window.setTimeout(syncAsideHeight, 0);
 
   root.addEventListener('click', onYearToggleClick);
-  aside?.addEventListener('click', onCategoryClick);
+  for (const categoryRoot of categoryRoots) categoryRoot.addEventListener('click', onCategoryClick);
   window.addEventListener('popstate', onPopState);
   window.addEventListener('resize', onResize);
   document.addEventListener(PRIVATE_UNLOCKED_EVENT, syncUnlockedTitles);
@@ -450,7 +464,7 @@ export function initArchive(): void {
   scope.__momoArchive = {
     cleanup() {
       root.removeEventListener('click', onYearToggleClick);
-      aside?.removeEventListener('click', onCategoryClick);
+      for (const categoryRoot of categoryRoots) categoryRoot.removeEventListener('click', onCategoryClick);
       window.removeEventListener('popstate', onPopState);
       window.removeEventListener('resize', onResize);
       document.removeEventListener(PRIVATE_UNLOCKED_EVENT, syncUnlockedTitles);
