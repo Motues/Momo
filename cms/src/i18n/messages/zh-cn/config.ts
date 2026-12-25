@@ -56,7 +56,7 @@ export default {
   'config.siteRootLabel': '站点根地址 rootSiteUrl',
   'config.siteRootHint': '用来生成 SEO 与分享的绝对链接',
   'config.siteFaviconLabel': 'favicon 路径',
-  'config.siteFaviconHint': '相对 /public，如 /favicon/favicon.ico',
+  'config.siteFaviconHint': '相对 /public，如 /favicon/favicon.ico；可从媒体库选图',
   'config.siteLogoEnableLabel': '自定义 Logo logo.enable',
   'config.siteLogoEnableHint': '用图片替代顶栏左上角的站点标题',
   'config.siteLogoEnableDetail': '顶栏与移动端抽屉一起生效；关闭时与原来完全一致（需重新构建博客）',

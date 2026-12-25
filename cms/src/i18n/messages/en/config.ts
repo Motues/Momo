@@ -58,7 +58,7 @@ const en: Record<keyof typeof zh, string> = {
   'config.siteRootLabel': 'Site root URL',
   'config.siteRootHint': 'Used to build absolute links for SEO and sharing',
   'config.siteFaviconLabel': 'Favicon path',
-  'config.siteFaviconHint': 'Relative to /public, e.g. /favicon/favicon.ico',
+  'config.siteFaviconHint': 'Relative to /public, e.g. /favicon/favicon.ico; choose from the media library',
   'config.siteLogoEnableLabel': 'Custom logo',
   'config.siteLogoEnableHint': 'Replace the site title at the top left of the header with an image',
   'config.siteLogoEnableDetail': 'Applies to both the header and the mobile drawer; when off, behavior is unchanged (rebuild the blog)',

@@ -142,7 +142,7 @@ function buildSections(values: ConfigValues): SectionDef[] {
           wide: true,
           hint: t('config.siteRootHint'),
         },
-        { path: ['siteConfig', 'favicon'], label: t('config.siteFaviconLabel'), mono: true, hint: t('config.siteFaviconHint') },
+        { path: ['siteConfig', 'favicon'], label: t('config.siteFaviconLabel'), mono: true, media: true, hint: t('config.siteFaviconHint') },
         {
           path: ['siteConfig', 'logo', 'enable'],
           label: t('config.siteLogoEnableLabel'),

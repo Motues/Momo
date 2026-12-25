@@ -59,6 +59,21 @@ let uid = 0
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
+const TIME_PARTS = ['hour', 'minute', 'second'] as const
+type TimePart = (typeof TIME_PARTS)[number]
+const TIME_PART_INDEX: Record<TimePart, number> = { hour: 0, minute: 1, second: 2 }
+const TIME_VALUES: Record<TimePart, readonly string[]> = {
+  hour: Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')),
+  minute: Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')),
+  second: Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')),
+}
+
+function timePartLabel(part: TimePart): string {
+  if (part === 'hour') return t('common.date.hour')
+  if (part === 'minute') return t('common.date.minute')
+  return t('common.date.second')
+}
+
 function isoOf(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
@@ -107,19 +122,6 @@ function parseDateTimeText(text: string): ParsedDateText | null {
 
 function parseDateText(text: string): Date | null {
   return parseDateTimeText(text)?.date ?? null
-}
-
-/** 只解析 HH:mm[:ss]；空字符串返回 ''，非法返回 null */
-function parseTimeText(text: string): string | null {
-  const raw = text.trim()
-  if (!raw) return ''
-  const matched = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(raw)
-  if (!matched) return null
-  const hour = Number(matched[1])
-  const minute = Number(matched[2])
-  const second = Number(matched[3] ?? 0)
-  if (hour > 23 || minute > 59 || second > 59) return null
-  return `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`
 }
 
 function normalizePickerText(text: string, withTime: boolean): string {
@@ -188,6 +190,8 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     set: (next: string) => {
       committed = normalize(String(next ?? ''))
       input.value = String(next ?? '')
+      paintTimeControls()
+      if (openTimePart) renderTimeGrid()
     },
   })
 
@@ -215,22 +219,75 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   }, ['›'])
   const head = el('div', { class: 'cms-date-head' }, [prevBtn, titleBtn, nextBtn])
   const bodyEl = el('div', { class: 'cms-date-body' })
-  const timeInput = withTime
-    ? (el('input', {
-        type: 'text',
-        class: 'cms-date-time-input',
-        placeholder: 'HH:mm:ss',
-        autocomplete: 'off',
-        spellcheck: false,
-        'aria-label': t('common.date.timeLabel'),
-      }) as HTMLInputElement)
+  const timeRow = withTime ? el('div', { class: 'cms-date-time-row' }) : null
+  const timeGrid = withTime
+    ? (el('div', {
+        class: 'cms-date-time-grid',
+        id: `${panelId}-time`,
+        role: 'listbox',
+        hidden: true,
+      }) as HTMLDivElement)
     : null
-  const timeRow = timeInput
-    ? el('div', { class: 'cms-date-time-row' }, [
-        el('span', { class: 'cms-date-time-label' }, [t('common.date.timeLabel')]),
-        timeInput,
-      ])
-    : null
+  const timeFields: {
+    part: TimePart
+    trigger: HTMLButtonElement
+    valueEl: HTMLSpanElement
+  }[] = []
+  let clearTimeBtn: HTMLButtonElement | null = null
+  let openTimePart: TimePart | null = null
+
+  if (timeRow && timeGrid) {
+    const fieldsWrap = el('div', { class: 'cms-date-time-fields' })
+    for (const part of TIME_PARTS) {
+      if (timeFields.length) {
+        fieldsWrap.append(el('span', { class: 'cms-date-time-sep', 'aria-hidden': 'true' }, [':']))
+      }
+      const valueEl = el('span', { class: 'cms-date-time-value' })
+      const trigger = el(
+        'button',
+        {
+          type: 'button',
+          class: 'cms-date-time-select',
+          'aria-haspopup': 'listbox',
+          'aria-expanded': 'false',
+          'aria-controls': `${panelId}-time`,
+          title: timePartLabel(part),
+          'aria-label': timePartLabel(part),
+        },
+        [valueEl, el('span', { class: 'cms-select-arrow', 'aria-hidden': 'true' })],
+      ) as HTMLButtonElement
+      trigger.addEventListener('click', () => toggleTimeGrid(part))
+      trigger.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          openTimeGrid(part)
+        } else if (event.key === 'Escape' && openTimePart) {
+          event.preventDefault()
+          event.stopPropagation()
+          closeTimeGrid(true)
+        }
+      })
+      timeFields.push({ part, trigger, valueEl })
+      fieldsWrap.append(trigger)
+    }
+    clearTimeBtn = el(
+      'button',
+      {
+        type: 'button',
+        class: 'cms-date-time-clear',
+        title: t('common.date.clearTime'),
+        'aria-label': t('common.date.clearTime'),
+      },
+      ['×'],
+    ) as HTMLButtonElement
+    clearTimeBtn.addEventListener('click', () => clearCommittedTime())
+    timeRow.append(
+      el('span', { class: 'cms-date-time-label' }, [t('common.date.timeLabel')]),
+      fieldsWrap,
+      clearTimeBtn,
+    )
+    timeGrid.addEventListener('keydown', onTimeGridKey)
+  }
   const todayBtn = el(
     'button',
     {
@@ -252,12 +309,13 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
       'aria-label': t('common.date.selectDate'),
       hidden: true,
     },
-    [head, bodyEl, timeRow, foot].filter(Boolean),
+    [head, bodyEl, timeRow, timeGrid, foot].filter(Boolean),
   )
   // 面板内按下鼠标不要抢焦点：焦点留在输入框上，键入和键盘操作才连得上
   panel.addEventListener('mousedown', (event) => {
-    // 时间输入框需要正常聚焦；其余按钮 / 空白仍不抢焦点
-    if (timeInput && (event.target === timeInput || timeRow?.contains(event.target as Node))) return
+    // 时间选择控件需要正常聚焦；其余按钮 / 空白仍不抢焦点
+    const target = event.target as Node
+    if (timeRow?.contains(target) || timeGrid?.contains(target)) return
     event.preventDefault()
   })
 
@@ -281,25 +339,160 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     return parseDateTimeText(committed)?.time ?? ''
   }
 
-  function syncTimeInput() {
-    if (timeInput) timeInput.value = committedTime()
+  /** 同步时间选择器的显示值与清除按钮的可见性 */
+  function paintTimeControls() {
+    if (!timeRow) return
+    const time = committedTime()
+    const parts = time ? time.split(':') : ['--', '--', '--']
+    timeFields.forEach((field, index) => {
+      const text = parts[index] ?? '--'
+      const label = `${timePartLabel(field.part)} ${text}`
+      field.valueEl.textContent = text
+      field.trigger.title = label
+      field.trigger.setAttribute('aria-label', label)
+      field.trigger.classList.toggle('has-value', !!time)
+      const openNow = openTimePart === field.part
+      field.trigger.classList.toggle('is-open', openNow)
+      field.trigger.setAttribute('aria-expanded', String(openNow))
+    })
+    if (clearTimeBtn) clearTimeBtn.hidden = !time
   }
 
-  /** 把面板里的时间输入合并进 committed；空输入表示清除时间（回到只到日的旧格式） */
-  function commitTimeInput() {
-    if (!timeInput) return
-    const parsed = parseTimeText(timeInput.value)
-    const date = committedDate()
-    if (parsed === null || !date) {
-      syncTimeInput()
+  function renderTimeGrid() {
+    if (!timeGrid) return
+    timeGrid.textContent = ''
+    if (!openTimePart) {
+      timeGrid.hidden = true
       return
     }
-    const next = parsed ? `${isoOf(date)} ${parsed}` : isoOf(date)
-    timeInput.value = parsed
-    if (next === committed) return
+    const time = committedTime()
+    const selected = time ? time.split(':')[TIME_PART_INDEX[openTimePart]] : null
+    timeGrid.setAttribute('aria-label', timePartLabel(openTimePart))
+    for (const value of TIME_VALUES[openTimePart]) {
+      const option = el(
+        'button',
+        {
+          type: 'button',
+          class: `cms-date-time-option${value === selected ? ' is-selected' : ''}`,
+          role: 'option',
+          'aria-selected': value === selected ? 'true' : 'false',
+          tabindex: '-1',
+        },
+        [value],
+      ) as HTMLButtonElement
+      option.addEventListener('click', () => {
+        if (openTimePart) chooseTimeValue(openTimePart, value)
+      })
+      timeGrid.append(option)
+    }
+    timeGrid.hidden = false
+  }
+
+  function scrollTimeOption(option: HTMLElement) {
+    if (!timeGrid) return
+    const top = option.offsetTop
+    const bottom = top + option.offsetHeight
+    if (top < timeGrid.scrollTop) timeGrid.scrollTop = top
+    else if (bottom > timeGrid.scrollTop + timeGrid.clientHeight) {
+      timeGrid.scrollTop = bottom - timeGrid.clientHeight
+    }
+  }
+
+  function openTimeGrid(part: TimePart) {
+    if (!timeGrid) return
+    if (openTimePart === part && !timeGrid.hidden) return
+    openTimePart = part
+    renderTimeGrid()
+    paintTimeControls()
+    if (open) place()
+    const option =
+      timeGrid.querySelector<HTMLButtonElement>('.cms-date-time-option.is-selected') ||
+      timeGrid.querySelector<HTMLButtonElement>('.cms-date-time-option')
+    if (option) {
+      option.focus({ preventScroll: true })
+      scrollTimeOption(option)
+    }
+  }
+
+  function closeTimeGrid(focusTrigger = false) {
+    if (!openTimePart) return
+    const part = openTimePart
+    openTimePart = null
+    if (timeGrid) {
+      timeGrid.hidden = true
+      timeGrid.textContent = ''
+    }
+    paintTimeControls()
+    if (open) place()
+    if (focusTrigger) {
+      timeFields.find((field) => field.part === part)?.trigger.focus({ preventScroll: true })
+    }
+  }
+
+  function toggleTimeGrid(part: TimePart) {
+    if (openTimePart === part) closeTimeGrid(true)
+    else openTimeGrid(part)
+  }
+
+  function chooseTimeValue(part: TimePart, value: string) {
+    const current = committedTime() || '00:00:00'
+    const parts = current.split(':')
+    parts[TIME_PART_INDEX[part]] = value
+    const date = committedDate() ?? cursor
+    const next = `${isoOf(date)} ${parts.join(':')}`
+    const changed = next !== committed
     committed = next
     input.value = next
-    emit()
+    closeTimeGrid(true)
+    paintTimeControls()
+    if (changed && input.isConnected) emit()
+  }
+
+  function clearCommittedTime() {
+    const date = committedDate()
+    if (!date) return
+    closeTimeGrid()
+    const next = isoOf(date)
+    if (next === committed) {
+      paintTimeControls()
+      return
+    }
+    committed = next
+    input.value = next
+    paintTimeControls()
+    if (input.isConnected) emit()
+    input.focus({ preventScroll: true })
+  }
+
+  function onTimeGridKey(event: KeyboardEvent) {
+    if (!timeGrid) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      closeTimeGrid(true)
+      return
+    }
+    if (event.key === 'Tab') {
+      closeTimeGrid(true)
+      return
+    }
+    const options = [...timeGrid.querySelectorAll<HTMLButtonElement>('.cms-date-time-option')]
+    const current = options.indexOf(document.activeElement as HTMLButtonElement)
+    if (current < 0) return
+    let next = current
+    if (event.key === 'ArrowLeft') next = current - 1
+    else if (event.key === 'ArrowRight') next = current + 1
+    else if (event.key === 'ArrowUp') next = current - 6
+    else if (event.key === 'ArrowDown') next = current + 6
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = options.length - 1
+    else return
+    event.preventDefault()
+    next = Math.max(0, Math.min(options.length - 1, next))
+    const option = options[next]
+    if (!option) return
+    option.focus({ preventScroll: true })
+    scrollTimeOption(option)
   }
 
   /** 渲染当前视图（日 / 月 / 年） */
@@ -436,15 +629,15 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   function pick(next: string) {
     let value = next
-    if (withTime && timeInput) {
-      const parsed = parseTimeText(timeInput.value)
-      const time = parsed === null ? committedTime() : parsed
+    if (withTime) {
+      const time = committedTime()
       if (time) value = `${next} ${time}`
     }
     const changed = value !== committed
     committed = value
     input.value = value
-    syncTimeInput()
+    paintTimeControls()
+    closeTimeGrid()
     close()
     input.focus({ preventScroll: true })
     if (changed) emit()
@@ -468,7 +661,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     if (!raw) {
       if (committed) {
         committed = ''
-        syncTimeInput()
+        paintTimeControls()
         if (input.isConnected) emit()
       }
       return
@@ -476,17 +669,18 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     const next = normalize(raw)
     if (!next) {
       input.value = committed
+      paintTimeControls()
       return
     }
     if (next !== committed) {
       committed = next
       input.value = next
-      syncTimeInput()
+      paintTimeControls()
       emit()
     } else {
       // 写法不同但同一天（2026/1/2）：只把文本框归一化，不惊动父页面
       input.value = next
-      syncTimeInput()
+      paintTimeControls()
     }
   }
 
@@ -578,7 +772,13 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   function onDocPointerDown(event: PointerEvent) {
     const target = event.target as Node
-    if (panel.contains(target) || root.contains(target)) return
+    if (panel.contains(target) || root.contains(target)) {
+      // 点了面板里时间控件之外的地方（日期格、标题等）：只收时间列表
+      if (openTimePart && !timeRow?.contains(target) && !timeGrid?.contains(target)) {
+        closeTimeGrid()
+      }
+      return
+    }
     // 点包着根节点的 <label> 文字：浏览器会把 click 转发给输入框（等于点它本身），不算点到外面
     const label = root.closest('label')
     if (label && label.contains(target)) return
@@ -598,7 +798,8 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     if (event.key !== 'Escape') return
     event.preventDefault()
     event.stopPropagation()
-    closePanel()
+    if (openTimePart) closeTimeGrid(true)
+    else closePanel()
   }
 
   function openPanel() {
@@ -607,7 +808,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
     // 外部可能刚改过 .value（syncForm / 切换语言），以输入框为准重算「已提交值」
     const parsedInput = parseDateTimeText(input.value)
     committed = parsedInput ? normalize(input.value) : input.value
-    syncTimeInput()
+    paintTimeControls()
     const base = parsedInput?.date ?? new Date()
     cursor = startOfDay(base)
     viewYear = cursor.getFullYear()
@@ -632,6 +833,11 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   function close() {
     if (!open) return
     open = false
+    openTimePart = null
+    if (timeGrid) {
+      timeGrid.hidden = true
+      timeGrid.textContent = ''
+    }
     releaseOpenPanel(close)
     root.classList.remove('is-open')
     input.setAttribute('aria-expanded', 'false')
@@ -647,7 +853,6 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   /** 收起面板（先把文本框里的内容归一化，避免留下半截日期） */
   function closePanel() {
-    commitTimeInput()
     commitTyped()
     close()
   }
@@ -670,7 +875,7 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
   input.addEventListener('focus', () => {
     const parsed = parseDateTimeText(input.value)
     committed = parsed ? normalize(input.value) : input.value
-    syncTimeInput()
+    paintTimeControls()
   })
 
   // 原生 input / change 一律拦下：半截日期不能流到父页面的 state（自动保存会写坏 frontmatter）。
@@ -688,30 +893,14 @@ export function createDatePicker(config: DatePickerConfig = {}): DatePickerContr
 
   input.addEventListener('blur', (event) => {
     const next = (event as FocusEvent).relatedTarget as Node | null
-    // 焦点移进面板（比如时间输入框）时先别收起
-    if (next && (next === timeInput || panel.contains(next))) {
+    // 焦点移进面板（比如时间选择控件）时先别收起
+    if (next && panel.contains(next)) {
       commitTyped()
       return
     }
     commitTyped()
     close()
   })
-
-  if (timeInput) {
-    timeInput.addEventListener('blur', (event) => {
-      commitTimeInput()
-      const next = (event as FocusEvent).relatedTarget as Node | null
-      if (!next || !panel.contains(next)) close()
-    })
-    timeInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault()
-        commitTimeInput()
-        closePanel()
-        input.focus({ preventScroll: true })
-      }
-    })
-  }
 
   input.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return

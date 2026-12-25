@@ -20,6 +20,8 @@
   --danger: #dc2626;
   --danger-hover: #b91c1c;
   --danger-press: #a81f1f;
+  /* 列表页 / 媒体库工具栏的控件统一高度 */
+  --cms-toolbar-h: 32px;
   --radius: 8px;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
@@ -662,24 +664,118 @@ body {
 }
 
 .cms-date-time-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--text-sub);
   font-size: 12px;
 }
 
-.cms-date-time-input {
-  width: 96px;
-  padding: 4px 8px;
+.cms-date-time-fields {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.cms-date-time-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 38px;
+  height: 26px;
+  padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  outline: none;
   background: var(--bg);
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.cms-date-time-select.has-value { color: var(--text); }
+.cms-date-time-select:hover { border-color: var(--text-sub); background: var(--bg-hover); }
+.cms-date-time-select:active { background: var(--bg-press); border-color: var(--text-sub); }
+.cms-date-time-select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cms-date-time-select.is-open { border-color: var(--accent); color: var(--accent); }
+
+.cms-date-time-select .cms-select-arrow {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-top: -3px;
+}
+
+.cms-date-time-select.is-open .cms-select-arrow {
+  margin-top: 2px;
+  border-color: var(--accent);
+  transform: rotate(225deg);
+}
+
+.cms-date-time-value { min-width: 14px; text-align: center; }
+
+.cms-date-time-sep {
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 26px;
+}
+
+.cms-date-time-clear {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cms-date-time-clear:hover { color: var(--accent); background: var(--accent-soft); }
+.cms-date-time-clear:active { background: var(--bg-press); }
+
+.cms-date-time-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  max-height: 164px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cms-date-time-option {
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
-.cms-date-time-input:focus { border-color: var(--accent); }
+.cms-date-time-option:hover { background: var(--bg-hover); }
+.cms-date-time-option:active { background: var(--bg-press); }
+.cms-date-time-option:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--accent); }
+.cms-date-time-option.is-selected { background: var(--accent); color: #fff; font-weight: 600; }
+.cms-date-time-option.is-selected:hover { background: var(--accent-hover); }
 
 .cms-date-today {
   padding: 4px 10px;
@@ -722,6 +818,36 @@ body {
   align-items: center;
   margin-bottom: 20px;
   flex-wrap: wrap;
+}
+
+/* 工具栏一行里的输入框、按钮、下拉、分段切换和标签页等高 */
+.cms-toolbar .input,
+.cms-toolbar .btn,
+.cms-toolbar .cms-select-trigger,
+.cms-toolbar .view-toggle,
+.cms-toolbar .media-tabs {
+  height: var(--cms-toolbar-h);
+}
+
+.cms-toolbar .input,
+.cms-toolbar .btn {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.cms-toolbar .view-toggle,
+.cms-toolbar .media-tabs {
+  padding: 0;
+}
+
+.cms-toolbar .view-btn,
+.cms-toolbar .media-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .input-search { flex: 1; min-width: 220px; }
@@ -1973,6 +2099,8 @@ body {
 .cms-pop-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 
 .cms-pop-current { flex: none; font-size: 11px; color: var(--accent); }
+
+.cms-pop-sep { height: 1px; margin: 4px 6px; background: var(--border-soft); }
 
 :root[data-theme='dark'] .cms-tip { background: #30363d; color: #f3f5f7; }
 
@@ -3272,6 +3400,74 @@ button.media-thumb {
 
 /* ---------- 编辑器：从媒体库选图弹窗 ---------- */
 .media-picker-dialog { width: min(920px, 100%); }
+
+/* 编辑器：插入已发布文章 */
+.article-picker-dialog { width: min(640px, 100%); }
+
+.article-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.article-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.article-picker-item:hover { border-color: var(--accent); background: var(--bg-hover); }
+.article-picker-item:active { border-color: var(--accent); background: var(--bg-press); }
+.article-picker-item:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.article-picker-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.article-picker-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.article-picker-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-sub);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.article-picker-langs {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.article-picker-lang.is-target {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.article-picker .picker-empty .btn { margin-top: 10px; }
 
 .picker-toolbar {
   display: flex;

@@ -17,6 +17,7 @@ import { attachLineNumbers, type LineNumbersHandle } from '../line-numbers'
 import { createComboSelect, type ComboSelectControl } from '../select'
 import { createDatePicker, type DatePickerControl } from '../date-picker'
 import { openMediaPicker } from './media-picker'
+import { openArticlePicker } from './article-picker'
 import { createPopover, type Popover } from '../popover'
 import { createThemeButton, currentTheme, onThemeChange } from '../theme'
 import { cmsSwitch } from '../switch'
@@ -173,6 +174,8 @@ const ICONS: Record<string, string> = {
   underline: '<path d="M7 4.5v6.5a5 5 0 0 0 10 0V4.5"/><path d="M5.5 20h13"/>',
   callout: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5.3"/><path d="M12 7.9h.01"/>',
   chevronDown: '<path d="m7 10 5 5 5-5"/>',
+  article:
+    '<path d="M6 4.5h8.5L18 8v11.5H6z"/><path d="M14.5 4.5V8H18"/><path d="M9 12h6M9 15.5h4.5"/>',
   // 字形类图标也画成同一套线性路径：衬线字体的 em 框会带上下留白，和其他图标对不齐
   bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
   italic: '<path d="M19 4.5h-8.5"/><path d="M13.5 19.5H5"/><path d="M15 4.5 9 19.5"/>',
@@ -409,7 +412,7 @@ function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTML
           splitButton(
             def,
             { tip: t('editor.linkModeTitle'), hint: t('editor.linkModesHint'), aria: t('editor.chooseLinkMode') },
-            (anchor, main) => openLinkMode(pop, anchor, main, state),
+            (anchor, main) => openLinkMode(pop, anchor, main, state, root),
           ),
         )
         continue
@@ -593,25 +596,56 @@ function openNoteTypes(pop: Popover, anchor: HTMLElement, main: HTMLButtonElemen
   })
 }
 
-// 链接打开方式：站内文章一般当前页，外链一般要 target="_blank"
-function openLinkMode(pop: Popover, anchor: HTMLElement, main: HTMLButtonElement, state: EditorState) {
-  openChoices(pop, anchor, {
-    head: t('editor.linkModeTitle'),
-    current: state.linkBlank ? 'blank' : 'same',
-    items: [
+// 链接打开方式：站内文章一般当前页，外链一般要 target="_blank"；下方可直接挑已发布文章
+function openLinkMode(
+  pop: Popover,
+  anchor: HTMLElement,
+  main: HTMLButtonElement,
+  state: EditorState,
+  root: HTMLElement,
+) {
+  pop.open(anchor, (box) => {
+    box.append(el('div', { class: 'cms-pop-head' }, [t('editor.linkModeTitle')]))
+    const items: ChoiceItem[] = [
       { value: 'same', label: t('editor.linkOpenSame'), icon: 'arrowRight' },
       { value: 'blank', label: t('editor.linkOpenBlank'), note: '_blank', icon: 'external' },
-    ],
-    onPick: (value) => {
-      state.linkBlank = value === 'blank'
-      main.setAttribute('data-tip-hint', linkHint(state.linkBlank))
-      const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
-      const res = md
-        ? applyLinkTargetMode(md.value, md.selectionStart, md.selectionEnd, state.linkBlank)
-        : null
-      if (md && res && res.changed) applyTextPatch(md, res.patch)
-      toast(state.linkBlank ? t('editor.linkToastBlank') : t('editor.linkToastSame'))
-    },
+    ]
+    for (const item of items) {
+      const row = popItem(pop, item.label, item.note || '', icon(item.icon || 'chevronDown'), () => {
+        state.linkBlank = item.value === 'blank'
+        main.setAttribute('data-tip-hint', linkHint(state.linkBlank))
+        const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+        const res = md
+          ? applyLinkTargetMode(md.value, md.selectionStart, md.selectionEnd, state.linkBlank)
+          : null
+        if (md && res && res.changed) applyTextPatch(md, res.patch)
+        toast(state.linkBlank ? t('editor.linkToastBlank') : t('editor.linkToastSame'))
+      })
+      if (item.value === (state.linkBlank ? 'blank' : 'same')) {
+        row.append(el('span', { class: 'cms-pop-current' }, [t('editor.current')]))
+      }
+      box.append(row)
+    }
+    box.append(el('div', { class: 'cms-pop-sep', role: 'separator' }))
+    box.append(
+      popItem(pop, t('editor.pickArticle'), '', icon('article'), () => pickArticleLink(root, state)),
+    )
+  })
+}
+
+// 从已发布文章里选择：用光标处 / 选中的正文插入站内链接
+function pickArticleLink(root: HTMLElement, state: EditorState) {
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  if (!md) return
+  const start = md.selectionStart
+  const end = md.selectionEnd
+  openArticlePicker({
+    root,
+    currentPath: state.path,
+    currentLang: state.lang,
+    selected: md.value.slice(start, end),
+    blank: state.linkBlank,
+    onPick: (markdown) => insertMarkdown(md, markdown, start, end),
   })
 }
 
@@ -1802,8 +1836,13 @@ function pickCover(root: HTMLElement, state: EditorState) {
   })
 }
 
-function insertMarkdown(md: HTMLTextAreaElement, text: string) {
-  md.setRangeText(text, md.selectionStart, md.selectionEnd, 'end')
+function insertMarkdown(
+  md: HTMLTextAreaElement,
+  text: string,
+  start = md.selectionStart,
+  end = md.selectionEnd,
+) {
+  md.setRangeText(text, start, end, 'end')
   md.focus()
   md.dispatchEvent(new Event('input', { bubbles: true }))
 }

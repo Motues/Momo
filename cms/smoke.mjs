@@ -242,6 +242,51 @@ if (pubdateField.value !== infoDay.dataset.date) {
   throw new Error(`FAIL: 文章信息弹窗里点选日期未写回（${pubdateField.value} ≠ ${infoDay.dataset.date}）`)
 }
 if (document.querySelector('.cms-date-panel')) throw new Error('FAIL: 选完日期后日历面板未收起')
+
+// 时分秒改为三个选择控件：展开日历面板，依次选时 / 分 / 秒，再清除回仅日期
+pubdateBox.querySelector('.cms-date-toggle').click()
+const timePanel = await waitFor(() => document.querySelector('.cms-date-panel:not([hidden])'), 3000)
+const timeSelects = [...(timePanel?.querySelectorAll('.cms-date-time-select') || [])]
+if (!timePanel || timeSelects.length !== 3) {
+  throw new Error('FAIL: 日期面板缺少时 / 分 / 秒三个选择控件')
+}
+if (timeSelects.some((btn) => btn.querySelector('.cms-date-time-value')?.textContent !== '--')) {
+  throw new Error('FAIL: 仅填写日期时，时分秒应显示为 --')
+}
+if (timePanel.querySelector('.cms-date-time-input')) {
+  throw new Error('FAIL: 时分秒不应再使用文本框输入')
+}
+const pickTimePart = async (index, value) => {
+  timeSelects[index].click()
+  const grid = await waitFor(() => timePanel.querySelector('.cms-date-time-grid:not([hidden])'), 3000)
+  if (!grid) throw new Error('FAIL: 时分秒选择列表未展开')
+  const option = [...grid.querySelectorAll('.cms-date-time-option')].find((node) => node.textContent === value)
+  if (!option) throw new Error('FAIL: 时分秒选择列表缺少选项 ' + value)
+  option.click()
+  await sleep(20)
+}
+await pickTimePart(0, '09')
+if (!timePanel.isConnected) throw new Error('FAIL: 选择时间时不应收起日历面板')
+if (!pubdateField.value.endsWith(' 09:00:00')) {
+  throw new Error('FAIL: 选择小时未写回完整日期时间: ' + pubdateField.value)
+}
+await pickTimePart(1, '30')
+if (!pubdateField.value.endsWith(' 09:30:00')) {
+  throw new Error('FAIL: 选择分钟未写回完整日期时间: ' + pubdateField.value)
+}
+await pickTimePart(2, '15')
+if (!pubdateField.value.endsWith(' 09:30:15')) {
+  throw new Error('FAIL: 选择秒未写回完整日期时间: ' + pubdateField.value)
+}
+const clearTime = timePanel.querySelector('.cms-date-time-clear')
+if (!clearTime || clearTime.hidden) throw new Error('FAIL: 设置时间后应出现清除时间按钮')
+clearTime.click()
+if (pubdateField.value !== infoDay.dataset.date || !clearTime.hidden) {
+  throw new Error('FAIL: 清除时间后应回到仅日期: ' + pubdateField.value)
+}
+pubdateBox.querySelector('.cms-date-toggle').click()
+if (document.querySelector('.cms-date-panel')) throw new Error('FAIL: 关闭日历面板失败')
+
 // 点选日期要真的驱动编辑器 state（input 事件 → state.data.pubDate → 脏标记）
 const dirtyAfterDate = document.getElementById('dirty-badge')
 if (!dirtyAfterDate || dirtyAfterDate.hidden) {
@@ -493,6 +538,19 @@ if (app.querySelector('.cfg-search-count')?.textContent) {
 }
 console.log('PASS: 配置页搜索过滤与 themeReveal 开关正常')
 
+// favicon 配置复用 media 字段：输入框 + 从媒体库选图按钮
+const faviconRow = [...document.querySelectorAll('#cfg-site .cfg-row')].find((row) =>
+  (row.dataset.search || '').includes('siteconfig.favicon'),
+)
+const faviconMedia = faviconRow?.querySelector('.cfg-media-row')
+if (!faviconMedia?.querySelector('input') || !faviconMedia.querySelector('.btn')) {
+  throw new Error('FAIL: favicon 配置缺少路径输入框或从媒体库选图按钮')
+}
+if (!faviconMedia.querySelector('input').value.includes('favicon')) {
+  throw new Error('FAIL: favicon 配置输入框未显示当前路径')
+}
+console.log('PASS: favicon 配置支持从媒体库选图')
+
 // ---------- 10.4 配置页：开关关闭时隐藏从属配置项 ----------
 const findCfgRow = (scope, key) =>
   [...scope.querySelectorAll('.cfg-row')].find((row) => (row.dataset.search || '').includes(key))
@@ -731,6 +789,36 @@ findCaret('选择链接打开方式').click()
 await pickPop('当前页打开')
 if (editorMd.value.includes('target=')) throw new Error('FAIL: 当前页打开未移除 target: ' + editorMd.value)
 
+// 链接菜单里的「插入已发布文章」：搜索并插入站内文章链接
+editorMd.value = ''
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(0, 0)
+findCaret('选择链接打开方式').click()
+await pickPop('插入已发布文章')
+const articlePicker = await waitFor(() => app.querySelector('.article-picker-dialog'), 5000)
+if (!articlePicker) throw new Error('FAIL: 选择已发布文章弹窗未打开')
+const pickerSearch = articlePicker.querySelector('.input-search')
+if (!pickerSearch) throw new Error('FAIL: 已发布文章弹窗缺少搜索框')
+const firstArticle = await waitFor(() => articlePicker.querySelector('.article-picker-item'), 10000)
+if (!firstArticle) throw new Error('FAIL: 已发布文章弹窗未列出文章')
+pickerSearch.value = 'zzzz-no-match-article'
+pickerSearch.dispatchEvent(new window.Event('input', { bubbles: true }))
+if (!articlePicker.querySelector('.picker-empty')) {
+  throw new Error('FAIL: 搜索无结果时未显示空状态')
+}
+pickerSearch.value = ''
+pickerSearch.dispatchEvent(new window.Event('input', { bubbles: true }))
+const pickArticle = await waitFor(() => articlePicker.querySelector('.article-picker-item'), 3000)
+if (!pickArticle) throw new Error('FAIL: 清空搜索后文章列表未恢复')
+pickArticle.click()
+const insertedLink = await waitFor(() =>
+  /^\[.+\]\(\/(?:[a-z-]+\/)?blog\/.+\)$/.test(editorMd.value) ? editorMd.value : null,
+  5000,
+)
+if (!insertedLink) throw new Error('FAIL: 已发布文章链接未插入: ' + editorMd.value)
+if (app.querySelector('.article-picker-dialog')) throw new Error('FAIL: 插入文章链接后弹窗未关闭')
+console.log('PASS: 链接菜单可搜索并插入已发布文章')
+
 editorMd.value = ':::note{name="提示"}\n内容\n:::'
 editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
 editorMd.setSelectionRange(0, editorMd.value.length)
@@ -872,6 +960,25 @@ if (mediaKindOfFile({ name: 'clip.mp4', type: '' }) !== 'video' || mediaKindOfFi
   throw new Error('FAIL: 文件类型识别错误')
 }
 console.log('PASS: 视频 HTML5 片段与媒体类型识别正确')
+
+// ---------- 12.2 已发布文章链接：语言回退与站内路径 ----------
+const { articleLinkUrl, articleTargetLang } = await import('./src/pages/article-picker.ts')
+if (articleLinkUrl('a/b', 'zh-cn', 'zh-cn') !== '/blog/a/b/') {
+  throw new Error('FAIL: 默认语言的文章链接路径错误: ' + articleLinkUrl('a/b', 'zh-cn', 'zh-cn'))
+}
+if (articleLinkUrl('a/b', 'en', 'zh-cn') !== '/en/blog/a/b/') {
+  throw new Error('FAIL: 非默认语言的文章链接路径错误: ' + articleLinkUrl('a/b', 'en', 'zh-cn'))
+}
+if (articleLinkUrl('a b/中文', 'en', 'zh-cn') !== '/en/blog/a%20b/%E4%B8%AD%E6%96%87/') {
+  throw new Error('FAIL: 文章链接路径未正确编码: ' + articleLinkUrl('a b/中文', 'en', 'zh-cn'))
+}
+if (articleTargetLang({ langs: ['en'] }, 'zh-cn') !== 'en') {
+  throw new Error('FAIL: 缺少当前语言版本时应回退到文章已有语言')
+}
+if (articleTargetLang({ langs: ['en', 'zh-cn'] }, 'en') !== 'en') {
+  throw new Error('FAIL: 有当前编辑语言版本时应优先使用当前语言')
+}
+console.log('PASS: 已发布文章链接路径与语言回退正确')
 
 // ---------- 13. 碎碎念：列表 / 新建 / 预览 / 编辑 / 删除 ----------
 // 只有 config 里 memos.enable 打开且 provider 为 local 时才可编辑；未启用时页面只显示

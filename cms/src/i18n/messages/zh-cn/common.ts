@@ -5,6 +5,7 @@ export default {
   'common.close': '关闭',
   'common.upload': '上传',
   'common.done': '完成',
+  'common.retry': '重试',
   'common.loading': '加载中…',
   'common.copied': '已复制',
   'common.copyFailed': '复制失败，请手动复制',
@@ -51,4 +52,8 @@ export default {
   'common.date.yearRange': '{start} 至 {end} 年',
   'common.date.yearAria': '{year} 年',
   'common.date.timeLabel': '时间（可选）',
+  'common.date.hour': '时',
+  'common.date.minute': '分',
+  'common.date.second': '秒',
+  'common.date.clearTime': '清除时间',
 } as const

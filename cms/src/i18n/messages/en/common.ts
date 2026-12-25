@@ -7,6 +7,7 @@ const en: Record<keyof typeof zh, string> = {
   'common.close': 'Close',
   'common.upload': 'Upload',
   'common.done': 'Done',
+  'common.retry': 'Retry',
   'common.loading': 'Loading…',
   'common.copied': 'Copied',
   'common.copyFailed': 'Copy failed, please copy manually',
@@ -53,6 +54,10 @@ const en: Record<keyof typeof zh, string> = {
   'common.date.yearRange': '{start} – {end}',
   'common.date.yearAria': '{year}',
   'common.date.timeLabel': 'Time (optional)',
+  'common.date.hour': 'Hour',
+  'common.date.minute': 'Minute',
+  'common.date.second': 'Second',
+  'common.date.clearTime': 'Clear time',
 }
 
 export default en
