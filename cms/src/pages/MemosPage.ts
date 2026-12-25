@@ -2,11 +2,13 @@ import { api } from '../api'
 import type { MemoList, MemoSummary } from '../types'
 import { el } from '../dom'
 import { toast } from '../ui'
-import { closeActiveOverlays, createOverlay } from '../media-shared'
+import { closeActiveOverlays, createOverlay, isImageFile } from '../media-shared'
 import { createDatePicker } from '../date-picker'
 import { attachLineNumbers, type LineNumbersHandle } from '../line-numbers'
 import { t } from '../i18n'
 import { pageHeader } from './header'
+import { writeTextUndoable } from '../text-write'
+import { openHistoryDialog } from '../history-dialog'
 
 interface AppRoot extends HTMLElement {
   __cleanup?: () => void
@@ -192,6 +194,17 @@ export async function renderMemos(root: HTMLElement) {
           [t('common.delete')],
         )
       : null
+    const historyBtn = memo
+      ? el(
+          'button',
+          {
+            class: 'btn btn-sm',
+            type: 'button',
+            onclick: () => openMemoHistory(),
+          },
+          [t('memos.history')],
+        )
+      : null
 
     // 图片上传：文件先落到 src/content/memos/images/，再把相对引用插到光标处
     const fileInput = el('input', { type: 'file', accept: 'image/*', hidden: true }) as HTMLInputElement
@@ -223,12 +236,18 @@ export async function renderMemos(root: HTMLElement) {
         el('label', { class: 'memo-date-field' }, [t('memos.date'), datePicker]),
         el('span', { class: 'memo-head-spacer' }),
         previewStatus,
+        historyBtn,
         cancelBtn,
         deleteBtn,
         saveBtn,
       ]),
       el('div', { class: 'memo-dialog-body' }, [
-        el('div', { class: 'memo-editor-pane' }, [toolbar, textarea, fileInput]),
+        el('div', { class: 'memo-editor-pane' }, [
+          toolbar,
+          textarea,
+          fileInput,
+          el('div', { class: 'memo-drop-hint', id: 'memo-drop-hint', hidden: true }, [t('memos.dropHint')]),
+        ]),
         el('div', { class: 'memo-preview-pane' }, [frame]),
       ]),
     ])
@@ -291,6 +310,66 @@ export async function renderMemos(root: HTMLElement) {
     // 日期不参与预览内容，但改了要重新计算「是否有未保存改动」
     dateInput.addEventListener('change', syncDirty)
 
+    // 粘贴 / 拖入图片：走同一个上传接口，写入用可撤销的 execCommand
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files || []).filter(isImageFile)
+      if (!files.length) return
+      e.preventDefault()
+      const start = textarea.selectionStart
+      const end = textarea.selectionEnd
+      void uploadAndInsertFiles(files, start, end)
+    }
+    textarea.addEventListener('paste', onPaste)
+
+    const pane = textarea.closest('.memo-editor-pane') as HTMLElement | null
+    const dropHint = () => document.querySelector('#memo-drop-hint') as HTMLElement | null
+    const hasFileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types || []).includes('Files')
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFileDrag(e)) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+      const hint = dropHint()
+      if (hint) hint.hidden = false
+    }
+    const onDragLeave = (e: DragEvent) => {
+      if (!pane) return
+      const next = e.relatedTarget as Node | null
+      if (next && pane.contains(next)) return
+      const hint = dropHint()
+      if (hint) hint.hidden = true
+    }
+    const onDrop = (e: DragEvent) => {
+      const hint = dropHint()
+      if (hint) hint.hidden = true
+      const files = Array.from(e.dataTransfer?.files || []).filter(isImageFile)
+      if (!files.length) return
+      e.preventDefault()
+      const start = textarea.selectionStart
+      const end = textarea.selectionEnd
+      void uploadAndInsertFiles(files, start, end)
+    }
+    pane?.addEventListener('dragenter', onDragOver)
+    pane?.addEventListener('dragover', onDragOver)
+    pane?.addEventListener('dragleave', onDragLeave)
+    pane?.addEventListener('drop', onDrop)
+
+    function openMemoHistory() {
+      if (!memo) return
+      openHistoryDialog({
+        root: document.body,
+        kind: 'memo',
+        path: memo.file,
+        title: t('memos.historyTitle', { file: memo.file }),
+        onRestore: (snapshot) => {
+          if (snapshot.date) datePicker.value = snapshot.date
+          textarea.value = snapshot.body ?? snapshot.content ?? ''
+          syncDirty()
+          schedulePreview(true)
+          textarea.focus()
+        },
+      })
+    }
+
     frame.addEventListener('load', () => {
       previewReady = true
     })
@@ -303,6 +382,12 @@ export async function renderMemos(root: HTMLElement) {
     function paint(res: Awaited<ReturnType<typeof api.preview>>) {
       if (previewReady && previewStyle === res.style) {
         frame.contentWindow?.postMessage({ type: 'cms-render', html: res.html }, '*')
+        return
+      }
+      if (!res.doc) {
+        previewStyle = ''
+        previewReady = false
+        schedulePreview(true)
         return
       }
       previewStyle = res.style
@@ -320,6 +405,7 @@ export async function renderMemos(root: HTMLElement) {
           base: '',
           lang: 'zh-cn',
           scope: 'memos',
+          style: previewStyle || undefined,
         })
         if (closed || seq !== previewSeq) return
         paint(res)
@@ -341,12 +427,9 @@ export async function renderMemos(root: HTMLElement) {
       const end = textarea.selectionEnd
       const selected = textarea.value.slice(start, end)
       const collapsed = start === end
-      textarea.setRangeText(before + selected + after, start, end, 'end')
-      if (collapsed) {
-        textarea.setSelectionRange(start + before.length, start + before.length)
-      }
-      textarea.dispatchEvent(new Event('input', { bubbles: true }))
-      textarea.focus()
+      const text = before + selected + after
+      const caret = collapsed ? start + before.length : start + text.length
+      writeTextUndoable(textarea, { start, end, text }, { start: caret, end: caret })
     }
 
     function prefixLines(prefix: string) {
@@ -358,9 +441,30 @@ export async function renderMemos(root: HTMLElement) {
         .split('\n')
         .map((line) => prefix + line)
         .join('\n')
-      textarea.setRangeText(prefixed, lineStart, end, 'end')
-      textarea.dispatchEvent(new Event('input', { bubbles: true }))
-      textarea.focus()
+      const caret = lineStart + prefixed.length
+      writeTextUndoable(textarea, { start: lineStart, end, text: prefixed }, { start: caret, end: caret })
+    }
+
+    async function uploadAndInsertFiles(files: File[], start: number, end: number) {
+      if (!files.length) return
+      toast(t('memos.uploading'))
+      const parts: string[] = []
+      for (const file of files) {
+        try {
+          const res = await api.uploadMemo(file)
+          parts.push(res.markdown)
+        } catch (e) {
+          toast((e as Error).message, 'error')
+        }
+      }
+      if (!parts.length) return
+      const text = parts.join('\n\n')
+      writeTextUndoable(
+        textarea,
+        { start, end, text },
+        { start: start + text.length, end: start + text.length },
+      )
+      toast(t('memos.imageInserted'))
     }
 
     async function uploadImage() {
@@ -369,14 +473,7 @@ export async function renderMemos(root: HTMLElement) {
       if (!file) return
       uploadBtn.disabled = true
       try {
-        const res = await api.uploadMemo(file)
-        const start = textarea.selectionStart
-        textarea.setRangeText(res.markdown, start, textarea.selectionEnd, 'end')
-        textarea.dispatchEvent(new Event('input', { bubbles: true }))
-        textarea.focus()
-        toast(t('memos.imageInserted'))
-      } catch (e) {
-        toast((e as Error).message, 'error')
+        await uploadAndInsertFiles([file], textarea.selectionStart, textarea.selectionEnd)
       } finally {
         uploadBtn.disabled = false
       }

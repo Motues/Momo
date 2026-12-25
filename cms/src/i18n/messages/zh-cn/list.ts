@@ -38,7 +38,7 @@ export default {
   'list.batchFailedTitle': '{count} 项操作失败（失败项保持选中，可重试）：',
   'list.batchErrorRow': '{path}：{error}',
   'list.exporting': '正在导出 {count} 篇文章…',
-  'list.confirmBatchDelete': '确定删除选中的 {count} 篇文章？\n将删除各自的整个文件夹及所有语言版本，不可恢复。',
+  'list.confirmBatchDelete': '确定删除选中的 {count} 篇文章？\n各自的整个文件夹及所有语言版本会移入回收站，可以稍后恢复。',
   'list.batchPartial': '成功 {ok} 篇，失败 {failed} 篇',
   'list.batchDeletedOk': '已删除 {count} 篇',
   'list.batchCategoryChanged': '已把 {count} 篇改为「{value}」',
@@ -64,6 +64,6 @@ export default {
   'list.toastUnpinned': '已取消置顶',
   'list.toastDraft': '已标记为草稿',
   'list.toastPublished': '已发布',
-  'list.confirmDelete': '确定删除文章「{title}」？\n将删除整个文件夹及其所有语言版本，不可恢复。',
+  'list.confirmDelete': '确定删除文章「{title}」？\n整个文件夹及其所有语言版本会移入回收站，可以稍后恢复。',
   'list.deleted': '已删除',
 } as const

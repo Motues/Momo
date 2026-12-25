@@ -1551,6 +1551,11 @@ body {
 .icon-btn.danger:hover { background: rgba(220, 38, 38, 0.09); color: var(--danger); }
 .icon-btn.danger:active { background: rgba(220, 38, 38, 0.12); color: var(--danger); }
 
+/* 顶栏回收站图标入口：当前页用主题色标记 */
+.icon-btn.header-trash { text-decoration: none; }
+.icon-btn.header-trash.active { color: var(--accent); background: var(--accent-soft); }
+.icon-btn.header-trash.active:hover { color: var(--accent-hover); background: var(--accent-soft); }
+
 /* 主题按钮（src/theme.ts）：图标跟当前选择走（跟随系统 / 浅色 / 深色） */
 .theme-ic {
   width: 18px;
@@ -3065,11 +3070,37 @@ button.media-thumb {
 
 .media-dialog .modal-title { margin-bottom: 12px; }
 
+/* 重命名弹窗：输入新文件名；被引用时在同一个弹窗里列出会同步改写的文件 */
+.media-rename-form .modal-field { margin-bottom: 8px; }
+.media-rename-form .input { width: 100%; }
+.media-rename-refs {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--bg-sub);
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.media-rename-refs-list {
+  margin-top: 5px;
+  max-height: 160px;
+  overflow: auto;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  word-break: break-all;
+}
+
 /* 在线视频弹窗：输入链接 + 说明 + 解析错误 */
 .video-dialog-form { display: grid; }
 .video-dialog-form .modal-field { margin-bottom: 8px; }
 .video-dialog-form .input { width: 100%; }
-.video-dialog-error {
+.video-dialog-error,
+.media-dialog-error {
   margin: 10px 0 0;
   color: var(--danger);
   font-size: 12px;
@@ -3884,4 +3915,275 @@ button.media-thumb {
   .memo-head-spacer { display: none; }
   .memo-dialog-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   .memo-editor-pane { border-right: none; border-bottom: 1px solid var(--border); }
+}
+
+/* ---------- 未保存保护 / 冲突 / 历史 / 回收站 / 校验 / 拖放 ---------- */
+.leave-overlay,
+.conflict-overlay {
+  z-index: 470;
+}
+
+.leave-modal,
+.conflict-modal {
+  max-width: 520px;
+  padding: 20px 22px 18px;
+  gap: 0;
+}
+
+.leave-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.leave-message {
+  margin: 8px 0 0;
+  color: var(--text-sub);
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.leave-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.conflict-body {
+  margin-top: 12px;
+}
+
+.conflict-preview {
+  max-height: 38vh;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--bg-sub);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.conflict-preview[hidden] {
+  display: none;
+}
+
+.info-error {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.info-error[hidden] {
+  display: none;
+}
+
+.cfg-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cfg-error[hidden] {
+  display: none;
+}
+
+.cfg-row.is-invalid .input,
+.cfg-row.is-invalid .cms-select-trigger {
+  border-color: var(--danger);
+}
+
+.editor-left,
+.memo-editor-pane {
+  position: relative;
+}
+
+.editor-drop-hint,
+.memo-drop-hint {
+  position: absolute;
+  inset: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0.94;
+}
+
+.editor-drop-hint[hidden],
+.memo-drop-hint[hidden],
+.media-tab[hidden] {
+  display: none;
+}
+
+.history-dialog {
+  width: min(460px, 100%);
+}
+
+.history-list {
+  display: grid;
+  gap: 8px;
+  max-height: 52vh;
+  overflow: auto;
+  margin-top: 4px;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--bg-sub);
+}
+
+.history-row-date {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-row-meta {
+  margin-top: 2px;
+  color: var(--text-sub);
+  font-size: 11px;
+}
+
+.trash-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.trash-head {
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.trash-head .panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.trash-head .panel-desc {
+  margin: 5px 0 0;
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.trash-list {
+  display: grid;
+}
+
+.trash-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.trash-row:last-child {
+  border-bottom: 0;
+}
+
+.trash-row-main {
+  min-width: 0;
+}
+
+.trash-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.trash-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.trash-row-path {
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-sub);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.trash-row-meta {
+  display: flex;
+  gap: 10px;
+  color: var(--text-sub);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.trash-row-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cover-upload-quality {
+  display: grid;
+  gap: 8px;
+}
+
+.cover-upload-quality-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cover-upload-quality-value {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.cover-upload-range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.memo-drop-hint {
+  inset: 42px 8px 8px;
+}
+
+@media (max-width: 776px) {
+  .trash-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .trash-row-actions {
+    justify-content: flex-start;
+  }
 }

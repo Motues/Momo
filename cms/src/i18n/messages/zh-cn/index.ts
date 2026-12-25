@@ -7,6 +7,7 @@ import editor from './editor'
 import config from './config'
 import mediaPicker from './mediaPicker'
 import newArticle from './newArticle'
+import recovery from './recovery'
 
 const zhCN = {
   ...common,
@@ -18,6 +19,7 @@ const zhCN = {
   ...config,
   ...mediaPicker,
   ...newArticle,
+  ...recovery,
 } as const
 
 export type Translation = typeof zhCN

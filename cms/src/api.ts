@@ -8,6 +8,9 @@ import type {
   ImageBedInput,
   ImageBedStatus,
   ImageBedUpload,
+  HistoryItem,
+  HistorySnapshot,
+  FileVersion,
   MediaEstimate,
   MediaList,
   MediaMoveResult,
@@ -22,9 +25,24 @@ import type {
   MemoUploadResult,
   OnlineVideoResult,
   PreviewResult,
+  SaveConflict,
+  SaveResult,
   Stats,
+  TrashItem,
 } from './types'
 import { getLocale, t } from './i18n'
+
+/** 携带 HTTP 状态与服务端响应体的错误，便于前端识别 409 冲突 / 422 字段校验 */
+export class ApiError extends Error {
+  status: number
+  data: Record<string, unknown>
+  constructor(message: string, status: number, data: Record<string, unknown>) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.data = data
+  }
+}
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -36,7 +54,11 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || t('common.api.requestFailed', { status: res.status }))
+    throw new ApiError(
+      (data as { error?: string }).error || t('common.api.requestFailed', { status: res.status }),
+      res.status,
+      (data || {}) as Record<string, unknown>,
+    )
   }
   return data as T
 }
@@ -55,6 +77,37 @@ export const api = {
     return req<{ articles: ArticleSummary[] }>(`/api/articles${qs ? '?' + qs : ''}`)
   },
 
+  // ---- 回收站 / 历史快照 ----
+  trashList() {
+    return req<{ items: TrashItem[] }>('/api/trash')
+  },
+
+  trashRestore(id: string) {
+    return req<{ ok: boolean; kind: string; originalPath: string }>('/api/trash/restore', {
+      method: 'POST',
+      body: JSON.stringify({ id }),
+    })
+  },
+
+  trashPurge(id: string) {
+    return req<{ ok: boolean }>('/api/trash', {
+      method: 'DELETE',
+      body: JSON.stringify({ id }),
+    })
+  },
+
+  historyList(kind: 'article' | 'memo', path: string, lang = '') {
+    const sp = new URLSearchParams({ kind, path })
+    if (lang) sp.set('lang', lang)
+    return req<{ items: HistoryItem[] }>(`/api/history?${sp.toString()}`)
+  },
+
+  historyItem(kind: 'article' | 'memo', path: string, lang: string, id: string) {
+    const sp = new URLSearchParams({ kind, path, id })
+    if (lang) sp.set('lang', lang)
+    return req<{ snapshot: HistorySnapshot }>(`/api/history/item?${sp.toString()}`)
+  },
+
   get(path: string) {
     return req<ArticleDetail>(`/api/articles/${encodePath(path)}`)
   },
@@ -63,8 +116,12 @@ export const api = {
     return req<{ path: string }>('/api/articles', { method: 'POST', body: JSON.stringify(body) })
   },
 
-  save(path: string, lang: string, body: { data: FrontmatterData; body: string }) {
-    return req<{ path: string }>(`/api/articles/${encodePath(path)}/${lang}`, {
+  save(
+    path: string,
+    lang: string,
+    body: { data: FrontmatterData; body: string; baseVersion?: FileVersion | null },
+  ) {
+    return req<SaveResult>(`/api/articles/${encodePath(path)}/${lang}`, {
       method: 'PUT',
       body: JSON.stringify(body),
     })
@@ -84,6 +141,8 @@ export const api = {
     scope?: 'memos'
     mode?: 'body' | 'full'
     uiLang?: string
+    /** 上次拿到的外壳指纹：相同则服务端只回增量 html，不回整份 doc */
+    style?: string
   }) {
     const res = await fetch('/api/preview', {
       method: 'POST',
@@ -97,11 +156,12 @@ export const api = {
     return (await res.json()) as PreviewResult
   },
 
-  upload(file: File, path: string) {
+  upload(file: File, path: string, quality = 82) {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('path', path)
-    return req<{ name: string; url: string }>('/api/upload', { method: 'POST', body: fd })
+    fd.append('quality', String(quality))
+    return req<{ name: string; url: string; size?: number; compressed?: boolean; quality?: number; duplicate?: boolean }>('/api/upload', { method: 'POST', body: fd })
   },
 
   // 在线视频：服务端识别平台 / 调用 AnyFetcher，返回可直接插入的嵌入地址或视频直链
@@ -171,9 +231,10 @@ export const api = {
     return req<MediaEstimate>('/api/media/estimate', { method: 'POST', body: fd })
   },
 
-  mediaRemove(scope: MediaScope, path: string) {
+  mediaRemove(scope: MediaScope, path: string, removeRefs = false) {
     const sp = new URLSearchParams({ scope, path })
-    return req<{ ok: boolean; path: string }>(`/api/media?${sp.toString()}`, { method: 'DELETE' })
+    if (removeRefs) sp.set('removeRefs', '1')
+    return req<{ ok: boolean; path: string; trashId?: string; rewritten?: string[] }>(`/api/media?${sp.toString()}`, { method: 'DELETE' })
   },
 
   mediaRename(scope: MediaScope, path: string, name: string) {
@@ -231,10 +292,10 @@ export const api = {
   },
 
   // ---- 批量操作 ----
-  batchUpdate(paths: string[], action: string, value?: string) {
+  batchUpdate(paths: string[], action: string, value?: string, langs?: string[]) {
     return req<BatchUpdateResult>('/api/batch/update', {
       method: 'POST',
-      body: JSON.stringify({ paths, action, value }),
+      body: JSON.stringify({ paths, action, value, langs }),
     })
   },
 

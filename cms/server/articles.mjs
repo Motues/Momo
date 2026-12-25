@@ -25,9 +25,13 @@ articles.get('/', async (c) => {
   if (draft === 'published') list = list.filter((a) => !a.draft)
   if (draft === 'drafts') list = list.filter((a) => a.draft)
   if (q) {
-    list = list.filter((a) =>
-      `${a.title} ${a.description} ${a.path} ${a.category}`.toLowerCase().includes(q),
-    )
+    list = list.filter((a) => {
+      const parts = [a.title, a.description, a.path, a.category]
+      for (const state of Object.values(a.langStates || {})) {
+        parts.push(state.title, state.description, state.category)
+      }
+      return parts.join(' ').toLowerCase().includes(q)
+    })
   }
   list.sort(
     (a, b) =>
@@ -69,7 +73,8 @@ articles.put('/*', async (c) => {
   const body = await c.req.json().catch(() => null)
   if (!body || typeof body !== 'object') return c.json({ error: '无效请求体' }, 400)
   const result = await saveArticle(path, lang, body)
-  if (result.error) return c.json(result, 400)
+  if (result.conflict) return c.json(result, 409)
+  if (result.error) return c.json(result, result.field ? 422 : 400)
   return c.json(result)
 })
 

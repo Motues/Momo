@@ -62,7 +62,9 @@ export default {
     }
 
     const title = flags.title ?? path.split('/').pop()
-    const today = new Date().toISOString().slice(0, 10)
+    const todayDate = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    const today = `${todayDate.getFullYear()}-${pad(todayDate.getMonth() + 1)}-${pad(todayDate.getDate())}`
     const frontmatter = [
       '---',
       `title: ${yaml(title)}`,

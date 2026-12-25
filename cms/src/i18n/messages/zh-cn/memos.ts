@@ -10,7 +10,7 @@ export default {
   'memos.empty': '还没有碎碎念，点右上角新建一条',
   'memos.edit': '编辑',
   'memos.words': '{count} 字',
-  'memos.deleteConfirm': '删除 {file}？此操作不可撤销。',
+  'memos.deleteConfirm': '删除 {file}？文件会移入回收站，可以稍后恢复。',
   'memos.deleted': '已删除',
   'memos.placeholder':
     '写点什么…\n\n支持基础 Markdown：**加粗**、*斜体*、[链接](https://)、图片、引用与代码块',

@@ -3,9 +3,19 @@ import matter from 'gray-matter'
 import { readdir, readFile, writeFile, mkdir, rm, stat } from 'node:fs/promises'
 import { join, dirname, basename, extname, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
+import { recordHistory } from './history-store.mjs'
+import { moveToTrash } from './trash.mjs'
+import {
+  validateArticleFields,
+  articleErrorText,
+  localDateString,
+  localDateTimeString,
+} from '../shared/article-validation.ts'
 
 // 博客内容根目录：cms/server/ -> ../../src/content/blog/
 export const BLOG_DIR = fileURLToPath(new URL('../../src/content/blog/', import.meta.url))
+const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 
 export const LANGS = ['zh-cn', 'en']
 
@@ -65,6 +75,11 @@ function forget(file) {
   parseCache.delete(file)
 }
 
+/** 外部（媒体批量改写等）改写文章文件后让解析缓存失效 */
+export function invalidateCacheFile(file) {
+  forget(file)
+}
+
 function forgetUnder(dir) {
   const prefix = dir.endsWith(sep) ? dir : dir + sep
   for (const key of [...parseCache.keys()]) {
@@ -102,7 +117,19 @@ async function walk(dir) {
 const pad2 = (n) => String(n).padStart(2, '0')
 
 function localDateTime(date) {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+  return localDateTimeString(date)
+}
+
+function todayLocal() {
+  return localDateString()
+}
+
+function sha256(text) {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+function versionOf(raw, st) {
+  return { hash: sha256(raw), mtimeMs: st.mtimeMs, size: st.size }
 }
 
 // 当前本地时间（到秒），用于 CMS 自动更新 updatedDate
@@ -179,9 +206,24 @@ async function collectArticleFiles() {
   return { byPath, all }
 }
 
-// 由 frontmatter 生成列表项
-function toSummary(path, langs, data) {
+function langSummary(data) {
   const d = data || {}
+  return {
+    title: d.title || '',
+    description: d.description || '',
+    category: d.category || '',
+    pubDate: dateStr(d.pubDate),
+    draft: d.draft ?? false,
+    pinTop: typeof d.pinTop === 'number' ? d.pinTop : 0,
+    private: !!d.password,
+  }
+}
+
+// 由 frontmatter 生成列表项；langStates 保留每种语言各自的发布状态 / 标题 / 日期
+function toSummary(path, langs, data, langData = {}) {
+  const d = data || {}
+  const langStates = {}
+  for (const lang of langs) langStates[lang] = langSummary(langData[lang] ?? d)
   return {
     path,
     langs,
@@ -192,21 +234,28 @@ function toSummary(path, langs, data) {
     draft: d.draft ?? false,
     pinTop: d.pinTop ?? 0,
     private: !!d.password,
+    langStates,
   }
 }
 
-// 扫描所有文章（每个文件夹 = 一篇逻辑文章）；列表只读基准语言的 frontmatter
+// 扫描所有文章（每个文件夹 = 一篇逻辑文章）；同时读每种语言的 frontmatter
 export async function scanArticles() {
   const { byPath } = await collectArticleFiles()
   const paths = [...byPath.keys()]
-  const parsed = await mapLimit(paths, READ_CONCURRENCY, (path) => {
-    const { files } = byPath.get(path)
-    return loadParsed(files[baseLangOf(files).baseLang])
-  })
-  return paths.map((path, i) => {
+  const parsed = await mapLimit(paths, READ_CONCURRENCY, async (path) => {
     const { files } = byPath.get(path)
     const { langs } = baseLangOf(files)
-    return toSummary(path, langs, parsed[i]?.data)
+    const entries = await Promise.all(
+      langs.map(async (lang) => [lang, await loadParsed(files[lang])]),
+    )
+    return { langs, byLang: Object.fromEntries(entries) }
+  })
+  return paths.map((path, i) => {
+    const { langs, byLang } = parsed[i]
+    const baseLang = langs.includes('zh-cn') ? 'zh-cn' : langs[0]
+    const langData = {}
+    for (const lang of langs) langData[lang] = byLang[lang]?.data
+    return toSummary(path, langs, byLang[baseLang]?.data, langData)
   })
 }
 
@@ -217,15 +266,74 @@ export async function readArticle(path) {
   const dir = blogPath(rel)
   const loaded = await Promise.all(
     LANGS.map(async (lang) => {
-      const raw = await readFile(join(dir, `${lang}.md`), 'utf-8').catch(() => null)
-      if (raw === null) return null
+      const file = join(dir, `${lang}.md`)
+      const [raw, info] = await Promise.all([
+        readFile(file, 'utf-8').catch(() => null),
+        stat(file).catch(() => null),
+      ])
+      if (raw === null || !info?.isFile()) return null
       const { data, content } = matter(raw)
-      return [lang, { content, data: normalizeData(data) }]
+      return [lang, { content, data: normalizeData(data), version: versionOf(raw, info) }]
     }),
   )
   const files = Object.fromEntries(loaded.filter(Boolean))
   if (Object.keys(files).length === 0) return null
   return { path: rel, files }
+}
+
+// 全局 slugId 归属：slugId -> 使用它的文章路径列表（同一篇文章的多个语言版本合并）
+async function collectSlugOwners() {
+  const { byPath } = await collectArticleFiles()
+  const jobs = []
+  for (const [path, { files }] of byPath) {
+    for (const [lang, file] of Object.entries(files)) jobs.push({ path, lang, file })
+  }
+  const parsed = await mapLimit(jobs, READ_CONCURRENCY, (job) => loadParsed(job.file))
+  const owners = new Map()
+  jobs.forEach((job, i) => {
+    const slug = parsed[i]?.data?.slugId
+    if (typeof slug !== 'string' || !slug.trim()) return
+    const key = slug.trim()
+    if (!owners.has(key)) owners.set(key, new Set())
+    owners.get(key).add(job.path)
+  })
+  const out = {}
+  for (const [slug, paths] of owners) out[slug] = [...paths]
+  return out
+}
+
+async function articleImageExists(image, rel) {
+  const raw = typeof image === 'string' ? image.trim() : ''
+  if (!raw || /^(https?:|data:image\/)/i.test(raw)) return true
+  const file = raw.startsWith('/')
+    ? join(PUBLIC_DIR, ...raw.replace(/^\/+/, '').split('/'))
+    : join(blogPath(rel), ...raw.replace(/^\.\//, '').split('/'))
+  return stat(file).then((st) => st.isFile()).catch(() => false)
+}
+
+async function readCurrent(file) {
+  const [raw, info] = await Promise.all([
+    readFile(file, 'utf-8').catch(() => null),
+    stat(file).catch(() => null),
+  ])
+  if (raw === null || !info?.isFile()) return { raw: null, version: null }
+  return { raw, version: versionOf(raw, info) }
+}
+
+function conflictPayload(rel, lang, current) {
+  if (current.raw === null) return { conflict: true, error: '文件已在外部被删除', current: null, path: rel, lang }
+  const parsed = matter(current.raw)
+  return {
+    conflict: true,
+    error: '文件已在外部被修改',
+    current: {
+      content: parsed.content,
+      data: normalizeData(parsed.data),
+      version: current.version,
+    },
+    path: rel,
+    lang,
+  }
 }
 
 // 保存文章；文件夹位置以路径为准，slugId 通常只是元数据（如评论 postSlug，形如 momo/xxx）
@@ -241,15 +349,38 @@ export async function saveArticle(path, lang, payload) {
   if (!newRel) return { error: '无效的 slugId' }
   data.slugId = newRel
 
-  // 当前文件已有的 slugId，用于判断是否真的改了 slugId
-  const raw = await readFile(join(blogPath(rel), `${lang}.md`), 'utf-8').catch(() => null)
-  const oldSlug = raw ? String(matter(raw).data?.slugId ?? '') : ''
+  const currentFile = join(blogPath(rel), `${lang}.md`)
+  const current = await readCurrent(currentFile)
+
+  // 外部修改检测：请求带基线版本时，与磁盘当前内容哈希比对；不一致就返回 409 让用户选择
+  if (Object.prototype.hasOwnProperty.call(payload, 'baseVersion')) {
+    const base = payload.baseVersion
+    const baseHash = base && typeof base === 'object' ? base.hash : base
+    const diskHash = current.version?.hash ?? null
+    if ((baseHash || null) !== diskHash) return conflictPayload(rel, lang, current)
+  }
+
+  const slugOwners = await collectSlugOwners()
+  const errors = validateArticleFields(data, { existingSlugIds: slugOwners, currentPath: rel })
+  if (errors.length) {
+    const first = errors[0]
+    return { error: articleErrorText(first), field: first.field, code: first.code, errors }
+  }
+  if (!(await articleImageExists(data.image, rel))) {
+    const err = { field: 'image', code: 'imageNotFound' }
+    return { error: articleErrorText(err), ...err }
+  }
+
+  const oldSlug = current.raw ? String(matter(current.raw).data?.slugId ?? '') : ''
 
   const writeOne = async (p, l, d, body) => {
     const file = join(blogPath(p), `${l}.md`)
     await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, matter.stringify(body || '', d), 'utf-8')
+    const text = matter.stringify(body || '', d)
+    await writeFile(file, text, 'utf-8')
     forget(file)
+    const st = await stat(file).catch(() => null)
+    return st ? versionOf(text, st) : null
   }
 
   // 仅当 slugId 与当前文件夹路径一致（CMS 创建的文章，slugId == 路径）且确实被修改时，
@@ -259,27 +390,31 @@ export async function saveArticle(path, lang, payload) {
     const exists = await stat(blogPath(newRel)).then((s) => s.isDirectory()).catch(() => false)
     if (exists) return { error: `目标路径已存在: ${newRel}` }
 
-    // 移动所有语言版本，并更新其 slugId
+    // 移动所有语言版本，并更新其 slugId；旧版本先写入历史记录
     const oldDir = blogPath(rel)
     for (const l of LANGS) {
-      try {
-        const r = await readFile(join(oldDir, `${l}.md`), 'utf-8')
-        const { data: d } = matter(r)
-        d.slugId = newRel
-        await writeOne(newRel, l, d, matter(r).content)
-      } catch {
-        /* 该语言版本不存在 */
-      }
+      const oldFile = join(oldDir, `${l}.md`)
+      const raw = await readFile(oldFile, 'utf-8').catch(() => null)
+      if (raw === null) continue
+      await recordHistory({ kind: 'article', path: rel, lang: l, content: raw }).catch(() => null)
+      // 新路径下的历史入口也能看到改名前的版本
+      await recordHistory({ kind: 'article', path: newRel, lang: l, content: raw }).catch(() => null)
+      const { data: d, content } = matter(raw)
+      d.slugId = newRel
+      await writeOne(newRel, l, d, content)
     }
     await rm(oldDir, { recursive: true, force: true })
     forgetUnder(oldDir)
     // 最后写入本次保存的内容（覆盖上面同语言的文件）
-    await writeOne(newRel, lang, data, payload.body)
-    return { path: newRel, moved: true }
+    const version = await writeOne(newRel, lang, data, payload.body)
+    return { path: newRel, moved: true, version }
   }
 
-  await writeOne(rel, lang, data, payload.body)
-  return { path: rel }
+  if (current.raw !== null) {
+    await recordHistory({ kind: 'article', path: rel, lang, content: current.raw }).catch(() => null)
+  }
+  const version = await writeOne(rel, lang, data, payload.body)
+  return { path: rel, version }
 }
 
 // 新建文章（创建文件夹 + 模板文件）；title / category 由新建弹窗传入，缺省时标题取路径最后一段
@@ -296,7 +431,7 @@ export async function createArticle(path, lang, fields = {}) {
   const category = typeof fields.category === 'string' ? fields.category.trim() : ''
   const data = normalizeData({
     title: title || rel.split('/').pop(),
-    pubDate: new Date().toISOString().slice(0, 10),
+    pubDate: todayLocal(),
     description: '',
     image: '',
     draft: true,
@@ -304,6 +439,12 @@ export async function createArticle(path, lang, fields = {}) {
     category,
     pinTop: 0,
   })
+  const slugOwners = await collectSlugOwners()
+  const errors = validateArticleFields(data, { existingSlugIds: slugOwners, currentPath: rel })
+  if (errors.length) {
+    const first = errors[0]
+    return { error: articleErrorText(first), field: first.field, code: first.code, errors }
+  }
   await mkdir(dir, { recursive: true })
   const file = join(dir, `${lang}.md`)
   await writeFile(file, matter.stringify('', data), 'utf-8')
@@ -318,9 +459,14 @@ export async function deleteArticle(path) {
   const dir = blogPath(rel)
   const st = await stat(dir).then((s) => s).catch(() => null)
   if (!st?.isDirectory()) return { error: '文章不存在' }
-  await rm(dir, { recursive: true, force: true })
+  let trashed
+  try {
+    trashed = await moveToTrash({ kind: 'article', absPath: dir, displayPath: rel })
+  } catch (e) {
+    return { error: e?.message || '删除失败' }
+  }
   forgetUnder(dir)
-  return { ok: true }
+  return { ok: true, trashId: trashed.id }
 }
 
 // 统计分类
@@ -353,7 +499,9 @@ export async function overviewStats() {
 
   for (const [path, { files }] of byPath) {
     const { langs, baseLang } = baseLangOf(files)
-    const summary = toSummary(path, langs, byFile.get(files[baseLang])?.data)
+    const langData = {}
+    for (const lang of langs) langData[lang] = byFile.get(files[lang])?.data
+    const summary = toSummary(path, langs, byFile.get(files[baseLang])?.data, langData)
     list.push(summary)
     if (summary.draft) drafts++
     if (summary.pinTop) pinned++

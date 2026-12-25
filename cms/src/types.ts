@@ -26,11 +26,37 @@ export interface ArticleSummary {
   pinTop: number
   /** 是否设置了访问密码（只暴露布尔值，不把密码带到列表接口） */
   private?: boolean
+  /** 每种语言各自的标题 / 发布日期 / 草稿 / 置顶状态 */
+  langStates?: Record<string, ArticleLangState>
+}
+
+export interface ArticleLangState {
+  title: string
+  description: string
+  category: string
+  pubDate: string
+  draft: boolean
+  pinTop: number
+  private?: boolean
+}
+
+/** 文件版本：保存时作为基线带回服务端，用于检测外部修改 */
+export interface FileVersion {
+  hash: string
+  mtimeMs?: number
+  size?: number
 }
 
 export interface ArticleDetail {
   path: string
-  files: Record<string, { content: string; data: FrontmatterData }>
+  files: Record<string, { content: string; data: FrontmatterData; version?: FileVersion }>
+}
+
+/** 保存返回的新文件版本 */
+export interface SaveResult {
+  path: string
+  moved?: boolean
+  version?: FileVersion | null
 }
 
 export interface MetaInfo {
@@ -78,7 +104,7 @@ export interface FriendLinkItem {
 }
 
 // ---- 媒体库（server/media.mjs）----
-export type MediaScope = 'blog' | 'public'
+export type MediaScope = 'blog' | 'public' | 'memos'
 /** 媒体库分组顺序：blog = 博客顺序（置顶 → 发布日期倒序），id = 文章路径字母序 */
 export type MediaOrder = 'blog' | 'id'
 /** 媒体类型：文章目录只放图片，视频统一放在 public（默认 public/videos） */
@@ -136,6 +162,8 @@ export interface MediaUploadResult extends MediaItem {
   duplicate?: MediaItem
   /** 本次使用的压缩质量（10-100） */
   quality?: number
+  /** 移动 / 重命名时同步改写的文章文件 */
+  rewritten?: string[]
 }
 
 /** 上传前的压缩预估（/api/media/estimate，不写盘） */
@@ -168,6 +196,8 @@ export interface MediaUnused {
 
 export interface MediaMoveResult extends MediaItem {
   movedFrom: { scope: MediaScope; path: string }
+  /** 本次同步改写的文章文件（相对 src/content） */
+  rewritten?: string[]
 }
 
 // ---- 在线视频（server/video.mjs）----
@@ -294,7 +324,8 @@ export interface PreviewImageGroup {
 
 export interface PreviewResult {
   // 完整文档：首次加载与「文档外壳变了」时写进 iframe 的 srcdoc
-  doc: string
+  // 增量请求（携带相同 style 指纹）时服务端不再回传
+  doc?: string
   // 正文 HTML：外壳没变时打补丁进现有文档（不重建、不闪）
   html: string
   // 文档外壳（样式 / 字体 / 主题脚本）的指纹，变了才需要重建
@@ -334,4 +365,45 @@ export interface MemoUploadResult {
   markdown: string
   size?: number
   compressed?: boolean
+}
+
+// ---- 回收站与历史快照 ----
+export interface TrashItem {
+  id: string
+  kind: 'article' | 'media' | 'memo' | string
+  scope: string
+  originalPath: string
+  name: string
+  isDirectory: boolean
+  deletedAt: string
+  size: number | null
+}
+
+export interface HistoryItem {
+  id: string
+  savedAt: string
+  size: number
+}
+
+export interface HistorySnapshot {
+  id: string
+  savedAt: string
+  kind: string
+  path: string
+  lang: string
+  content: string
+  /** 文章快照解析出的 frontmatter 与正文 */
+  data?: FrontmatterData
+  body?: string
+  /** 碎碎念快照解析出的日期与正文 */
+  date?: string
+}
+
+/** 保存时发现磁盘文件已被外部修改（HTTP 409） */
+export interface SaveConflict {
+  conflict: true
+  error: string
+  path: string
+  lang: string
+  current: { content: string; data: FrontmatterData; version: FileVersion } | null
 }

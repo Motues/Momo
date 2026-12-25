@@ -22,6 +22,8 @@ export function relativeAssetPath(fromDir: string, toPath: string) {
 // fromArticleDir 用于「从当前文章导入」：图片属于别的文章时也能算出正确的相对路径
 export function mediaRef(item: MediaItem, scope: MediaScope, fromArticleDir?: string | null) {
   if (scope === 'public') return `/${item.path}`
+  // 碎碎念图片统一放在 src/content/memos/images/，文章里按 ./images/xxx.png 引用
+  if (scope === 'memos') return `./images/${item.path}`
   const base = fromArticleDir ?? item.articleDir
   if (!base) return `./${item.path}`
   const rel = relativeAssetPath(base, item.path)

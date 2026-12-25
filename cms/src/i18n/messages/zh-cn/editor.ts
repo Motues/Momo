@@ -123,7 +123,7 @@ export default {
   'editor.autosaved': '已自动保存 {time}',
   'editor.privateNeedsPassword': '私密文章需要填写访问密码',
   'editor.saved': '已保存',
-  'editor.deleteConfirm': '确定删除文章「{title}」？\n将删除整个文件夹及其所有语言版本，不可恢复。',
+  'editor.deleteConfirm': '确定删除文章「{title}」？\n整个文件夹及其所有语言版本会移入回收站，可以稍后恢复。',
   'editor.deleted': '已删除',
   'editor.blogNotReady': '博客 dev 还没就绪：pnpm cms 会自动拉起，稍等几秒再点',
   'editor.folderOpened': '已打开文件夹 {dir}',

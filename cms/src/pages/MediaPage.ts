@@ -31,6 +31,7 @@ import {
   stripExt,
 } from '../media-shared'
 import { pageHeader } from './header'
+import { memosEditable } from '../memo-status'
 
 interface MediaState {
   scope: MediaScope
@@ -152,8 +153,11 @@ export async function renderMedia(root: HTMLElement) {
 
   const tabBlog = el('button', { class: 'media-tab active', type: 'button', 'aria-selected': 'true' }, [t('media.tabBlog')])
   const tabPublic = el('button', { class: 'media-tab', type: 'button', 'aria-selected': 'false' }, [t('media.tabPublic')])
+  const tabMemos = el('button', { class: 'media-tab', type: 'button', 'aria-selected': 'false' }, [t('media.tabMemos')])
+  tabMemos.hidden = !memosEditable()
   tabBlog.addEventListener('click', () => setScope('blog'))
   tabPublic.addEventListener('click', () => setScope('public'))
+  tabMemos.addEventListener('click', () => setScope('memos'))
 
   const searchInput = el('input', {
     class: 'input input-search',
@@ -231,7 +235,7 @@ export async function renderMedia(root: HTMLElement) {
 
   const main = el('main', { class: 'cms-main media-main' }, [
     el('div', { class: 'cms-toolbar' }, [
-      el('div', { class: 'media-tabs', role: 'tablist' }, [tabBlog, tabPublic]),
+      el('div', { class: 'media-tabs', role: 'tablist' }, [tabBlog, tabPublic, tabMemos]),
       searchInput,
       orderToggle,
       batchToggle,
@@ -291,8 +295,11 @@ export async function renderMedia(root: HTMLElement) {
     countEl.textContent = ''
     tabBlog.classList.toggle('active', scope === 'blog')
     tabPublic.classList.toggle('active', scope === 'public')
+    tabMemos.classList.toggle('active', scope === 'memos')
     tabBlog.setAttribute('aria-selected', String(scope === 'blog'))
     tabPublic.setAttribute('aria-selected', String(scope === 'public'))
+    tabMemos.setAttribute('aria-selected', String(scope === 'memos'))
+    tabMemos.hidden = !memosEditable()
     syncOrderUi()
     updateBatchUi()
     void load()
@@ -374,12 +381,38 @@ export async function renderMedia(root: HTMLElement) {
     const paths = [...state.selected]
     if (!paths.length) return
     if (!window.confirm(t('media.confirmDeleteSelected', { count: paths.length }))) return
+    const refMap = new Map<string, string[]>()
+    for (const path of paths) {
+      try {
+        const res = await api.mediaRefs(state.scope, path)
+        if (res.refs.length) refMap.set(path, res.refs)
+      } catch {
+        /* 引用查询失败不阻塞删除确认 */
+      }
+    }
+    if (refMap.size) {
+      const summary = [...refMap.entries()]
+        .map(([path, refs]) => `${path}: ${refs.join(', ')}`)
+        .join('\n')
+      const total = [...refMap.values()].reduce((sum, refs) => sum + refs.length, 0)
+      if (
+        !window.confirm(
+          t('media.deleteRefsConfirm', {
+            path: paths.join(', '),
+            count: total,
+            refs: summary,
+          }),
+        )
+      ) {
+        return
+      }
+    }
     const failed: string[] = []
     const failedPaths = new Set<string>()
     let ok = 0
     for (const path of paths) {
       try {
-        await api.mediaRemove(state.scope, path)
+        await api.mediaRemove(state.scope, path, refMap.has(path))
         ok++
       } catch (e) {
         failed.push(t('media.itemError', { path, error: (e as Error).message }))
@@ -479,7 +512,11 @@ export async function renderMedia(root: HTMLElement) {
 
     for (const group of list.groups) {
       const label = group.dir === '.'
-        ? (state.scope === 'blog' ? t('media.uncategorized') : t('media.rootDir'))
+        ? (state.scope === 'blog'
+            ? t('media.uncategorized')
+            : state.scope === 'memos'
+              ? t('media.memosImagesDir')
+              : t('media.rootDir'))
         : group.dir
       const cards = el('div', { class: 'media-grid' }, group.items.map(mediaCard))
       const head = el('div', { class: 'media-group-head' }, [
@@ -510,7 +547,9 @@ export async function renderMedia(root: HTMLElement) {
     }
     emptyEl.textContent = state.scope === 'blog'
       ? t('media.emptyBlog')
-      : t('media.emptyPublic')
+      : state.scope === 'memos'
+        ? t('media.memosEmpty')
+        : t('media.emptyPublic')
     pruneSelection()
     updateBatchUi()
   }
@@ -557,10 +596,21 @@ export async function renderMedia(root: HTMLElement) {
   // ---------------- 单张操作 ----------------
 
   async function removeItem(item: MediaItem) {
-    if (!window.confirm(t('media.confirmDeleteItem', { kind: item.kind === 'video' ? t('media.kindVideo') : t('media.kindImage'), path: item.path }))) return
+    let refs: string[] = []
     try {
-      await api.mediaRemove(state.scope, item.path)
+      refs = (await api.mediaRefs(state.scope, item.path)).refs
+    } catch {
+      /* 查询失败按无引用处理，服务端仍会二次拦截 */
+    }
+    const kind = item.kind === 'video' ? t('media.kindVideo') : t('media.kindImage')
+    const message = refs.length
+      ? t('media.deleteRefsConfirm', { path: item.path, count: refs.length, refs: refs.join('\n') })
+      : t('media.confirmDeleteItem', { kind, path: item.path })
+    if (!window.confirm(message)) return
+    try {
+      const res = await api.mediaRemove(state.scope, item.path, refs.length > 0)
       toast(t('media.deleted'))
+      if (res.rewritten?.length) toast(t('media.rewriteDone', { count: res.rewritten.length }))
       await load()
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -569,17 +619,108 @@ export async function renderMedia(root: HTMLElement) {
 
   async function renameItem(item: MediaItem) {
     const kind = item.kind === 'video' ? t('media.renameVideoKind') : t('media.renameImageKind')
-    const next = window.prompt(t('media.renamePrompt', { kind }), item.name)
-    if (next === null) return
-    const name = next.trim()
-    if (!name || name === item.name) return
+    let refs: string[] = []
     try {
-      const res = await api.mediaRename(state.scope, item.path, name)
-      toast(t('media.renamed', { name: res.name }))
-      await load()
-    } catch (e) {
-      toast((e as Error).message, 'error')
+      refs = (await api.mediaRefs(state.scope, item.path)).refs
+    } catch {
+      /* ignore */
     }
+
+    const returnFocus = document.activeElement as HTMLElement | null
+    const input = el('input', {
+      class: 'input',
+      id: 'media-rename-input',
+      type: 'text',
+      value: item.name,
+      autocomplete: 'off',
+      spellcheck: false,
+      'aria-label': t('media.renameFieldLabel'),
+    }) as HTMLInputElement
+    const error = el('p', { class: 'media-dialog-error', role: 'alert', hidden: true })
+    const submit = el('button', { class: 'btn btn-primary', type: 'submit' }, [t('media.rename')])
+    const cancel = el('button', { class: 'btn', type: 'button', onclick: () => close() }, [t('common.cancel')])
+    const refsBox = refs.length
+      ? el('div', { class: 'media-rename-refs' }, [
+          el('div', {}, [t('media.renameRefsNotice', { path: item.path, count: refs.length })]),
+          el('div', { class: 'media-rename-refs-list' }, refs.map((ref) => el('div', {}, [ref]))),
+        ])
+      : null
+    const form = el(
+      'form',
+      { class: 'media-rename-form', id: 'media-rename-form' },
+      [
+        el('label', { class: 'modal-field', for: 'media-rename-input' }, [
+          t('media.renameFieldLabel'),
+          input,
+        ]),
+        refsBox,
+        error,
+        el('div', { class: 'modal-actions' }, [cancel, submit]),
+      ],
+    )
+
+    let busy = false
+    const { overlay, close } = createOverlay(
+      'media-rename',
+      () => {
+        if (returnFocus?.isConnected) returnFocus.focus()
+      },
+      () => !busy,
+    )
+
+    function setBusy(next: boolean) {
+      busy = next
+      input.disabled = next
+      submit.disabled = next
+      cancel.disabled = next
+      submit.textContent = next ? t('media.renaming') : t('media.rename')
+    }
+
+    function setError(message: string) {
+      error.textContent = message
+      error.hidden = !message
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      if (busy) return
+      const name = input.value.trim()
+      if (!name) {
+        setError(t('media.renameEmpty'))
+        input.focus()
+        return
+      }
+      if (name === item.name) {
+        close()
+        return
+      }
+      setError('')
+      setBusy(true)
+      try {
+        const res = await api.mediaRename(state.scope, item.path, name)
+        setBusy(false)
+        close(true)
+        toast(t('media.renamed', { name: res.name }))
+        if (res.rewritten?.length) toast(t('media.rewriteDone', { count: res.rewritten.length }))
+        await load()
+      } catch (e) {
+        setBusy(false)
+        setError((e as Error).message || t('media.renameFailed'))
+        input.focus()
+      }
+    })
+
+    overlay.append(
+      el('div', { class: 'media-dialog media-dialog-sm' }, [
+        el('h2', { class: 'modal-title' }, [t('media.renamePrompt', { kind })]),
+        el('div', { class: 'media-dialog-path' }, [item.path]),
+        form,
+      ]),
+    )
+    root.append(overlay)
+    input.focus()
+    const dot = item.name.lastIndexOf('.')
+    input.setSelectionRange(0, dot > 0 ? dot : item.name.length)
   }
 
   function replaceItem(item: MediaItem) {
@@ -724,6 +865,8 @@ export async function renderMedia(root: HTMLElement) {
     const isVideo = item.kind === 'video'
     let targetScope: MediaScope = isVideo ? 'public' : state.scope
     let targetDirValue = ''
+    let refList: string[] = []
+    if (targetScope === 'memos') targetScope = 'public'
 
     const targetSelect: SelectControl = createSelect({
       id: 'move-target',
@@ -799,7 +942,7 @@ export async function renderMedia(root: HTMLElement) {
           targetHint,
         ]),
         el('div', { class: 'media-move-warning' }, [
-          t('media.moveWarning'),
+          t('media.moveAutoRewrite'),
         ]),
         refsHint,
         el('div', { class: 'modal-actions' }, [
@@ -812,9 +955,10 @@ export async function renderMedia(root: HTMLElement) {
 
     api.mediaRefs(state.scope, item.path)
       .then((res) => {
+        refList = res.refs
         const kind = isVideo ? t('media.kindVideo') : t('media.kindImage')
         refsHint.textContent = res.refs.length
-          ? t('media.refsUsedForMove', { kind, count: res.refs.length, refs: res.refs.join(t('media.listSeparator')) })
+          ? `${t('media.refsUsedForMove', { kind, count: res.refs.length, refs: res.refs.join(t('media.listSeparator')) })}\n${t('media.refsWillRewrite', { count: res.refs.length })}`
           : t('media.refsNoneForMove', { kind })
       })
       .catch(() => {
@@ -829,6 +973,18 @@ export async function renderMedia(root: HTMLElement) {
         toast(t('media.chooseTargetArticle'), 'error')
         return
       }
+      if (
+        refList.length &&
+        !window.confirm(
+          t('media.moveRefsConfirm', {
+            path: item.path,
+            count: refList.length,
+            refs: refList.join('\n'),
+          }),
+        )
+      ) {
+        return
+      }
       moveBtn.disabled = true
       try {
         const res = await api.mediaMove({
@@ -838,6 +994,7 @@ export async function renderMedia(root: HTMLElement) {
           targetDir: dir,
         })
         toast(t('media.movedTo', { path: (targetScope === 'public' ? 'public/' : '') + res.path }))
+        if (res.rewritten?.length) toast(t('media.rewriteDone', { count: res.rewritten.length }))
         close()
         await load()
       } catch (e) {
@@ -1233,6 +1390,8 @@ export async function renderMedia(root: HTMLElement) {
 
     const blogTab = el('button', { class: 'media-tab', type: 'button' }, [t('media.uploadBlogTab')])
     const publicTab = el('button', { class: 'media-tab', type: 'button' }, ['public'])
+    const memoTab = el('button', { class: 'media-tab', type: 'button' }, [t('media.tabMemos')])
+    memoTab.hidden = !memosEditable()
     const hostTab = el('button', {
       class: 'media-tab',
       type: 'button',
@@ -1266,6 +1425,10 @@ export async function renderMedia(root: HTMLElement) {
         return
       }
       hostSetupBtn.hidden = true
+      if (targetScope === 'memos') {
+        targetHint.textContent = t('media.uploadMemoHint')
+        return
+      }
       const dir = finalDir()
       const base = targetScope === 'blog' ? 'src/content/blog/' : 'public/'
       targetHint.textContent = dir
@@ -1279,6 +1442,7 @@ export async function renderMedia(root: HTMLElement) {
       const list = state.list
       blogTab.classList.toggle('active', targetScope === 'blog')
       publicTab.classList.toggle('active', targetScope === 'public')
+      memoTab.classList.toggle('active', targetScope === 'memos')
       hostTab.classList.toggle('active', targetScope === 'imagebed')
       targetSelect.disabled = uploading || targetScope === 'imagebed'
       if (targetScope === 'imagebed') {
@@ -1286,6 +1450,13 @@ export async function renderMedia(root: HTMLElement) {
           [{ value: '', label: state.host?.configured ? state.host.label : t('media.imagebedNotConfigured') }],
           '',
         )
+        targetDirValue = ''
+        syncTargetHint()
+        syncFooter()
+        return
+      }
+      if (targetScope === 'memos') {
+        targetSelect.setOptions([{ value: '', label: t('media.memosImagesDir') }], '')
         targetDirValue = ''
         syncTargetHint()
         syncFooter()
@@ -1320,6 +1491,11 @@ export async function renderMedia(root: HTMLElement) {
     publicTab.addEventListener('click', () => {
       if (uploading) return
       targetScope = 'public'
+      syncTargets()
+    })
+    memoTab.addEventListener('click', () => {
+      if (uploading) return
+      targetScope = 'memos'
       syncTargets()
     })
     hostTab.addEventListener('click', () => {
@@ -1560,7 +1736,7 @@ export async function renderMedia(root: HTMLElement) {
       }
       // 视频只放在 public：首次加入视频时自动切到 public/videos（用户此前已经选了 public 子目录则尊重原选择）
       if (addedVideo && !hadQueue) {
-        if (targetScope === 'blog' || targetScope === 'imagebed') {
+        if (targetScope === 'blog' || targetScope === 'imagebed' || targetScope === 'memos') {
           targetScope = 'public'
           syncTargets('videos')
         } else if (targetScope === 'public' && !targetDirValue) {
@@ -1765,7 +1941,7 @@ export async function renderMedia(root: HTMLElement) {
               ? t('media.uploadCountFiles', { count: pending.length })
               : t('media.uploadCountImages', { count: pending.length })
           : t('common.upload')
-      const videoBlocked = videoCount > 0 && (targetScope === 'blog' || targetScope === 'imagebed')
+      const videoBlocked = videoCount > 0 && (targetScope === 'blog' || targetScope === 'imagebed' || targetScope === 'memos')
       submitBtn.disabled =
         uploading ||
         pending.length === 0 ||
@@ -1774,6 +1950,7 @@ export async function renderMedia(root: HTMLElement) {
         videoBlocked
       blogTab.disabled = uploading || videoCount > 0
       publicTab.disabled = uploading
+      memoTab.disabled = uploading || videoCount > 0
       hostTab.disabled = uploading || videoCount > 0
       targetSelect.disabled = uploading || targetScope === 'imagebed'
       qualityInput.disabled = uploading
@@ -1794,6 +1971,10 @@ export async function renderMedia(root: HTMLElement) {
       const pending = queue.filter((q) => q.status === 'pending')
       if (!pending.length) return
       if (scopeAtStart === 'blog' && pending.some((q) => q.kind === 'video')) {
+        toast(t('media.videoPublicOnly'), 'error')
+        return
+      }
+      if (scopeAtStart === 'memos' && pending.some((q) => q.kind === 'video')) {
         toast(t('media.videoPublicOnly'), 'error')
         return
       }
@@ -1875,7 +2056,7 @@ export async function renderMedia(root: HTMLElement) {
         el('div', { class: 'media-upload-target' }, [
           el('label', { class: 'modal-field' }, [
             t('media.uploadTo'),
-            el('div', { class: 'media-tabs' }, [blogTab, publicTab, hostTab]),
+            el('div', { class: 'media-tabs' }, [blogTab, publicTab, memoTab, hostTab]),
           ]),
           el('div', { class: 'media-upload-target-select' }, [targetSelect]),
           targetHint,

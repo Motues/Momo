@@ -46,7 +46,7 @@ function detectLocale(): Locale {
 
 let current: Locale = detectLocale()
 const listeners = new Set<(locale: Locale) => void>()
-const guards = new Set<() => boolean>()
+const guards = new Set<() => boolean | Promise<boolean>>()
 
 if (typeof document !== 'undefined') document.documentElement.lang = current
 
@@ -70,21 +70,36 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
   })
 }
 
-/** 切换语言：先过一遍“未保存改动”的守卫，任一返回 false 就取消切换 */
-export function setLocale(locale: Locale): boolean {
+/** 切换语言：先过一遍“未保存改动”的守卫（可异步弹窗），任一返回 false 就取消切换。
+ *  没有守卫或守卫同步通过时同步生效并返回 boolean，方便按钮立即刷新。 */
+export function setLocale(locale: Locale): boolean | Promise<boolean> {
   if (!isLocale(locale) || locale === current) return false
-  for (const guard of guards) {
-    if (!guard()) return false
+  const apply = () => {
+    current = locale
+    try {
+      localStorage.setItem(STORAGE_KEY, locale)
+    } catch {
+      // 存不了就只在本次会话生效
+    }
+    if (typeof document !== 'undefined') document.documentElement.lang = locale
+    for (const fn of listeners) fn(locale)
+    return true
   }
-  current = locale
-  try {
-    localStorage.setItem(STORAGE_KEY, locale)
-  } catch {
-    // 存不了就只在本次会话生效
+  const guardList = [...guards]
+  for (let i = 0; i < guardList.length; i++) {
+    const result = guardList[i]()
+    if (result === false) return false
+    if (result && typeof (result as Promise<boolean>).then === 'function') {
+      return (async () => {
+        if (!(await result)) return false
+        for (let j = i + 1; j < guardList.length; j++) {
+          if (!(await guardList[j]())) return false
+        }
+        return apply()
+      })()
+    }
   }
-  if (typeof document !== 'undefined') document.documentElement.lang = locale
-  for (const fn of listeners) fn(locale)
-  return true
+  return apply()
 }
 
 /** 语言变化时重绘页面（由 main.ts 订阅） */
@@ -94,7 +109,7 @@ export function onLocaleChange(fn: (locale: Locale) => void): () => void {
 }
 
 /** 注册切换语言前的守卫（编辑器 / 配置页有未保存改动时拦下切换） */
-export function onBeforeLocaleChange(fn: () => boolean): () => void {
+export function onBeforeLocaleChange(fn: () => boolean | Promise<boolean>): () => void {
   guards.add(fn)
   return () => guards.delete(fn)
 }
@@ -115,9 +130,23 @@ export function createLanguageButton(): HTMLButtonElement {
     btn.title = tip
     btn.setAttribute('aria-label', tip)
   }
+  let switching = false
   btn.addEventListener('click', () => {
-    setLocale(nextLocale().id)
-    sync()
+    if (switching) return
+    switching = true
+    const result = setLocale(nextLocale().id)
+    if (result instanceof Promise) {
+      void result
+        .then((ok) => {
+          if (ok) sync()
+        })
+        .finally(() => {
+          switching = false
+        })
+    } else {
+      if (result) sync()
+      switching = false
+    }
   })
   sync()
   return btn

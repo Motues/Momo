@@ -12,7 +12,7 @@ const en: Record<keyof typeof zh, string> = {
   'memos.empty': 'No memos yet. Click the top-right button to create one.',
   'memos.edit': 'Edit',
   'memos.words': 'Words: {count}',
-  'memos.deleteConfirm': 'Delete {file}? This cannot be undone.',
+  'memos.deleteConfirm': 'Delete {file}? The file goes to the recycle bin and can be restored later.',
   'memos.deleted': 'Deleted',
   'memos.placeholder':
     'Write something…\n\nBasic Markdown supported: **bold**, *italic*, [link](https://), images, quotes and code blocks',

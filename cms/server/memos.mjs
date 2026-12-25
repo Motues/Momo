@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url'
 
 import { readConfig } from './config-file.mjs'
 import { safeRel } from './store.mjs'
-import { prepareImage, safeName } from './media.mjs'
+import { ingestImage, normalizeQuality } from './ingest.mjs'
+import { recordHistory } from './history-store.mjs'
+import { moveToTrash } from './trash.mjs'
 
 // cms/server/ -> 仓库根 -> src/content/memos/
 export const MEMO_DIR = fileURLToPath(new URL('../../src/content/memos/', import.meta.url))
@@ -91,17 +93,6 @@ async function nextMemoFile(date, exclude = '') {
     if (!(await exists(join(MEMO_DIR, name)))) return name
   }
   throw new Error('同一天的碎碎念太多了')
-}
-
-async function uniqueImageName(dir, name) {
-  const ext = extname(name)
-  const stem = basename(name, ext)
-  let candidate = name
-  for (let i = 1; i < 1000; i++) {
-    if (!(await exists(join(dir, candidate)))) return candidate
-    candidate = `${stem}-${i}${ext}`
-  }
-  return `${stem}-${Date.now()}${ext}`
 }
 
 // ---------- 配置开关 ----------
@@ -198,6 +189,8 @@ async function updateMemo(file, { date, content }) {
   const parsed = matter(raw)
   const data = { ...parsed.data, date: day }
 
+  await recordHistory({ kind: 'memo', path: name, content: raw }).catch(() => null)
+
   // 日期变了就跟着改文件名（自定义文件名保持不动，只更新 frontmatter）
   let target = name
   const match = FILE_DATE_RE.exec(name)
@@ -218,8 +211,13 @@ async function deleteMemo(file) {
   if (!name) return { error: '无效的碎碎念文件名' }
   const abs = join(MEMO_DIR, name)
   if (!(await exists(abs))) return { error: '碎碎念不存在' }
-  await unlink(abs)
-  return { ok: true }
+  let trashed
+  try {
+    trashed = await moveToTrash({ kind: 'memo', absPath: abs, scope: 'memos', displayPath: name })
+  } catch (e) {
+    return { error: e?.message || '删除碎碎念失败' }
+  }
+  return { ok: true, trashId: trashed.id }
 }
 
 // ---------- 路由 ----------
@@ -259,24 +257,23 @@ memos.post('/upload', async (c) => {
   if (typeof File === 'undefined' || !(file instanceof File)) {
     return c.json({ error: '缺少文件字段 file' }, 400)
   }
-  if (file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
-
-  const name = safeName(file.name)
-  if (!name) {
-    return c.json({ error: '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片' }, 400)
-  }
-
   const original = Buffer.from(await file.arrayBuffer())
-  const prepared = await prepareImage(original, extname(name))
-  await mkdir(MEMO_IMAGES_DIR, { recursive: true })
-  const finalName = await uniqueImageName(MEMO_IMAGES_DIR, name)
-  await writeFile(join(MEMO_IMAGES_DIR, finalName), prepared.data)
+  const prepared = await ingestImage({
+    data: original,
+    filename: file.name || 'image.png',
+    quality: normalizeQuality(form['quality']),
+    dir: MEMO_IMAGES_DIR,
+    dedupeDirs: [MEMO_IMAGES_DIR],
+    maxSize: MAX_UPLOAD,
+  })
+  if (prepared.error) return c.json({ error: prepared.error }, 400)
+  const finalName = prepared.name
 
   return c.json({
     name: finalName,
     url: `./images/${finalName}`,
     markdown: `![${basename(finalName, extname(finalName))}](./images/${finalName})`,
-    size: prepared.data.length,
+    size: prepared.size,
     compressed: prepared.compressed,
   })
 })

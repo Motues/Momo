@@ -8,6 +8,7 @@ import editor from './editor'
 import config from './config'
 import mediaPicker from './mediaPicker'
 import newArticle from './newArticle'
+import recovery from './recovery'
 
 const en: Record<keyof Translation, string> = {
   ...common,
@@ -19,6 +20,7 @@ const en: Record<keyof Translation, string> = {
   ...config,
   ...mediaPicker,
   ...newArticle,
+  ...recovery,
 }
 
 export default en

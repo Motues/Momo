@@ -3,22 +3,37 @@
 import { Hono } from 'hono'
 import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile, mkdir, stat, unlink, rename } from 'node:fs/promises'
-import { join, dirname, basename, extname, resolve, sep } from 'node:path'
+import { join, dirname, basename, extname, resolve, sep, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BLOG_DIR, safeRel, scanArticles } from './store.mjs'
+import { BLOG_DIR, safeRel, scanArticles, invalidateCacheFile } from './store.mjs'
 import { getImageBedStatus, saveImageBedConfig, uploadToImageBed } from './imagebed.mjs'
 import { serveFile } from './serve-file.mjs'
+import { moveToTrash } from './trash.mjs'
+import {
+  IMAGE_EXTS,
+  QUALITY,
+  MAX_IMAGE_UPLOAD,
+  normalizeQuality,
+  prepareImage,
+  prepareImageUpload,
+  compressible,
+  sanitizeImageName,
+  uniqueName,
+  sha256,
+  hasSharp,
+} from './ingest.mjs'
 
 export const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
+const MEMO_DIR = fileURLToPath(new URL('../../src/content/memos/', import.meta.url))
+const MEMO_IMAGES_DIR = join(MEMO_DIR, 'images')
 // 引用扫描范围：文章 / 页面文案、组件、样式与根目录配置（构建期真正会读到图片的地方）
 const ROOT_DIR = fileURLToPath(new URL('../../', import.meta.url))
 const SRC_DIR = fileURLToPath(new URL('../../src/', import.meta.url))
 const CONTENT_DIR = fileURLToPath(new URL('../../src/content/', import.meta.url))
 const ROOT_CONFIG_FILES = ['astro.config.mjs', 'ec.config.mjs']
 
-const MEDIA_ROOTS = { blog: BLOG_DIR, public: PUBLIC_DIR }
+const MEDIA_ROOTS = { blog: BLOG_DIR, public: PUBLIC_DIR, memos: MEMO_IMAGES_DIR }
 
-const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.ico'])
 const VIDEO_EXTS = new Set(['.mp4', '.m4v', '.webm', '.ogv', '.mov'])
 const MEDIA_EXTS = new Set([...IMAGE_EXTS, ...VIDEO_EXTS])
 const IGNORED_DIRS = new Set([
@@ -41,27 +56,19 @@ const MIME = {
 }
 
 const MAX_FILES = 2000
-const MAX_UPLOAD = 20 * 1024 * 1024 // 20MB
+const MAX_UPLOAD = MAX_IMAGE_UPLOAD // 20MB
 const MAX_VIDEO_UPLOAD = 512 * 1024 * 1024 // 512MB，视频原样保存不压缩
-const LONG_EDGE = 2400
-const QUALITY = 82
 const IO_CONCURRENCY = 8
 // 媒体库分组顺序：default 与文章列表一致（置顶 → 发布日期倒序），id 按文章路径字母序
 const ORDER_DEFAULT = 'blog'
 const ORDERS = new Set(['blog', 'id'])
 
-// sharp 是原生依赖，加载失败时退化：上传不压缩、宽高走文件头解析
-let sharp = null
-try {
-  sharp = (await import('sharp')).default
-} catch {
-  sharp = null
-}
+const sharp = hasSharp()
 
 // ---------- 通用小工具 ----------
 
 function normalizeScope(value) {
-  return value === 'blog' || value === 'public' ? value : null
+  return value === 'blog' || value === 'public' || value === 'memos' ? value : null
 }
 
 function relOf(root, abs) {
@@ -397,7 +404,9 @@ async function listMedia(scope, q, order = ORDER_DEFAULT) {
   // 即使某个目录还没有图片（例如刚建好文章）也要能作为上传目标出现
   const uploadDirs = scope === 'blog'
     ? [...new Set([...articleDirs, ...dirs])].filter((dir) => dir !== '').sort((a, b) => a.localeCompare(b))
-    : [...new Set([...dirs, 'videos'])].sort((a, b) => a.localeCompare(b))
+    : scope === 'memos'
+      ? []
+      : [...new Set([...dirs, 'videos'])].sort((a, b) => a.localeCompare(b))
 
   return {
     scope,
@@ -413,56 +422,6 @@ async function listMedia(scope, q, order = ORDER_DEFAULT) {
 
 // ---------- 上传：压缩 + 去重 ----------
 
-function compressible(ext) {
-  return ['.png', '.jpg', '.jpeg', '.webp', '.avif'].includes(ext)
-}
-
-// 压缩质量：10-100，非法值回落默认 82
-function normalizeQuality(raw) {
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return QUALITY
-  return Math.min(100, Math.max(10, Math.round(n)))
-}
-
-// 长边 > 2400 等比缩小；jpeg / webp / avif 按 quality 重编码，PNG 用调色板压缩（100 = 无损），
-// SVG / GIF 原样保存。force：替换图片时即使重编码变大也要按目标格式写出。
-async function prepareImage(buf, ext, { force = false, quality = QUALITY } = {}) {
-  if (!sharp || !compressible(ext)) return { data: buf, compressed: false, width: null, height: null }
-  const q = normalizeQuality(quality)
-  try {
-    const meta = await sharp(buf).metadata()
-    const longEdge = Math.max(meta.width || 0, meta.height || 0)
-    let pipe = sharp(buf)
-    if (longEdge > LONG_EDGE) {
-      pipe = pipe.resize({ width: LONG_EDGE, height: LONG_EDGE, fit: 'inside', withoutEnlargement: true })
-    }
-    if (ext === '.png') {
-      pipe = q < 100
-        ? pipe.png({ compressionLevel: 9, palette: true, quality: q })
-        : pipe.png({ compressionLevel: 9 })
-    } else if (ext === '.jpg' || ext === '.jpeg') pipe = pipe.jpeg({ quality: q, mozjpeg: true })
-    else if (ext === '.webp') pipe = pipe.webp({ quality: q })
-    // AVIF 的 quality 刻度比 JPEG 更「高」：同样 82 会明显更大，按比例折算（82 → 60）
-    else if (ext === '.avif') pipe = pipe.avif({ quality: Math.max(1, Math.round(q * 0.73)) })
-    else return { data: buf, compressed: false, width: meta.width ?? null, height: meta.height ?? null }
-
-    const out = await pipe.toBuffer()
-    // 没有缩图、重编码反而变大时保留原图（PNG 重编码偶尔会这样）
-    if (!force && out.length >= buf.length && longEdge <= LONG_EDGE) {
-      return { data: buf, compressed: false, width: meta.width ?? null, height: meta.height ?? null }
-    }
-    const outMeta = await sharp(out).metadata().catch(() => ({}))
-    return {
-      data: out,
-      compressed: out.length !== buf.length,
-      width: outMeta.width ?? meta.width ?? null,
-      height: outMeta.height ?? meta.height ?? null,
-    }
-  } catch {
-    return { data: buf, compressed: false, width: null, height: null }
-  }
-}
-
 // 只保留安全字符：沿用原名，非法字符换成连字符；扩展名必须在允许集合内
 function sanitizeName(raw, allowed) {
   const base = basename(String(raw || 'media').replace(/\\/g, '/'))
@@ -477,26 +436,13 @@ function sanitizeName(raw, allowed) {
   return `${safe}${ext}`
 }
 
-// 图片上传（封面 / 碎碎念沿用）：只接受图片扩展名
 function safeName(raw) {
-  return sanitizeName(raw, IMAGE_EXTS)
+  return sanitizeImageName(raw)
 }
 
 // 媒体库上传 / 估算：scope=public 时同时接受视频；blog 仅图片
 function safeMediaName(raw, scope = 'public') {
   return sanitizeName(raw, scope === 'public' ? MEDIA_EXTS : IMAGE_EXTS)
-}
-
-async function uniqueName(dir, name) {
-  const ext = extname(name)
-  const stem = basename(name, ext)
-  let candidate = name
-  for (let i = 1; i < 1000; i++) {
-    const exists = await stat(join(dir, candidate)).then(() => true).catch(() => false)
-    if (!exists) return candidate
-    candidate = `${stem}-${i}${ext}`
-  }
-  return `${stem}-${Date.now()}${ext}`
 }
 
 const hashCache = new Map() // absPath -> { key, hash }
@@ -663,6 +609,132 @@ async function findReferences(scope, rel) {
   return refs.sort()
 }
 
+
+// 媒体移动 / 重命名后的引用改写：只改 src/content 下的 Markdown / MDX 文本文件，
+// 覆盖 Markdown 图片与链接、引用式链接、frontmatter image、HTML src/href/poster 与 CSS url()。
+const CONTENT_MD_EXTS = new Set(['.md', '.mdx'])
+
+async function contentMarkdownFiles() {
+  return (await collectTextFiles(CONTENT_DIR)).filter((file) =>
+    CONTENT_MD_EXTS.has(extname(file).toLowerCase()),
+  )
+}
+
+function publicPathFor(absTarget) {
+  const base = resolve(PUBLIC_DIR)
+  const target = resolve(absTarget)
+  if (target === base || target.startsWith(base + sep)) {
+    return '/' + target.slice(base.length + 1).replace(/\\/g, '/')
+  }
+  return null
+}
+
+function refForTarget(absTarget, fromDir) {
+  const pub = publicPathFor(absTarget)
+  if (pub !== null) return pub
+  const rel = relative(fromDir, resolve(absTarget)).replace(/\\/g, '/')
+  if (!rel) return '.'
+  return rel.startsWith('.') ? rel : './' + rel
+}
+
+const MD_LINK_RE = /(!?\[[^\]]*\]\(\s*)(?:<([^>\s]+)>|([^\s)]+))((?:\s+["'][^"']*["'])?\s*\))/g
+const MD_DEF_RE = /^(\s*\[[^\]]+\]:\s*)(\S+)(.*)$/gm
+const ATTR_REF_RE = /(\b(?:src|href|poster)\s*=\s*["'])([^"']+)(["'])/gi
+const CSS_REF_RE = /(url\(\s*["']?)([^"')]+)(["']?\s*\))/gi
+const FM_IMAGE_RE = /^(\s*image\s*:\s*["']?)([^"'\r\n#]+?)(["']?)\s*$/gm
+
+function rewriteTextRefs(text, oldAbs, newAbs, fromDir) {
+  const matches = (token) => {
+    const abs = resolveImageRef(token, fromDir)
+    return abs !== null && samePath(abs, oldAbs)
+  }
+  const next = (token) => refForTarget(newAbs, fromDir)
+  let out = text
+  out = out.replace(MD_LINK_RE, (match, head, angle, plain, tail) => {
+    const token = angle ?? plain
+    if (!matches(token)) return match
+    const value = next(token)
+    return head + (angle || /\s/.test(value) ? `<${value}>` : value) + tail
+  })
+  out = out.replace(MD_DEF_RE, (match, head, token, rest) => {
+    if (!matches(token)) return match
+    return head + next(token) + rest
+  })
+  out = out.replace(ATTR_REF_RE, (match, head, token, tail) => {
+    if (!matches(token)) return match
+    return head + next(token) + tail
+  })
+  out = out.replace(CSS_REF_RE, (match, head, token, tail) => {
+    if (!matches(token)) return match
+    return head + next(token) + tail
+  })
+  out = out.replace(FM_IMAGE_RE, (match, head, token, tail) => {
+    if (!matches(token)) return match
+    return head + next(token) + tail
+  })
+  out = out.replace(MEDIA_TOKEN, (token) => {
+    if (!matches(token)) return token
+    return next(token)
+  })
+  return out
+}
+
+function removeTextRefs(text, targetAbs, fromDir) {
+  const matches = (token) => {
+    const abs = resolveImageRef(token, fromDir)
+    return abs !== null && samePath(abs, targetAbs)
+  }
+  let out = text
+  out = out.replace(MD_LINK_RE, (match, head, angle, plain, tail) => {
+    const token = angle ?? plain
+    if (!matches(token)) return match
+    if (match.startsWith('!')) return ''
+    const label = /^!?\[([^\]]*)\]/.exec(match)
+    return label ? label[1] : ''
+  })
+  out = out.replace(MD_DEF_RE, (match, head, token, rest) => (matches(token) ? '' : match))
+  out = out.replace(ATTR_REF_RE, (match, head, token, tail) => (matches(token) ? '' : match))
+  out = out.replace(CSS_REF_RE, (match, head, token, tail) => (matches(token) ? '' : match))
+  out = out.replace(FM_IMAGE_RE, (match, head, token, tail) => {
+    if (!matches(token)) return match
+    const indent = /^\s*/.exec(match)?.[0] || ''
+    return `${indent}image: ""`
+  })
+  return out
+}
+
+async function rewriteAllReferences(oldAbs, newAbs, transform) {
+  if (samePath(oldAbs, newAbs)) return []
+  const rewritten = []
+  for (const file of await contentMarkdownFiles()) {
+    const text = await readTextCached(file)
+    if (!text) continue
+    const fromDir = dirname(file)
+    const nextText = transform(text, fromDir)
+    if (nextText === text) continue
+    await writeFile(file, nextText, 'utf-8')
+    textCache.delete(file)
+    invalidateCacheFile(file)
+    rewritten.push(file.slice(CONTENT_DIR.length).replace(/\\/g, '/'))
+  }
+  return rewritten.sort()
+}
+
+async function rewriteReferences(oldAbs, newAbs) {
+  return rewriteAllReferences(oldAbs, newAbs, (text, fromDir) =>
+    rewriteTextRefs(text, oldAbs, newAbs, fromDir),
+  )
+}
+
+async function removeReferences(targetAbs) {
+  return rewriteAllReferences(
+    targetAbs,
+    resolve(targetAbs, '__removed__'),
+    (text, fromDir) => removeTextRefs(text, targetAbs, fromDir),
+  )
+}
+
+
 // 未被任何文本引用的图片（按体积从大到小），供前端确认后批量删除
 async function listUnused(scope) {
   const { root, files, articleDirs } = await scanScope(scope)
@@ -689,7 +761,7 @@ const media = new Hono()
 // GET /api/media?scope=blog|public&q=&order=blog|id
 media.get('/', async (c) => {
   const scope = normalizeScope(c.req.query('scope'))
-  if (!scope) return c.json({ error: 'scope 只能是 blog 或 public' }, 400)
+  if (!scope) return c.json({ error: 'scope 只能是 blog、public 或 memos' }, 400)
   const q = (c.req.query('q') || '').trim()
   const order = c.req.query('order') || ORDER_DEFAULT
   return c.json(await listMedia(scope, q, order))
@@ -719,7 +791,7 @@ media.post('/upload', async (c) => {
     return c.json({ error: '缺少文件字段 file' }, 400)
   }
   const scope = normalizeScope(form['scope'])
-  if (!scope) return c.json({ error: 'scope 只能是 blog 或 public' }, 400)
+  if (!scope) return c.json({ error: 'scope 只能是 blog、public 或 memos' }, 400)
 
   const rawDir = String(form['dir'] || '').trim().replace(/^\/+|\/+$/g, '')
   const dir = rawDir ? safeRel(rawDir) : ''
@@ -752,16 +824,17 @@ media.post('/upload', async (c) => {
   const video = isVideoName(name)
   const quality = video ? undefined : normalizeQuality(form['quality'])
   const prepared = video
-    ? { data: original, compressed: false, width: null, height: null }
-    : await prepareImage(original, extname(name), { quality })
-  const hash = createHash('sha256').update(prepared.data).digest('hex')
+    ? { data: original, compressed: false, width: null, height: null, name, hash: sha256(original), size: original.length }
+    : await prepareImageUpload({ data: original, filename: file.name, quality })
+  if (prepared.error) return c.json({ error: prepared.error }, 400)
+  const hash = prepared.hash
   const duplicate = await findByHash(scope, hash, prepared.data.length)
   if (duplicate) {
     return c.json({ ...duplicate, duplicate, compressed: prepared.compressed, ...(video ? {} : { quality }) })
   }
 
   await mkdir(target, { recursive: true })
-  const finalName = await uniqueName(target, name)
+  const finalName = await uniqueName(target, prepared.name)
   const abs = join(target, finalName)
   await writeFile(abs, prepared.data)
   hashCache.delete(abs)
@@ -935,7 +1008,8 @@ media.post('/move', async (c) => {
     if (articleDir !== null) articleDirs.add(articleDir)
   }
   const item = await toItem(targetScope, dstRoot, dstAbs, articleDirs)
-  return c.json({ ...item, movedFrom: { scope, path: rel } })
+  const rewritten = await rewriteReferences(srcAbs, dstAbs).catch(() => [])
+  return c.json({ ...item, movedFrom: { scope, path: rel }, rewritten })
 })
 
 // ---------- 图床（第三方 / 自部署） ----------
@@ -963,19 +1037,22 @@ media.post('/host/upload', async (c) => {
   if (typeof File === 'undefined' || !(file instanceof File)) {
     return c.json({ error: '缺少文件字段 file' }, 400)
   }
-  if (file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
-
-  const name = safeName(file.name)
-  if (!name) return c.json({ error: '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片' }, 400)
-
-  const ext = extname(name).toLowerCase()
-  const quality = normalizeQuality(form['quality'])
   const original = Buffer.from(await file.arrayBuffer())
-  // 与本地图片一样先按质量滑杆压缩，图床只负责存
-  const prepared = await prepareImage(original, ext, { quality })
+  // 与本地图片共用校验 / 压缩 / 命名规则，图床只负责存
+  const prepared = await prepareImageUpload({
+    data: original,
+    filename: file.name,
+    quality: normalizeQuality(form['quality']),
+  })
+  if (prepared.error) return c.json({ error: prepared.error }, 400)
   try {
-    const uploaded = await uploadToImageBed({ data: prepared.data, name, mime: MIME[ext] })
-    return c.json({ ...uploaded, size: prepared.data.length, compressed: prepared.compressed, quality })
+    const uploaded = await uploadToImageBed({ data: prepared.data, name: prepared.name, mime: MIME[prepared.ext] })
+    return c.json({
+      ...uploaded,
+      size: prepared.size,
+      compressed: prepared.compressed,
+      quality: prepared.quality,
+    })
   } catch (error) {
     return c.json({ error: error?.message || '上传到图床失败' }, 502)
   }
@@ -992,11 +1069,11 @@ media.get('/refs', async (c) => {
 // GET /api/media/unused?scope= —— 扫描未被任何文本引用的图片
 media.get('/unused', async (c) => {
   const scope = normalizeScope(c.req.query('scope'))
-  if (!scope) return c.json({ error: 'scope 只能是 blog 或 public' }, 400)
+  if (!scope) return c.json({ error: 'scope 只能是 blog、public 或 memos' }, 400)
   return c.json(await listUnused(scope))
 })
 
-// DELETE /api/media?scope=&path= —— 删除单个图片 / 视频
+// DELETE /api/media?scope=&path=&removeRefs=1 —— 删除单个图片 / 视频（移入回收站）
 media.delete('/', async (c) => {
   const scope = normalizeScope(c.req.query('scope'))
   const rel = safeRel(c.req.query('path') || '')
@@ -1005,10 +1082,22 @@ media.delete('/', async (c) => {
   if (!abs) return c.json({ error: '无效的媒体路径' }, 400)
   const st = await stat(abs).catch(() => null)
   if (!st?.isFile()) return c.json({ error: '媒体文件不存在' }, 404)
-  await unlink(abs)
+
+  const refs = await findReferences(scope, rel)
+  const removeRefs = c.req.query('removeRefs') === '1'
+  if (refs.length && !removeRefs) {
+    return c.json({ error: '媒体仍被文章引用', refs, requireConfirm: true }, 409)
+  }
+  const rewritten = refs.length ? await removeReferences(abs).catch(() => []) : []
+  let trashed
+  try {
+    trashed = await moveToTrash({ kind: 'media', absPath: abs, scope, displayPath: rel })
+  } catch (error) {
+    return c.json({ error: error?.message || '删除媒体失败' }, 500)
+  }
   hashCache.delete(abs)
   metaCache.delete(abs)
-  return c.json({ ok: true, path: rel })
+  return c.json({ ok: true, path: rel, trashId: trashed.id, rewritten })
 })
 
 // PATCH /api/media  { scope, path, name } —— 重命名（同目录内）
@@ -1031,6 +1120,7 @@ media.patch('/', async (c) => {
   }
 
   let next = abs
+  const rewritten = []
   if (basename(abs) !== name) {
     const dir = dirname(abs)
     const finalName = await uniqueName(dir, name)
@@ -1038,6 +1128,7 @@ media.patch('/', async (c) => {
     await rename(abs, next)
     hashCache.delete(abs)
     metaCache.delete(abs)
+    rewritten.push(...(await rewriteReferences(abs, next).catch(() => [])))
   }
 
   const articleDirs = new Set()
@@ -1046,7 +1137,7 @@ media.patch('/', async (c) => {
     if (articleDir !== null) articleDirs.add(articleDir)
   }
   const item = await toItem(scope, MEDIA_ROOTS[scope], next, articleDirs)
-  return c.json(item)
+  return c.json({ ...item, rewritten })
 })
 
 export { media, listMedia, prepareImage, safeName, altNameOf, headerSize, jpegSize }

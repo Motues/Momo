@@ -127,6 +127,20 @@ if (langBtn.textContent !== '中') throw new Error(`FAIL: 语言按钮应显示�
 if (app.querySelector('.cms-header-right')?.lastElementChild !== langBtn) {
   throw new Error('FAIL: 语言切换按钮应位于顶栏最右侧')
 }
+const headerTheme = app.querySelector('.theme-btn')
+const headerTrash = app.querySelector('.header-trash')
+if (!headerTrash || headerTrash.getAttribute('href') !== '#/trash') {
+  throw new Error('FAIL: 顶栏缺少回收站图标入口')
+}
+if (app.querySelector('.cms-nav a[href="#/trash"]')) {
+  throw new Error('FAIL: 回收站不应再占用导航文字入口')
+}
+if (headerTheme?.previousElementSibling !== headerTrash || headerTheme?.nextElementSibling !== langBtn) {
+  throw new Error('FAIL: 顶栏图标顺序应为 回收站 → 主题 → 语言')
+}
+if (app.querySelector('.cms-header-right .theme-btn + .header-sep')) {
+  throw new Error('FAIL: 主题与语言按钮之间不应有分隔线')
+}
 langBtn.click()
 if (window.localStorage.getItem('cms-locale') !== 'en') {
   throw new Error('FAIL: 点击语言按钮后未切换到英文')
@@ -143,6 +157,14 @@ await render(renderList)
 if (!app.textContent.includes('文章列表')) throw new Error('FAIL: 切回中文后导航未恢复')
 if (app.querySelector('.lang-btn')?.textContent !== '中') {
   throw new Error('FAIL: 切回中文后语言按钮未显示当前语言「中」')
+}
+const firstLangBadge = await waitFor(() => app.querySelector('.badge-lang'), 8000)
+if (!firstLangBadge) throw new Error('FAIL: 列表页缺少语言徽章')
+if (!/^(zh-cn|en)$/.test(firstLangBadge.textContent)) {
+  throw new Error('FAIL: 语言徽章应只显示语言，不再附带逐语言状态: ' + firstLangBadge.textContent)
+}
+if (document.getElementById('list-lang-scope')) {
+  throw new Error('FAIL: 列表筛选不应再出现操作语言范围选择器')
 }
 btnNew = document.getElementById('btn-new')
 console.log('PASS: 中英文切换生效并持久化')
@@ -467,6 +489,20 @@ for (const label of ['复制 Markdown', '复制 alt', '替换图片', '移动到
 app.querySelector('.media-lightbox-close').click()
 await sleep(100)
 if (app.querySelector('.media-lightbox')) throw new Error('FAIL: 大图详情未关闭')
+// 重命名打开站内自定义弹窗（不是浏览器 prompt），取消后不留下遮罩 / 详情层
+app.querySelector('.media-card .media-thumb').click()
+if (!(await waitFor(() => app.querySelector('.media-lightbox'), 5000))) throw new Error('FAIL: 大图详情未再次打开')
+const renameBtn = [...app.querySelectorAll('.media-detail-actions .btn')].find((b) => b.textContent === '重命名')
+if (!renameBtn) throw new Error('FAIL: 详情缺少重命名操作')
+renameBtn.click()
+const renameDialog = await waitFor(() => app.querySelector('.media-rename'), 5000)
+if (!renameDialog) throw new Error('FAIL: 重命名未打开自定义弹窗')
+const renameInput = renameDialog.querySelector('#media-rename-input')
+if (!renameInput || !renameInput.value) throw new Error('FAIL: 重命名弹窗缺少预填文件名的输入框')
+renameDialog.querySelector('.modal-actions .btn').click()
+await sleep(100)
+if (app.querySelector('.media-rename')) throw new Error('FAIL: 取消后重命名弹窗未关闭')
+if (app.querySelector('.media-lightbox')) throw new Error('FAIL: 重命名弹窗关闭后不应残留大图详情层')
 console.log('PASS: 媒体库多选开关、详情操作与大图开关正常')
 
 // ---------- 10.1 媒体库：分组顺序可在「博客顺序 / ID 顺序」之间切换 ----------

@@ -11,6 +11,7 @@ import { loadMemoStatus } from '../memo-status'
 import { toast } from '../ui'
 import { cmsSwitch } from '../switch'
 import { onBeforeLocaleChange, t } from '../i18n'
+import { clearActiveLeaveGuard, confirmUnsaved, setActiveLeaveGuard, type LeaveGuard } from '../leave-guard'
 
 // ---------------- 表单描述 ----------------
 
@@ -21,7 +22,7 @@ interface ShowCondition {
   equals: string
 }
 
-interface FieldDef {
+export interface FieldDef {
   path: (string | number)[]
   label: string
   // 缺省为单行文本输入
@@ -41,6 +42,13 @@ interface FieldDef {
   group?: string
   // 仅当这些字段等于指定值时才显示（可传数组表示同时满足，例如 memos.options 需要 memos 启用且 provider 为 memos-api）
   showWhen?: ShowCondition | ShowCondition[]
+  // 数字字段约束：范围 / 步长（integer 同时要求整数）
+  min?: number
+  max?: number
+  step?: number
+  integer?: boolean
+  // 文本字段正则（需要时使用）
+  pattern?: string
 }
 
 interface SectionDef {
@@ -110,7 +118,7 @@ const COVER_PAGES = [
   { key: 'memos', label: () => t('config.coverPageMemos') },
 ]
 
-function buildSections(values: ConfigValues): SectionDef[] {
+export function buildSections(values: ConfigValues): SectionDef[] {
   const langs: string[] = Array.isArray(values?.i18nConfig?.supportedLanguages)
     ? values.i18nConfig.supportedLanguages
     : []
@@ -167,7 +175,7 @@ function buildSections(values: ConfigValues): SectionDef[] {
           hint: t('config.siteLogoTextHint'),
           showWhen: { path: ['siteConfig', 'logo', 'enable'], equals: 'true' },
         },
-        { path: ['siteConfig', 'pageSize'], label: t('config.sitePageSizeLabel'), type: 'number', hint: t('config.sitePageSizeHint') },
+        { path: ['siteConfig', 'pageSize'], label: t('config.sitePageSizeLabel'), type: 'number', min: 1, max: 500, step: 1, integer: true, hint: t('config.sitePageSizeHint') },
       ],
     },
     {
@@ -184,7 +192,7 @@ function buildSections(values: ConfigValues): SectionDef[] {
         { path: ['profileConfig', 'name'], label: t('config.profileNameLabel') },
         { path: ['profileConfig', 'description'], label: t('config.profileDescriptionLabel'), wide: true },
         { path: ['profileConfig', 'indexPage'], label: t('config.profileIndexPageLabel'), mono: true, wide: true },
-        { path: ['profileConfig', 'startYear'], label: t('config.profileStartYearLabel'), type: 'number', hint: t('config.profileStartYearHint') },
+        { path: ['profileConfig', 'startYear'], label: t('config.profileStartYearLabel'), type: 'number', min: 1970, max: 9999, step: 1, integer: true, hint: t('config.profileStartYearHint') },
       ],
     },
     {
@@ -217,6 +225,10 @@ function buildSections(values: ConfigValues): SectionDef[] {
           path: ['siteConfig', 'theme', 'imageCollage', 'maxColumns'],
           label: t('config.themeCollageMaxColumnsLabel'),
           type: 'number',
+          min: 2,
+          max: 6,
+          step: 1,
+          integer: true,
           group: t('config.themeGroupCollage'),
           hint: t('config.themeCollageMaxColumnsHint'),
           showWhen: [
@@ -239,6 +251,10 @@ function buildSections(values: ConfigValues): SectionDef[] {
           path: ['siteConfig', 'theme', 'imageCollage', 'stack', 'desktopSides'],
           label: t('config.themeStackDesktopSidesLabel'),
           type: 'number',
+          min: 0,
+          max: 3,
+          step: 1,
+          integer: true,
           group: t('config.themeGroupCollage'),
           hint: t('config.themeStackDesktopSidesHint'),
           showWhen: [
@@ -250,6 +266,10 @@ function buildSections(values: ConfigValues): SectionDef[] {
           path: ['siteConfig', 'theme', 'imageCollage', 'stack', 'mobileSides'],
           label: t('config.themeStackMobileSidesLabel'),
           type: 'number',
+          min: 0,
+          max: 2,
+          step: 1,
+          integer: true,
           group: t('config.themeGroupCollage'),
           hint: t('config.themeStackMobileSidesHint'),
           showWhen: [
@@ -309,6 +329,9 @@ function buildSections(values: ConfigValues): SectionDef[] {
           path: ['siteConfig', 'theme', 'photoCover', 'mask'],
           label: t('config.themePhotoCoverMaskLabel'),
           type: 'number',
+          min: 0,
+          max: 1,
+          step: 0.05,
           group: t('config.themeGroupPhotoCover'),
           hint: t('config.themePhotoCoverMaskHint'),
           showWhen: { path: ['siteConfig', 'theme', 'photoCover', 'enable'], equals: 'true' },
@@ -351,6 +374,10 @@ function buildSections(values: ConfigValues): SectionDef[] {
           path: ['siteConfig', 'theme', 'overlayScrollbars', 'size'],
           label: t('config.themeScrollbarsSizeLabel'),
           type: 'number',
+          min: 1,
+          max: 32,
+          step: 1,
+          integer: true,
           group: t('config.themeGroupScrollbars'),
           hint: t('config.themeScrollbarsSizeHint'),
           showWhen: { path: ['siteConfig', 'theme', 'overlayScrollbars', 'enable'], equals: 'true' },
@@ -367,6 +394,10 @@ function buildSections(values: ConfigValues): SectionDef[] {
           path: ['siteConfig', 'toc', 'depth'],
           label: t('config.pageTocDepthLabel'),
           type: 'number',
+          min: 1,
+          max: 4,
+          step: 1,
+          integer: true,
           hint: t('config.pageTocDepthHint'),
           showWhen: { path: ['siteConfig', 'toc', 'enable'], equals: 'true' },
         },
@@ -478,6 +509,10 @@ function buildSections(values: ConfigValues): SectionDef[] {
           path: ['siteConfig', 'memos', 'options', 'pageSize'],
           label: t('config.memosPageSizeLabel'),
           type: 'number',
+          min: 1,
+          max: 500,
+          step: 1,
+          integer: true,
           hint: t('config.memosPageSizeHint'),
           showWhen: [
             { path: ['siteConfig', 'memos', 'enable'], equals: 'true' },
@@ -653,15 +688,6 @@ export async function renderConfig(root: HTMLElement) {
   tagLinkOrigins(state)
   state.snapshot = snapshotOf(state)
 
-  // 切换语言前拦下未保存的改动：保存或重新加载后才能切
-  const removeLocaleGuard = onBeforeLocaleChange(() => {
-    if (state.dirty) {
-      toast(t('config.saveBeforeSwitchLanguage'), 'error')
-      return false
-    }
-    return true
-  })
-
   const badge = el('span', { class: 'dirty-badge', hidden: true }, [t('config.unsavedBadge')])
   const main = el('main', { class: 'cms-main cms-config' })
 
@@ -670,12 +696,28 @@ export async function renderConfig(root: HTMLElement) {
   ])
   const reloadBtn = el('button', { class: 'btn', onclick: () => doReload(state, main, badge) }, [t('config.reload')])
 
+  const leaveGuard: LeaveGuard = {
+    isDirty: () => state.dirty,
+    save: () => doSave(state, main, badge),
+    discard: () => {
+      clearConfigDraft()
+      state.snapshot = snapshotOf(state)
+      state.dirty = false
+      badge.hidden = true
+    },
+  }
+  setActiveLeaveGuard(leaveGuard)
+  const removeLocaleGuard = onBeforeLocaleChange(() =>
+    state.dirty ? confirmUnsaved(leaveGuard) : true,
+  )
+
   root.append(
     pageHeader('config', el('div', { class: 'editor-actions' }, [badge, reloadBtn, saveBtn])),
     state.toc.el,
     main,
   )
   renderBody(main, state, badge)
+  checkConfigDraft(state, main, badge)
 
   // Ctrl+S 保存 / 离开页面前提醒
   const onKey = (e: KeyboardEvent) => {
@@ -690,14 +732,91 @@ export async function renderConfig(root: HTMLElement) {
       e.returnValue = ''
     }
   }
+  const onVisibility = () => {
+    if (document.hidden) writeConfigDraft(state)
+  }
+  const onPageHide = () => writeConfigDraft(state)
   document.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', onBeforeUnload)
+  document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('pagehide', onPageHide)
   ;(root as HTMLElement & { __cleanup?: () => void }).__cleanup = () => {
     document.removeEventListener('keydown', onKey)
     window.removeEventListener('beforeunload', onBeforeUnload)
+    document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('pagehide', onPageHide)
     removeLocaleGuard()
+    clearActiveLeaveGuard(leaveGuard)
     state.toc.destroy()
   }
+}
+
+// ---------------- 应急草稿 -------------
+
+const CONFIG_DRAFT_KEY = 'cms-emergency-config'
+
+function clearConfigDraft() {
+  try {
+    localStorage.removeItem(CONFIG_DRAFT_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+function writeConfigDraft(state: ConfigState) {
+  if (!state.dirty || state.saving) return
+  try {
+    localStorage.setItem(
+      CONFIG_DRAFT_KEY,
+      JSON.stringify({
+        values: state.values,
+        removedLinks: state.removedLinks,
+        restoredLinks: state.restoredLinks,
+        savedAt: Date.now(),
+      }),
+    )
+  } catch {
+    /* ignore */
+  }
+}
+
+function checkConfigDraft(state: ConfigState, main: HTMLElement, badge: HTMLElement) {
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(CONFIG_DRAFT_KEY)
+  } catch {
+    return
+  }
+  if (!raw) return
+  let draft: { values?: ConfigValues; removedLinks?: number[]; restoredLinks?: number[] }
+  try {
+    draft = JSON.parse(raw)
+  } catch {
+    clearConfigDraft()
+    return
+  }
+  const draftSnap = JSON.stringify({
+    values: draft.values,
+    removedLinks: draft.removedLinks || [],
+    restoredLinks: draft.restoredLinks || [],
+  })
+  if (draftSnap === snapshotOf(state)) {
+    clearConfigDraft()
+    return
+  }
+  window.setTimeout(() => {
+    if (!window.confirm(t('config.emergencyFound'))) {
+      clearConfigDraft()
+      return
+    }
+    if (draft.values) state.values = draft.values
+    state.removedLinks = Array.isArray(draft.removedLinks) ? draft.removedLinks : []
+    state.restoredLinks = Array.isArray(draft.restoredLinks) ? draft.restoredLinks : []
+    tagLinkOrigins(state)
+    markDirty(state, badge)
+    renderBody(main, state, badge)
+    toast(t('config.emergencyRestored'))
+  }, 0)
 }
 
 // ---------------- 渲染 ----------------
@@ -763,6 +882,7 @@ function renderBody(main: HTMLElement, state: ConfigState, badge: HTMLElement) {
   state.tocSections = sections.map((s) => ({ id: s.id, title: s.title }))
   // 有 showWhen 的字段（如开关的从属配置项）按当前条件决定显隐；有搜索词时一起过滤
   syncFieldVisibility(state)
+  updateConfigValidation(state)
   window.scrollTo(0, scrollY)
 }
 
@@ -959,7 +1079,7 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
 
   if (field.type === 'bool') {
     // 整行都是 <label>：点标题、点开关都能切换（控件本身不再套一层 label）
-    const wrapper = el('label', { class: 'cfg-row cfg-row-check' + (field.wide ? ' wide' : '') }, [
+    const wrapper = el('label', { class: 'cfg-row cfg-row-check' + (field.wide ? ' wide' : ''), 'data-cfg-path': field.path.join('.') }, [
       renderRowInfo(field),
       el('div', { class: 'cfg-row-control' }, [
         cmsSwitch(
@@ -998,7 +1118,7 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
       },
     })
     licensePresetControl = control
-    const wrapper = el('label', { class: 'cfg-row cfg-row-license-preset' }, [
+    const wrapper = el('label', { class: 'cfg-row cfg-row-license-preset', 'data-cfg-path': field.path.join('.') }, [
       renderRowInfo(field),
       el('div', { class: 'cfg-row-control' }, [control]),
     ])
@@ -1035,6 +1155,9 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
     control = el('input', {
       class: 'input',
       type: 'number',
+      min: field.min !== undefined ? String(field.min) : undefined,
+      max: field.max !== undefined ? String(field.max) : undefined,
+      step: field.step !== undefined ? String(field.step) : undefined,
       value: value === undefined || value === null ? '' : String(value),
       oninput: (e: Event) => {
         const raw = (e.target as HTMLInputElement).value
@@ -1090,16 +1213,21 @@ function renderField(field: FieldDef, state: ConfigState, badge: HTMLElement): H
       renderRowInfo(field),
       el('div', { class: 'cfg-row-control' }, [
         el('div', { class: 'cfg-media-row' }, [control, pickBtn]),
+        el('span', { class: 'cfg-error', hidden: true }),
       ]),
     ])
+    wrapper.dataset.cfgPath = field.path.join('.')
     tagSearch(wrapper)
     applyShowWhen(wrapper, field, state)
     return wrapper
   }
 
-  const wrapper = el('label', { class: 'cfg-row' + (field.wide ? ' wide' : '') }, [
+  const wrapper = el('label', { class: 'cfg-row' + (field.wide ? ' wide' : ''), 'data-cfg-path': field.path.join('.') }, [
     renderRowInfo(field),
-    el('div', { class: 'cfg-row-control' }, [control]),
+    el('div', { class: 'cfg-row-control' }, [
+      control,
+      el('span', { class: 'cfg-error', hidden: true }),
+    ]),
   ])
   tagSearch(wrapper)
   applyShowWhen(wrapper, field, state)
@@ -1354,13 +1482,108 @@ function renderSource(state: ConfigState): HTMLElement {
 
 // ---------------- 状态与保存 ----------------
 
+const CONFIG_ALLOWED_LANGS = new Set(['zh-cn', 'en'])
+
+export interface ConfigFieldError {
+  path: string
+  field: FieldDef
+  message: string
+}
+
+function validateConfigField(field: FieldDef, values: ConfigValues): string {
+  const value = getByPath(values, field.path)
+  if (field.type === 'number') {
+    if (value === undefined || value === null || value === '') return ''
+    if (typeof value !== 'number' || !Number.isFinite(value)) return t('config.fieldNumberInvalid')
+    if (field.integer && !Number.isInteger(value)) return t('config.fieldIntegerInvalid')
+    if (
+      (field.min !== undefined && value < field.min) ||
+      (field.max !== undefined && value > field.max)
+    ) {
+      return t('config.fieldRangeInvalid', {
+        min: field.min ?? '-∞',
+        max: field.max ?? '∞',
+      })
+    }
+    return ''
+  }
+  const key = field.path.join('.')
+  if (key === 'i18nConfig.supportedLanguages') {
+    if (!Array.isArray(value) || !value.length) return t('config.langRequired')
+    const seen = new Set<string>()
+    for (const lang of value) {
+      if (typeof lang !== 'string' || !CONFIG_ALLOWED_LANGS.has(lang)) {
+        return t('config.langInvalid', { lang: String(lang) })
+      }
+      if (seen.has(lang)) return t('config.langDuplicate')
+      seen.add(lang)
+    }
+    return ''
+  }
+  if (key === 'i18nConfig.defaultLanguage') {
+    const supported = getByPath(values, ['i18nConfig', 'supportedLanguages'])
+    if (Array.isArray(supported) && supported.length && !supported.includes(value)) {
+      return t('config.defaultLangNotInList')
+    }
+  }
+  if (field.pattern && typeof value === 'string' && value && !new RegExp(field.pattern).test(value)) {
+    return t('config.fieldNumberInvalid')
+  }
+  return ''
+}
+
+export function validateConfigValuesClient(values: ConfigValues): ConfigFieldError[] {
+  const errors: ConfigFieldError[] = []
+  for (const section of buildSections(values)) {
+    for (const field of section.fields || []) {
+      if (field.showWhen && !conditionsMet(showConditions(field), values)) continue
+      const message = validateConfigField(field, values)
+      if (message) errors.push({ path: field.path.join('.'), field, message })
+    }
+  }
+  return errors
+}
+
+function updateConfigValidation(state: ConfigState): ConfigFieldError[] {
+  const errors = validateConfigValuesClient(state.values)
+  const byPath = new Map(errors.map((err) => [err.path, err]))
+  const main = state.main
+  if (main) {
+    main.querySelectorAll<HTMLElement>('.cfg-row').forEach((row) => {
+      const path = row.dataset.cfgPath
+      const errNode = row.querySelector<HTMLElement>('.cfg-error')
+      if (!errNode || !path) return
+      const err = byPath.get(path)
+      errNode.textContent = err?.message || ''
+      errNode.hidden = !err
+      row.classList.toggle('is-invalid', !!err)
+      if (err) row.setAttribute('aria-invalid', 'true')
+      else row.removeAttribute('aria-invalid')
+    })
+  }
+  return errors
+}
+
 function markDirty(state: ConfigState, badge: HTMLElement) {
   state.dirty = snapshotOf(state) !== state.snapshot
   badge.hidden = !state.dirty
+  updateConfigValidation(state)
 }
 
-async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement) {
-  if (state.saving) return
+async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement): Promise<boolean> {
+  if (state.saving) return false
+  const errors = updateConfigValidation(state)
+  if (errors.length) {
+    toast(t('config.saveBlocked', { count: errors.length }), 'error')
+    const first = errors[0]
+    const row = [...main.querySelectorAll<HTMLElement>('.cfg-row')].find(
+      (node) => node.dataset.cfgPath === first.path,
+    )
+    row?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+    const control = row?.querySelector<HTMLElement>('input, button, [tabindex]')
+    control?.focus()
+    return false
+  }
   state.saving = true
   const removed = state.removedLinks.length
   const restored = state.restoredLinks.length
@@ -1375,6 +1598,7 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
     state.snapshot = snapshotOf(state)
     state.dirty = false
     badge.hidden = true
+    clearConfigDraft()
     renderBody(main, state, badge)
     // 碎碎念的 enable / provider 刚改过：立即刷新顶栏入口
     void loadMemoStatus(true)
@@ -1389,8 +1613,10 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
             ? t('config.toastSavedRemoved', { count: removed })
             : t('config.toastSaved'),
     )
+    return true
   } catch (e) {
     toast((e as Error).message, 'error')
+    return false
   } finally {
     state.saving = false
   }
@@ -1409,6 +1635,7 @@ async function doReload(state: ConfigState, main: HTMLElement, badge: HTMLElemen
     state.snapshot = snapshotOf(state)
     state.dirty = false
     badge.hidden = true
+    clearConfigDraft()
     renderBody(main, state, badge)
     toast(t('config.reloaded'))
   } catch (e) {

@@ -1,9 +1,18 @@
-import { api } from '../api'
-import type { ArticleDetail, FrontmatterData, PreviewImageGroup, PreviewResult } from '../types'
+import { api, ApiError } from '../api'
+import type {
+  ArticleDetail,
+  FileVersion,
+  FrontmatterData,
+  PreviewImageGroup,
+  PreviewResult,
+  SaveConflict,
+  HistorySnapshot,
+} from '../types'
 import { navigate } from '../router'
 import { el, encodePath, escapeHtml } from '../dom'
 import { toast } from '../ui'
 import { closeActiveOverlays, stripExt, videoEmbed } from '../media-shared'
+import { formatSize, isImageFile, mediaRef } from '../media-shared'
 import { reorderImageTokens } from '../image-order'
 import {
   applyCalloutType,
@@ -24,6 +33,15 @@ import { createPopover, type Popover } from '../popover'
 import { createThemeButton, currentTheme, onThemeChange } from '../theme'
 import { cmsSwitch } from '../switch'
 import { createLanguageButton, getLocale, onBeforeLocaleChange, t } from '../i18n'
+import { clearActiveLeaveGuard, confirmUnsaved, setActiveLeaveGuard, type LeaveGuard } from '../leave-guard'
+import {
+  localDateString,
+  validateArticleFields,
+  type ArticleFieldError,
+} from '../../shared/article-validation'
+import { openHistoryDialog } from '../history-dialog'
+import { createOverlay } from '../media-shared'
+import { writeTextUndoable } from '../text-write'
 
 type PreviewMode = 'body' | 'full'
 const PREVIEW_MODE_KEY = 'cms-preview-mode'
@@ -63,6 +81,16 @@ interface EditorState {
   lineNumbers: LineNumbersHandle | null
   // 文章信息弹窗：是否开启「私密文章」；只有开启时 password 字段才会写进 frontmatter
   privateOn: boolean
+  // 每个语言版本当前基线文件版本（保存时带回服务端检测外部修改）
+  versions: Record<string, FileVersion | null>
+  // 外部修改冲突未解决时暂停自动保存，避免反复弹窗覆盖
+  conflictBlocked: boolean
+  // 已经提示过的磁盘版本哈希，避免窗口聚焦时重复弹窗
+  seenExternalHash: string | null
+  // 本次保存是否来自离开前的「保存并继续」（不再主动 navigate）
+  uploading: number
+  // 服务端返回的字段错误（如 slugId 与别的文章冲突、封面文件不存在）
+  serverErrors: Record<string, string>
 }
 
 interface AppRoot extends HTMLElement {
@@ -109,6 +137,11 @@ export async function renderEditor(root: HTMLElement, path: string) {
     imageLayout: 'auto',
     lineNumbers: null,
     privateOn: !!file.data.password,
+    versions: Object.fromEntries(langs.map((lang) => [lang, detail.files[lang]?.version ?? null])),
+    conflictBlocked: false,
+    seenExternalHash: null,
+    uploading: 0,
+    serverErrors: {},
   }
   state.snapshot = makeSnapshot(state)
 
@@ -116,6 +149,7 @@ export async function renderEditor(root: HTMLElement, path: string) {
   syncForm(state)
   bindTabs(state)
   schedulePreview(state, true)
+  checkEmergencyDraft(state)
 }
 
 // 编辑器内部统一用 LF 换行：textarea 的 value 会把 CRLF 归一成 LF，
@@ -125,7 +159,7 @@ function normalizeBody(text: string) {
 }
 
 function emptyData(path: string): FrontmatterData {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDateString()
   return {
     title: path.split('/').pop() || t('editor.untitled'),
     pubDate: today,
@@ -193,6 +227,8 @@ const ICONS: Record<string, string> = {
     '<path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/>',
   music: '<path d="M9 17.5V6.5l10-2v11"/><circle cx="6.8" cy="17.8" r="2.3"/><circle cx="16.8" cy="15.8" r="2.3"/>',
   rainbow: '<path d="M3.5 17.5a8.5 8.5 0 0 1 17 0"/><path d="M7.5 17.5a4.5 4.5 0 0 1 9 0"/><path d="M10.8 17.5a1.2 1.2 0 0 1 2.4 0"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/>',
+  history: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
 }
 
 // 同一个 18px 盒子里，各图标自带的留白并不一致：链接画得偏大、行内代码偏小，
@@ -575,22 +611,7 @@ function writeEditorText(
   patch: { start: number; end: number; text: string },
   selection: EditorSelection,
 ) {
-  const scrollTop = md.scrollTop
-  const scrollLeft = md.scrollLeft
-  let ok = false
-  try {
-    md.focus({ preventScroll: true })
-    md.setSelectionRange(patch.start, patch.end)
-    ok = document.execCommand('insertText', false, patch.text)
-  } catch {
-    ok = false
-  }
-  if (!ok) md.setRangeText(patch.text, patch.start, patch.end, 'preserve')
-  md.setSelectionRange(selection.start, selection.end)
-  md.scrollTop = scrollTop
-  md.scrollLeft = scrollLeft
-  // execCommand 成功时浏览器会自己触发 input；只有退化写法需要手动补
-  if (!ok) md.dispatchEvent(new Event('input', { bubbles: true }))
+  writeTextUndoable(md, patch, selection)
 }
 
 // 统一的选区改写：替换文本、恢复选区（状态栏 / 预览 / 行号都靠 input 更新）
@@ -885,6 +906,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
           el('span', { class: 'dirty-badge editor-dirty', id: 'dirty-badge', hidden: true }, [t('editor.unsaved')]),
           el('span', { class: 'autosave-hint', id: 'autosave-hint', hidden: true }, ['']),
           iconBtn('btn-info', 'info', t('editor.articleInfo'), () => openInfo(state)),
+          iconBtn('btn-history', 'history', t('editor.history'), () => openEditorHistory(state)),
+          iconBtn('btn-reload', 'refresh', t('editor.reload'), () => void reloadFromDisk(state)),
           el('span', { class: 'eh-sep' }),
           iconBtn('btn-open-blog', 'external', t('editor.openInBlog'), () => void openInBlog(state)),
           iconBtn('btn-open-folder', 'folder', t('editor.openFolder'), () => openFolder(state)),
@@ -894,7 +917,6 @@ function buildShell(root: HTMLElement, state: EditorState) {
           iconBtn('btn-save', 'save', t('common.save'), () => doSave(state), 'primary'),
           el('span', { class: 'eh-sep' }),
           createThemeButton(),
-          el('span', { class: 'eh-sep' }),
           createLanguageButton(),
         ]),
       ]),
@@ -909,6 +931,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
           placeholder:
             t('editor.placeholder'),
         }),
+        el('div', { class: 'editor-drop-hint', id: 'editor-drop-hint', hidden: true }, [t('editor.dropHint')]),
         el('div', { class: 'editor-status' }, [
           el('span', { class: 'st-count', id: 'stat-count' }, [t('editor.charCount', { count: 0 })]),
           el('span', { class: 'st-lines', id: 'stat-lines' }, [t('editor.lineCount', { count: 0 })]),
@@ -950,11 +973,16 @@ function buildShell(root: HTMLElement, state: EditorState) {
   const offPreviewTheme = setupPreviewTheme()
   const offImageReorder = setupImageReorder(state)
   const offTrap = setupInfoFocusTrap()
-  const offLocaleGuard = onBeforeLocaleChange(() => {
-    if (!state.dirty) return true
-    toast(t('editor.saveBeforeSwitchLanguage'), 'error')
-    return false
-  })
+  const offPasteDrop = setupImagePasteDrop(state, root)
+  const leaveGuard: LeaveGuard = {
+    isDirty: () => state.dirty,
+    save: () => doSave(state, { navigate: false }),
+    discard: () => discardEdits(state),
+  }
+  setActiveLeaveGuard(leaveGuard)
+  const offLocaleGuard = onBeforeLocaleChange(() =>
+    state.dirty ? confirmUnsaved(leaveGuard) : true,
+  )
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -981,6 +1009,22 @@ function buildShell(root: HTMLElement, state: EditorState) {
   document.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', onBeforeUnload)
 
+  // 页面隐藏 / 关闭时写入本地应急草稿（visibilitychange / pagehide）
+  const onVisibility = () => {
+    if (document.hidden) writeEmergencyDraft(state)
+  }
+  const onPageHide = () => writeEmergencyDraft(state)
+  document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('pagehide', onPageHide)
+
+  // 窗口重新聚焦时检查磁盘上的文件是否被外部修改
+  let focusTimer = 0
+  const onWindowFocus = () => {
+    clearTimeout(focusTimer)
+    focusTimer = window.setTimeout(() => void checkExternalChange(state), 250)
+  }
+  window.addEventListener('focus', onWindowFocus)
+
   // 自动保存：定时器跟着编辑器界面走，换路由时在 __cleanup 里清掉
   const autosaveTimer = window.setInterval(() => {
     void autoSave(state)
@@ -989,6 +1033,11 @@ function buildShell(root: HTMLElement, state: EditorState) {
   ;(root as AppRoot).__cleanup = () => {
     document.removeEventListener('keydown', onKey)
     window.removeEventListener('beforeunload', onBeforeUnload)
+    document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('pagehide', onPageHide)
+    window.removeEventListener('focus', onWindowFocus)
+    clearTimeout(focusTimer)
+    clearTimeout(state.previewTimer)
     clearInterval(autosaveTimer)
     pop.close()
     stopTips()
@@ -1001,6 +1050,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
     offImageReorder()
     offTrap()
     offLocaleGuard()
+    offPasteDrop()
+    clearActiveLeaveGuard(leaveGuard)
     state.lineNumbers?.destroy()
     state.lineNumbers = null
     closeActiveOverlays()
@@ -1076,6 +1127,7 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
   })
   // 输入时就同步：继续打字不会失焦，只等 onChange 的话 Ctrl+S 会漏掉刚输入的分类
   category.input.addEventListener('input', () => {
+    delete state.serverErrors.category
     state.data.category = category.value
     markDirty(state)
   })
@@ -1106,14 +1158,17 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
           el('label', { class: 'info-field wide' }, [
             el('span', {}, [t('editor.labelTitle')]),
             el('input', { class: 'input', id: 'f-title' }),
+            el('span', { class: 'info-error', id: 'err-title', hidden: true }),
           ]),
           el('label', { class: 'info-field' }, [
             el('span', {}, [t('editor.labelPubDate')]),
             pubDate,
+            el('span', { class: 'info-error', id: 'err-pubdate', hidden: true }),
           ]),
           el('div', { class: 'info-field' }, [
             el('span', {}, [t('editor.categoryLabel')]),
             category,
+            el('span', { class: 'info-error', id: 'err-category', hidden: true }),
           ]),
           el('label', { class: 'info-field wide' }, [
             el('span', {}, ['slugId']),
@@ -1122,6 +1177,7 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
               id: 'f-slugid',
               placeholder: t('editor.slugPlaceholder'),
             }),
+            el('span', { class: 'info-error', id: 'err-slugid', hidden: true }),
           ]),
           el('div', { class: 'info-field wide' }, [
             el('span', {}, [t('editor.labelCover')]),
@@ -1147,12 +1203,14 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
                   el('button', { class: 'btn btn-sm', id: 'btn-upload', type: 'button', onclick: () => pickFile(state) }, [t('common.upload')]),
                   el('button', { class: 'btn btn-sm', id: 'btn-cover-media', type: 'button', onclick: () => pickCover(root, state) }, [t('common.nav.media')]),
                 ]),
+                el('span', { class: 'info-error', id: 'err-image', hidden: true }),
               ]),
             ]),
           ]),
           el('label', { class: 'info-field wide' }, [
             el('span', {}, [t('editor.labelDescription')]),
             el('input', { class: 'input', id: 'f-description' }),
+            el('span', { class: 'info-error', id: 'err-description', hidden: true }),
           ]),
           el('div', { class: 'info-field wide' }, [
             el('div', { class: 'info-field-head' }, [
@@ -1168,6 +1226,7 @@ function buildInfoModal(root: HTMLElement, state: EditorState) {
               id: 'f-password',
               autocomplete: 'off',
             }),
+            el('span', { class: 'info-error', id: 'err-password', hidden: true }),
           ]),
           el('div', { class: 'info-toggles' }, [
             el('label', { class: 'info-toggle' }, [
@@ -1488,6 +1547,93 @@ function writeBodyPatch(md: HTMLTextAreaElement, patch: { start: number; end: nu
 
 // ---------------- 事件绑定 ----------------
 
+
+// ---------------- 字段校验 ----------------
+
+const FIELD_ERROR_IDS: Record<string, string> = {
+  title: 'err-title',
+  pubDate: 'err-pubdate',
+  slugId: 'err-slugid',
+  image: 'err-image',
+  password: 'err-password',
+  description: 'err-description',
+  category: 'err-category',
+  pinTop: 'err-pintop',
+  draft: 'err-draft',
+}
+
+const INPUT_FIELD_MAP: Record<string, string> = {
+  'f-title': 'title',
+  'f-pubdate': 'pubDate',
+  'f-slugid': 'slugId',
+  'f-image': 'image',
+  'f-password': 'password',
+  'f-description': 'description',
+  'f-category': 'category',
+  'f-pintop': 'pinTop',
+  'f-draft': 'draft',
+}
+
+function validationText(err: ArticleFieldError) {
+  return t((('editor.validation.' + err.code) as never) as Parameters<typeof t>[0], err.params)
+}
+
+function renderEditorValidation(state: EditorState): ArticleFieldError[] {
+  for (const id of Object.values(FIELD_ERROR_IDS)) {
+    const node = document.getElementById(id)
+    if (node) {
+      node.textContent = ''
+      node.hidden = true
+    }
+  }
+  const errors = validateArticleFields(state.data as unknown as Record<string, unknown>)
+  const shown = new Set<string>()
+  for (const err of errors) {
+    const id = FIELD_ERROR_IDS[err.field]
+    if (!id) continue
+    const node = document.getElementById(id)
+    if (!node) continue
+    node.textContent = validationText(err)
+    node.hidden = false
+    shown.add(err.field)
+  }
+  for (const [field, message] of Object.entries(state.serverErrors)) {
+    if (!message || shown.has(field)) continue
+    const node = document.getElementById(FIELD_ERROR_IDS[field] || '')
+    if (!node) continue
+    node.textContent = message
+    node.hidden = false
+    shown.add(field)
+  }
+  const info = document.getElementById('info-modal')
+  if (info) info.dataset.hasErrors = errors.length || Object.values(state.serverErrors).some(Boolean) ? 'true' : 'false'
+  return errors
+}
+
+function focusEditorField(field: string) {
+  if (field === 'category') {
+    infoCategory?.input.focus()
+    return
+  }
+  const inputId = Object.entries(INPUT_FIELD_MAP).find(([, value]) => value === field)?.[0]
+  if (!inputId) return
+  const node = document.getElementById(inputId) as HTMLElement | null
+  node?.focus()
+  if (node instanceof HTMLInputElement) node.select?.()
+}
+
+function firstEditorError(state: EditorState): { field: string; message: string } | null {
+  const errors = validateArticleFields(state.data as unknown as Record<string, unknown>)
+  for (const err of errors) {
+    return { field: err.field, message: validationText(err) }
+  }
+  for (const [field, message] of Object.entries(state.serverErrors)) {
+    if (message) return { field, message }
+  }
+  return null
+}
+
+
 function bindForm(state: EditorState) {
   const on = (id: string, evt: string, fn: (e: Event) => void) => {
     document.querySelector(`#${id}`)?.addEventListener(evt, fn)
@@ -1501,7 +1647,11 @@ function bindForm(state: EditorState) {
     ['f-password', (v) => { state.data.password = v; markDirty(state) }],
   ]
   for (const [id, fn] of textInputs) {
-    on(id, 'input', (e) => fn((e.target as HTMLInputElement).value))
+    on(id, 'input', (e) => {
+      const field = INPUT_FIELD_MAP[id]
+      if (field) delete state.serverErrors[field]
+      fn((e.target as HTMLInputElement).value)
+    })
   }
   on('f-private', 'change', (e) => {
     setPrivateMode(state, (e.target as HTMLInputElement).checked)
@@ -1551,6 +1701,7 @@ function syncForm(state: EditorState) {
   syncHeader(state)
   syncCover(state)
   updateStats(state)
+  renderEditorValidation(state)
 }
 
 // 私密文章开关：关掉时密码框灰显不可输入，password 字段也从 frontmatter 里移除
@@ -1622,23 +1773,40 @@ function bindTabs(state: EditorState) {
 
 function switchLang(state: EditorState, lang: string) {
   if (lang === state.lang) return
-  if (state.dirty && !window.confirm(t('editor.switchLangConfirm'))) return
-  state.lang = lang
-  const file = state.detail.files[lang]
-  state.data = file ? { ...file.data } : emptyData(state.path)
-  state.body = file ? normalizeBody(file.content) : ''
-  // 私密开关跟着语言版本的 frontmatter 走
-  state.privateOn = !!state.data.password
-  state.snapshot = makeSnapshot(state)
-  state.dirty = false
-  const badge = document.querySelector('#dirty-badge') as HTMLElement | null
-  if (badge) badge.hidden = true
-  // 自动保存时间属于上一个语言版本，切换后不再展示
-  const hint = document.querySelector('#autosave-hint') as HTMLElement | null
-  if (hint) hint.hidden = true
-  syncForm(state)
-  bindTabs(state)
-  schedulePreview(state, true)
+  const prevLang = state.lang
+  const guard: LeaveGuard = {
+    isDirty: () => state.dirty,
+    save: () => doSave(state, { navigate: false }),
+    discard: () => {
+      clearEmergencyDraft(state.path, prevLang)
+      state.serverErrors = {}
+      state.snapshot = makeSnapshot(state)
+      state.dirty = false
+    },
+  }
+  void confirmUnsaved(guard).then((ok) => {
+    if (!ok) return
+    state.lang = lang
+    const file = state.detail.files[lang]
+    state.data = file ? { ...file.data } : emptyData(state.path)
+    state.body = file ? normalizeBody(file.content) : ''
+    // 私密开关跟着语言版本的 frontmatter 走
+    state.privateOn = !!state.data.password
+    state.serverErrors = {}
+    state.conflictBlocked = false
+    state.seenExternalHash = null
+    state.snapshot = makeSnapshot(state)
+    state.dirty = false
+    const badge = document.querySelector('#dirty-badge') as HTMLElement | null
+    if (badge) badge.hidden = true
+    // 自动保存时间属于上一个语言版本，切换后不再展示
+    const hint = document.querySelector('#autosave-hint') as HTMLElement | null
+    if (hint) hint.hidden = true
+    syncForm(state)
+    bindTabs(state)
+    schedulePreview(state, true)
+    checkEmergencyDraft(state)
+  })
 }
 
 // ---------------- 实时预览 ----------------
@@ -1647,6 +1815,7 @@ function markDirty(state: EditorState) {
   state.dirty = makeSnapshot(state) !== state.snapshot
   const badge = document.querySelector('#dirty-badge') as HTMLElement | null
   if (badge) badge.hidden = !state.dirty
+  renderEditorValidation(state)
   schedulePreview(state)
 }
 
@@ -1676,6 +1845,7 @@ async function renderPreview(state: EditorState) {
       lang: state.lang,
       mode: state.previewMode,
       uiLang: getLocale(),
+      style: state.previewStyle || undefined,
     })
     if (seq !== state.previewSeq) return
     if (state.previewHold) {
@@ -1713,17 +1883,377 @@ function paintPreview(state: EditorState, frame: HTMLIFrameElement, res: Preview
     frame.contentWindow?.postMessage({ type: 'cms-render', html: res.html }, '*')
     return
   }
+  // 服务端认为外壳指纹一致所以没回 doc，但本地 iframe 需要重建：清空指纹再请求一次完整文档
+  if (!res.doc) {
+    state.previewStyle = ''
+    state.previewReady = false
+    state.previewPending = true
+    schedulePreview(state, true)
+    return
+  }
   state.previewStyle = res.style
   state.previewReady = false
   state.previewPending = true
   frame.srcdoc = withTheme(res.doc)
 }
 
+// ---------------- 离开 / 应急草稿 ----------------
+// ---------------- 离开 / 应急草稿 ----------------
+
+const EMERGENCY_PREFIX = 'cms-emergency-draft:'
+
+function emergencyKey(path: string, lang: string) {
+  return `${EMERGENCY_PREFIX}${path}:${lang}`
+}
+
+function writeEmergencyDraft(state: EditorState) {
+  if (!state.dirty || state.saving) return
+  try {
+    localStorage.setItem(
+      emergencyKey(state.path, state.lang),
+      JSON.stringify({
+        path: state.path,
+        lang: state.lang,
+        data: state.data,
+        body: state.body,
+        savedAt: Date.now(),
+      }),
+    )
+  } catch {
+    /* localStorage 不可用时放弃应急草稿 */
+  }
+}
+
+function clearEmergencyDraft(path: string, lang: string) {
+  try {
+    localStorage.removeItem(emergencyKey(path, lang))
+  } catch {
+    /* ignore */
+  }
+}
+
+function readEmergencyDraft(path: string, lang: string): { data: FrontmatterData; body: string } | null {
+  try {
+    const raw = localStorage.getItem(emergencyKey(path, lang))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { data?: FrontmatterData; body?: string }
+    if (!parsed || typeof parsed !== 'object' || !parsed.data || typeof parsed.body !== 'string') return null
+    return { data: parsed.data, body: parsed.body }
+  } catch {
+    return null
+  }
+}
+
+function checkEmergencyDraft(state: EditorState) {
+  const draft = readEmergencyDraft(state.path, state.lang)
+  if (!draft) return
+  const same =
+    JSON.stringify({ data: draft.data, body: normalizeBody(draft.body) }) === makeSnapshot(state)
+  if (same) {
+    clearEmergencyDraft(state.path, state.lang)
+    return
+  }
+  // 用 setTimeout 让首屏先渲染完成再弹确认
+  window.setTimeout(() => {
+    if (!window.confirm(t('editor.emergencyFound'))) {
+      clearEmergencyDraft(state.path, state.lang)
+      return
+    }
+    state.data = { ...draft.data }
+    state.body = normalizeBody(draft.body)
+    state.privateOn = !!state.data.password
+    state.serverErrors = {}
+    syncForm(state)
+    markDirty(state)
+    schedulePreview(state, true)
+    toast(t('editor.emergencyRestored'))
+  }, 0)
+}
+
+function discardEdits(state: EditorState) {
+  clearEmergencyDraft(state.path, state.lang)
+  state.serverErrors = {}
+  state.conflictBlocked = false
+  state.snapshot = makeSnapshot(state)
+  state.dirty = false
+  const badge = document.querySelector('#dirty-badge') as HTMLElement | null
+  if (badge) badge.hidden = true
+  const hint = document.querySelector('#autosave-hint') as HTMLElement | null
+  if (hint) hint.hidden = true
+}
+
+// 文件夹因 slugId 改名挪走后，地址栏与 main.ts 的当前路由记录一起对齐（不重建编辑器）
+function syncUrlAfterMove(newPath: string) {
+  history.replaceState(null, '', `#/edit/${encodePath(newPath)}`)
+  window.dispatchEvent(new Event('cms:hash-synced'))
+}
+
+// ---------------- 冲突检测与处理 ----------------
+
+type ConflictChoice = 'local' | 'disk' | 'cancel'
+
+function openConflictDialog(conflict: SaveConflict): Promise<ConflictChoice> {
+  return new Promise((resolve) => {
+    const returnFocus = document.activeElement as HTMLElement | null
+    const overlay = el('div', { class: 'cms-modal-overlay conflict-overlay' })
+    let settled = false
+
+    const finish = (choice: ConflictChoice) => {
+      if (settled) return
+      settled = true
+      document.removeEventListener('keydown', onKey, true)
+      overlay.remove()
+      if (returnFocus?.isConnected) returnFocus.focus()
+      resolve(choice)
+    }
+
+    const cancelBtn = el('button', {
+      class: 'btn',
+      id: 'conflict-cancel',
+      type: 'button',
+      onclick: () => finish('cancel'),
+    }, [t('conflict.cancel')])
+
+    const diskBtn = conflict.current
+      ? el('button', {
+          class: 'btn',
+          id: 'conflict-disk',
+          type: 'button',
+          onclick: () => finish('disk'),
+        }, [t('conflict.loadDisk')])
+      : null
+
+    const keepBtn = el('button', {
+      class: 'btn btn-primary',
+      id: 'conflict-keep',
+      type: 'button',
+      onclick: () => finish('local'),
+    }, [t('conflict.keepLocal')])
+
+    const preview = el('pre', { class: 'conflict-preview' })
+    if (conflict.current) {
+      const d = conflict.current.data
+      preview.textContent =
+        `${d?.title || ''}${d?.pubDate ? ' · ' + d.pubDate : ''}\n\n` +
+        conflict.current.content.slice(0, 1600)
+      preview.hidden = false
+    } else {
+      preview.hidden = true
+    }
+
+    const panel = el('div', {
+      class: 'cms-modal conflict-modal',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'conflict-title',
+    }, [
+      el('div', { class: 'leave-head' }, [
+        el('h2', { class: 'leave-title', id: 'conflict-title' }, [t('conflict.title')]),
+        el('p', { class: 'leave-message' }, [
+          conflict.current
+            ? t('conflict.message', { path: conflict.path, lang: conflict.lang })
+            : t('conflict.deleted'),
+        ]),
+      ]),
+      el('div', { class: 'conflict-body' }, [preview]),
+      el('div', { class: 'leave-actions' }, [cancelBtn, diskBtn, keepBtn]),
+    ])
+    overlay.append(panel)
+    overlay.addEventListener('mousedown', (e) => {
+      if (e.target === overlay) finish('cancel')
+    })
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        finish('cancel')
+        return
+      }
+      if (e.key !== 'Tab') return
+      const focusables = [...panel.querySelectorAll<HTMLElement>('button')]
+      if (!focusables.length) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.body.append(overlay)
+    cancelBtn.focus()
+  })
+}
+
+function applyDiskFile(
+  state: EditorState,
+  data: FrontmatterData,
+  content: string,
+  version?: FileVersion | null,
+  detail?: ArticleDetail,
+) {
+  if (detail) {
+    for (const [lang, info] of Object.entries(detail.files)) {
+      state.detail.files[lang] = { ...info }
+      state.versions[lang] = info.version ?? null
+    }
+    state.detail.path = detail.path
+  }
+  state.data = { ...data }
+  state.body = normalizeBody(content)
+  state.privateOn = !!state.data.password
+  state.versions[state.lang] = version ?? null
+  state.detail.files[state.lang] = {
+    content,
+    data: { ...state.data },
+    version: version ?? undefined,
+  }
+  state.snapshot = makeSnapshot(state)
+  state.dirty = false
+  state.conflictBlocked = false
+  state.seenExternalHash = null
+  state.serverErrors = {}
+  clearEmergencyDraft(state.path, state.lang)
+  const badge = document.querySelector('#dirty-badge') as HTMLElement | null
+  if (badge) badge.hidden = true
+  const hint = document.querySelector('#autosave-hint') as HTMLElement | null
+  if (hint) hint.hidden = true
+  syncForm(state)
+  bindTabs(state)
+  schedulePreview(state, true)
+}
+
+async function reloadFromDisk(state: EditorState) {
+  if (state.dirty && !window.confirm(t('conflict.reloadConfirm'))) return
+  try {
+    const detail = await api.get(state.path)
+    const file = detail.files[state.lang]
+    if (!file) {
+      toast(t('editor.historyLoadFailed'), 'error')
+      return
+    }
+    applyDiskFile(state, file.data, file.content, file.version ?? null, detail)
+    toast(t('conflict.reloaded'))
+  } catch (e) {
+    toast((e as Error).message, 'error')
+  }
+}
+
+async function resolveSaveConflict(
+  state: EditorState,
+  conflict: SaveConflict,
+  opts: { auto?: boolean; navigate?: boolean },
+): Promise<boolean> {
+  state.conflictBlocked = true
+  const choice = await openConflictDialog(conflict)
+  if (choice === 'local') {
+    state.conflictBlocked = false
+    return doSave(state, {
+      auto: opts.auto,
+      navigate: opts.navigate,
+      baseVersion: conflict.current?.version ?? null,
+    })
+  }
+  if (choice === 'disk' && conflict.current) {
+    applyDiskFile(state, conflict.current.data, conflict.current.content, conflict.current.version)
+    toast(t('conflict.loadedDisk'))
+    return true
+  }
+  return false
+}
+
+// 窗口聚焦时检查外部修改：没改动就直接同步磁盘内容，有改动就弹冲突选择
+async function checkExternalChange(state: EditorState) {
+  if (state.saving || state.conflictBlocked || document.querySelector('.conflict-overlay')) return
+  const pathAtStart = state.path
+  const lang = state.lang
+  let detail: ArticleDetail
+  try {
+    detail = await api.get(pathAtStart)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      if (!state.dirty || state.seenExternalHash === 'missing') return
+      state.seenExternalHash = 'missing'
+      const choice = await openConflictDialog({
+        conflict: true,
+        error: '',
+        path: pathAtStart,
+        lang,
+        current: null,
+      })
+      if (choice === 'local') {
+        state.conflictBlocked = false
+        await doSave(state, { auto: false, baseVersion: null })
+      } else if (choice === 'cancel') {
+        state.conflictBlocked = true
+      }
+    }
+    return
+  }
+  if (state.path !== pathAtStart || state.lang !== lang || state.saving) return
+  const file = detail.files[lang]
+  const diskVersion = file?.version ?? null
+  const localVersion = state.versions[lang] ?? null
+  if ((diskVersion?.hash ?? null) === (localVersion?.hash ?? null)) return
+  if (!state.dirty) {
+    if (file) {
+      applyDiskFile(state, file.data, file.content, diskVersion, detail)
+      toast(t('conflict.loadedDisk'))
+    }
+    return
+  }
+  const seenKey = diskVersion?.hash ?? 'missing'
+  if (state.seenExternalHash === seenKey) return
+  state.seenExternalHash = seenKey
+  toast(t('conflict.externalChanged'), 'error')
+  const choice = await openConflictDialog({
+    conflict: true,
+    error: '',
+    path: pathAtStart,
+    lang,
+    current: file ? { content: file.content, data: file.data, version: diskVersion as FileVersion } : null,
+  })
+  if (choice === 'local') {
+    state.conflictBlocked = false
+    await doSave(state, { auto: false, baseVersion: diskVersion })
+  } else if (choice === 'disk' && file) {
+    applyDiskFile(state, file.data, file.content, diskVersion, detail)
+    toast(t('conflict.loadedDisk'))
+  } else {
+    state.conflictBlocked = true
+  }
+}
+
+function openEditorHistory(state: EditorState) {
+  openHistoryDialog({
+    root: document.body,
+    kind: 'article',
+    path: state.path,
+    lang: state.lang,
+    title: t('editor.historyTitle', { path: state.path, lang: state.lang }),
+    onRestore: (snapshot: HistorySnapshot) => {
+      const data = (snapshot.data || {}) as FrontmatterData
+      state.data = { ...data }
+      state.body = normalizeBody(snapshot.body ?? snapshot.content ?? '')
+      state.privateOn = !!state.data.password
+      state.serverErrors = {}
+      syncForm(state)
+      markDirty(state)
+      bindTabs(state)
+      schedulePreview(state, true)
+    },
+  })
+}
+
 // ---------------- 保存 / 自动保存 / 删除 / 上传 ----------------
 
 // 自动保存：只在「有改动」且「没有保存在进行」时写盘
 async function autoSave(state: EditorState) {
-  if (!state.dirty || state.saving) return
+  if (!state.dirty || state.saving || state.conflictBlocked) return
   await doSave(state, { auto: true })
 }
 
@@ -1737,7 +2267,10 @@ function showAutosaveHint() {
   hint.hidden = false
 }
 
-async function doSave(state: EditorState, opts: { auto?: boolean } = {}): Promise<boolean> {
+async function doSave(
+  state: EditorState,
+  opts: { auto?: boolean; navigate?: boolean; baseVersion?: FileVersion | null } = {},
+): Promise<boolean> {
   if (state.saving) return false
   // 私密文章必须有密码：没有 password 时构建期不会加密，私密开关会静默失效
   if (state.privateOn && !String(state.data.password || '').trim()) {
@@ -1748,6 +2281,18 @@ async function doSave(state: EditorState, opts: { auto?: boolean } = {}): Promis
     }
     return false
   }
+  // 每次保存都让服务端重新校验字段（例如封面文件可能已在外部补齐）
+  state.serverErrors = {}
+  renderEditorValidation(state)
+  const invalid = firstEditorError(state)
+  if (invalid) {
+    if (!opts.auto) {
+      toast(invalid.message, 'error')
+      openInfo(state)
+      focusEditorField(invalid.field)
+    }
+    return false
+  }
   state.saving = true
   const btn = document.querySelector('#btn-save') as HTMLButtonElement | null
   if (btn) btn.disabled = true
@@ -1755,30 +2300,60 @@ async function doSave(state: EditorState, opts: { auto?: boolean } = {}): Promis
   const payload = { data: { ...state.data }, body: state.body }
   const sent = JSON.stringify(payload)
   const before = state.path
+  const baseVersion =
+    opts.baseVersion !== undefined ? opts.baseVersion : state.versions[state.lang] ?? null
   try {
-    const res = await api.save(before, state.lang, payload)
+    const res = await api.save(before, state.lang, { ...payload, baseVersion })
+    const savedData = { ...state.data }
     state.path = res.path
+    state.versions[state.lang] = res.version ?? null
     // 更新本语言版本的本地副本：切走再切回来才会读到刚保存的内容
-    state.detail.files[state.lang] = { content: payload.body, data: payload.data }
+    state.detail.files[state.lang] = {
+      content: payload.body,
+      data: savedData,
+      version: res.version ?? undefined,
+    }
     state.snapshot = sent
     state.dirty = makeSnapshot(state) !== state.snapshot
+    state.conflictBlocked = false
+    state.seenExternalHash = null
+    state.serverErrors = {}
+    clearEmergencyDraft(before, state.lang)
+    if (res.path !== before) clearEmergencyDraft(res.path, state.lang)
     const badge = document.querySelector('#dirty-badge') as HTMLElement | null
     if (badge) badge.hidden = !state.dirty
     // slugId 改名会把文件夹挪走：顶栏的路径跟着更新
     if (res.path !== before) syncHeader(state)
     if (opts.auto) {
       // 自动保存不重建界面（navigate 会重建编辑器、丢掉光标与撤销栈），仅在真的移动过文件夹时静默对齐地址栏
-      if (res.path !== before) history.replaceState(null, '', `#/edit/${encodePath(res.path)}`)
+      if (res.path !== before) syncUrlAfterMove(res.path)
       showAutosaveHint()
       return true
     }
     toast(t('editor.saved'))
-    const current = decodeURIComponent(location.hash.replace(/^#\/edit\//, ''))
-    if (res.path !== current) {
-      navigate(`#/edit/${encodePath(res.path)}`)
+    if (opts.navigate !== false) {
+      const current = decodeURIComponent(location.hash.replace(/^#\/edit\//, ''))
+      if (res.path !== current) {
+        navigate(`#/edit/${encodePath(res.path)}`)
+      }
+    } else if (res.path !== before) {
+      syncUrlAfterMove(res.path)
     }
     return true
   } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && (e.data as { conflict?: boolean }).conflict) {
+      state.saving = false
+      if (btn) btn.disabled = false
+      return resolveSaveConflict(state, e.data as unknown as SaveConflict, opts)
+    }
+    if (e instanceof ApiError && e.status === 422 && typeof e.data.field === 'string') {
+      state.serverErrors[e.data.field] = (e.data as { error?: string }).error || (e as Error).message
+      renderEditorValidation(state)
+      if (!opts.auto) {
+        openInfo(state)
+        focusEditorField(e.data.field)
+      }
+    }
     toast((e as Error).message, 'error')
     return false
   } finally {
@@ -1793,12 +2368,16 @@ async function doDelete(state: EditorState) {
   }
   try {
     await api.remove(state.path)
+    clearEmergencyDraft(state.path, state.lang)
+    state.dirty = false
+    state.snapshot = makeSnapshot(state)
     toast(t('editor.deleted'))
     navigate('#/list')
   } catch (e) {
     toast((e as Error).message, 'error')
   }
 }
+
 
 // 打开博客中当前文章（新标签页）；博客地址可用 localStorage 键 cms-blog-base 覆盖
 function blogOrigin(): string {
@@ -1844,22 +2423,194 @@ async function openFolder(state: EditorState) {
   }
 }
 
+// ---------------- 粘贴 / 拖入图片 ----------------
+
+function setupImagePasteDrop(state: EditorState, root: HTMLElement): () => void {
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  const pane = root.querySelector('#editor-main') as HTMLElement | null
+  const hint = root.querySelector('#editor-drop-hint') as HTMLElement | null
+  if (!md) return () => {}
+  const editor = md
+
+  function fileList(data: DataTransfer | null): File[] {
+    return Array.from(data?.files || []).filter(isImageFile)
+  }
+
+  async function uploadAndInsert(files: File[], start: number, end: number) {
+    if (!files.length) return
+    state.uploading += 1
+    toast(t('editor.pasteUploadHint'))
+    const blocks: string[] = []
+    const names: string[] = []
+    try {
+      for (const file of files) {
+        try {
+          const item = await api.mediaUpload(file, 'blog', `${state.path}/images`, 82)
+          const ref = item.path ? mediaRef(item, 'blog', state.path) : `./images/${item.name}`
+          const alt = item.altName || stripExt(item.name)
+          blocks.push(`![${alt}](${ref})`)
+          names.push(item.name)
+        } catch (e) {
+          toast(`${t('editor.uploadFailed')}: ${(e as Error).message}`, 'error')
+        }
+      }
+      if (blocks.length) {
+        insertMarkdown(editor, blocks.join('\n\n'), start, end)
+        state.body = editor.value
+        markDirty(state)
+        toast(t('editor.insertedImage', { name: names.join(', ') }))
+      }
+    } finally {
+      state.uploading -= 1
+    }
+  }
+
+  const onPaste = (e: ClipboardEvent) => {
+    const files = fileList(e.clipboardData)
+    if (!files.length) return
+    e.preventDefault()
+    const start = md.selectionStart
+    const end = md.selectionEnd
+    void uploadAndInsert(files, start, end)
+  }
+
+  const hasFileDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types || []).includes('Files')
+  const onDragOver = (e: DragEvent) => {
+    if (!hasFileDrag(e)) return
+    e.preventDefault()
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+    if (hint) hint.hidden = false
+  }
+  const onDragLeave = (e: DragEvent) => {
+    if (!pane) return
+    const next = e.relatedTarget as Node | null
+    if (next && pane.contains(next)) return
+    if (hint) hint.hidden = true
+  }
+  const onDrop = (e: DragEvent) => {
+    if (hint) hint.hidden = true
+    const files = fileList(e.dataTransfer)
+    if (!files.length) return
+    e.preventDefault()
+    const start = md.selectionStart
+    const end = md.selectionEnd
+    void uploadAndInsert(files, start, end)
+  }
+
+  md.addEventListener('paste', onPaste)
+  pane?.addEventListener('dragenter', onDragOver)
+  pane?.addEventListener('dragover', onDragOver)
+  pane?.addEventListener('dragleave', onDragLeave)
+  pane?.addEventListener('drop', onDrop)
+  return () => {
+    md.removeEventListener('paste', onPaste)
+    pane?.removeEventListener('dragenter', onDragOver)
+    pane?.removeEventListener('dragover', onDragOver)
+    pane?.removeEventListener('dragleave', onDragLeave)
+    pane?.removeEventListener('drop', onDrop)
+    if (hint) hint.hidden = true
+  }
+}
+
+// ---------------- 封面上传（质量滑杆 + 体积预估） ----------------
+
 function pickFile(state: EditorState) {
   const input = el('input', { type: 'file', accept: 'image/*' })
-  input.addEventListener('change', async () => {
+  input.addEventListener('change', () => {
     const file = input.files?.[0]
     if (!file) return
+    openCoverUploadDialog(state, file)
+  })
+  input.click()
+}
+
+function openCoverUploadDialog(state: EditorState, file: File) {
+  let quality = 82
+  let estimateTimer = 0
+  let estimateSeq = 0
+  const { overlay, close } = createOverlay('media-cover-upload', () => {
+    window.clearTimeout(estimateTimer)
+    estimateSeq++
+  })
+  const estimateEl = el('div', { class: 'modal-hint' }, [t('common.loading')])
+  const qualityLabel = el('span', { class: 'cover-upload-quality-value' }, [String(quality)])
+  const slider = el('input', {
+    type: 'range',
+    min: '40',
+    max: '100',
+    step: '1',
+    value: String(quality),
+    class: 'cover-upload-range',
+    oninput: (e: Event) => {
+      quality = Number((e.target as HTMLInputElement).value)
+      qualityLabel.textContent = String(quality)
+      scheduleEstimate()
+    },
+  })
+  const submitBtn = el('button', {
+    class: 'btn btn-primary',
+    type: 'button',
+    id: 'cover-upload-submit',
+    onclick: () => void submit(),
+  }, [t('editor.coverUploadSubmit')])
+
+  function scheduleEstimate() {
+    window.clearTimeout(estimateTimer)
+    estimateTimer = window.setTimeout(() => void estimate(), 180)
+  }
+
+  async function estimate() {
+    const seq = ++estimateSeq
     try {
-      const res = await api.upload(file, state.path)
+      const res = await api.mediaEstimate(file, quality)
+      if (seq !== estimateSeq) return
+      estimateEl.textContent = t('editor.coverUploadEstimate', {
+        size: formatSize(res.size),
+        original: formatSize(res.originalSize),
+      })
+    } catch {
+      if (seq !== estimateSeq) return
+      estimateEl.textContent = ''
+    }
+  }
+
+  async function submit() {
+    submitBtn.disabled = true
+    submitBtn.textContent = t('editor.uploading')
+    try {
+      const res = await api.upload(file, state.path, quality)
       state.data.image = res.url
       syncForm(state)
       markDirty(state)
-      toast(t('editor.uploadedRememberSave', { name: res.name }))
+      toast(t('editor.uploadedCover', { name: res.name }))
+      close(true)
     } catch (e) {
-      toast((e as Error).message, 'error')
+      toast(`${t('editor.uploadFailed')}: ${(e as Error).message}`, 'error')
+      submitBtn.disabled = false
+      submitBtn.textContent = t('editor.coverUploadSubmit')
     }
-  })
-  input.click()
+  }
+
+  const dialog = el('div', { class: 'media-dialog media-dialog-sm cover-upload-dialog' }, [
+    el('h2', { class: 'modal-title' }, [t('editor.coverUploadTitle')]),
+    el('div', { class: 'media-dialog-path' }, [file.name]),
+    el('p', { class: 'modal-hint imagebed-note' }, [t('editor.coverUploadHint')]),
+    el('label', { class: 'modal-field cover-upload-quality' }, [
+      el('span', { class: 'cover-upload-quality-head' }, [
+        el('span', {}, [t('editor.coverUploadQuality')]),
+        qualityLabel,
+      ]),
+      slider,
+      estimateEl,
+    ]),
+    el('div', { class: 'modal-actions' }, [
+      el('button', { class: 'btn', type: 'button', onclick: () => close() }, [t('common.cancel')]),
+      submitBtn,
+    ]),
+  ])
+  overlay.append(dialog)
+  document.body.append(overlay)
+  scheduleEstimate()
 }
 
 // 从媒体库插入正文图片：可一次选多张，按点选顺序写入；选中了文字且只选一张时当作 alt

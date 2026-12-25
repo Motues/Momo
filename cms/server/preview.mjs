@@ -471,25 +471,30 @@ preview.post('/', async (c) => {
     .digest('hex')
     .slice(0, 12)
 
-  const doc =
-    '<!doctype html><html><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
-    PREVIEW_THEME_SCRIPT +
-    PREVIEW_FONT_LINKS +
-    `<style>${katexCss}</style>` +
-    `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
-    `<body><div data-cms-preview-root>${html}</div>` +
-    // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
-    `<script>${previewDragScript}</script>` +
-    `<script>${stackGalleryScript}</script>` +
-    `<script>${previewMermaidScript}</script>` +
-    `<script>${previewSyncScript}</script>` +
-    '</body></html>'
+  // 前端带上来上次的外壳指纹：一致时只回增量 html，不再重复传输整份 doc（约 176 KB）
+  const reuseDoc = typeof body.style === 'string' && body.style === style
+  const payload = { html, style, imageGroups }
+  if (!reuseDoc) {
+    payload.doc =
+      '<!doctype html><html><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+      PREVIEW_THEME_SCRIPT +
+      PREVIEW_FONT_LINKS +
+      `<style>${katexCss}</style>` +
+      `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
+      `<body><div data-cms-preview-root>${html}</div>` +
+      // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
+      `<script>${previewDragScript}</script>` +
+      `<script>${stackGalleryScript}</script>` +
+      `<script>${previewMermaidScript}</script>` +
+      `<script>${previewSyncScript}</script>` +
+      '</body></html>'
+  }
 
   // 返回 JSON（不是 text/html），避免 dev server 向预览文档注入 HMR 脚本；
-  // doc 是首次加载 / 重建用的完整文档，html 是正文（增量更新用），
+  // doc 仅首次加载 / 外壳变化时返回，html 是正文（增量更新用），
   // imageGroups 供拖拽排序后精确改写 Markdown
-  return c.json({ doc, html, style, imageGroups })
+  return c.json(payload)
 })
 
 export { preview, katexFonts }

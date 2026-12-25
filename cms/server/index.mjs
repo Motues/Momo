@@ -17,6 +17,8 @@ import { media } from './media.mjs'
 import { batch } from './batch.mjs'
 import { memos, memoContent } from './memos.mjs'
 import { video as videoRouter } from './video.mjs'
+import { trash as trashRouter } from './trash-router.mjs'
+import { history as historyRouter } from './history-router.mjs'
 import { localizePayload } from './error-i18n.mjs'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
@@ -52,6 +54,8 @@ app.route('/api/media', media)
 app.route('/api/batch', batch)
 app.route('/api/memos', memos)
 app.route('/api/video', videoRouter)
+app.route('/api/trash', trashRouter)
+app.route('/api/history', historyRouter)
 app.route('/blog-content', blogContent)
 app.route('/memo-content', memoContent)
 app.route('/katex-fonts', katexFonts)

@@ -28,7 +28,9 @@ Open **http://localhost:5188** (single port: Hono serves the API, Vite the SPA, 
 - **Post info dialog**: frontmatter lives in a header dialog (title / date with optional HH:mm:ss / category / slugId / cover / description / private + password / draft / pinned), with a cover thumbnail that opens the media picker. The date picker's time fields are hour / minute / second dropdown selectors (not text inputs); leaving time unset keeps the date-only format. Category is a combo select; the password input stays disabled until 私密文章 is on (turning it off clears the field, and saving with it on but empty is refused). 「保存」 writes the current metadata and article body to disk once and closes the dialog on success; the server refreshes `updatedDate` on every save.
 - **Drag to reorder images** in the preview: consecutive images folded into a collage group can be dragged into a new order, and the source `![]()` blocks are rewritten and re-rendered — one Ctrl+Z undoes the whole move. Stacked carousel groups keep their own navigation and are not draggable in the preview.
 - **Autosave**: the editor writes to disk every 60 seconds when there are changes and no save is in flight; it shows as a header hint, with no toast and no re-render.
-- Also: language tabs, open the post folder in the file manager, folder moves when a slugId changes, delete confirmation and unsaved-changes warning, and a light / dark / follow-system theme button (cycles 跟随系统 → 浅色 → 深色 on each click with no menu, remembered in localStorage; the editor preview follows it). CMS scrollbars use a thin rounded thumb that follows the light / dark theme; the live preview shares `src/scrollbar.css` (inlined by the preview server). **The CMS UI is bilingual (简体中文 / English)** through `src/i18n/` (`t('namespace.key', params)`, flat dictionaries in `messages/zh-cn` and `messages/en`); a header language button cycles locales, the first visit follows the browser language, the choice is stored in localStorage, and the editor / config pages block switching while they have unsaved changes. Adding a language means adding a `messages/<locale>/` set and one `LOCALES` / `MESSAGES` entry; server API errors are localized from the `X-CMS-Locale` header by `server/error-i18n.mjs`.
+- **Safety & recovery**: route/leave guard (保存 / 丢弃 / 取消) for header navigation, browser back and language switching; `visibilitychange` / `pagehide` emergency drafts; save carries the baseline `version` and a 409 conflict dialog offers 保留本地 / 载入磁盘 / 取消 (plus a reload button and focus check); old files are snapshotted to `.momo/history/` with editor / memo history dialogs; post, media and memo deletes go to `.momo/trash/` and are restorable from `#/trash`; shared field validation (`shared/article-validation.ts`) checks required fields, slugId uniqueness, cover existence and local dates; config fields carry min/max/step constraints with inline errors and server validation.
+- **Editor uploads & media**: paste / drop images in the editor and memos, cover upload with quality slider + size estimate, media-picker "upload to this post"; cover, memo, image-bed and media uploads share `server/ingest.mjs` (validate, compress, hash dedupe, unique name); renaming / moving media rewrites post references (relative, public, frontmatter, HTML, CSS) and deleting referenced media confirms / removes refs; Media library has a memos scope when memos are editable.
+- Also: language tabs, open the post folder in the file manager, folder moves when a slugId changes, delete confirmation, and a light / dark / follow-system theme button (cycles 跟随系统 → 浅色 → 深色 on each click with no menu, remembered in localStorage; the editor preview follows it). CMS scrollbars use a thin rounded thumb that follows the light / dark theme; the live preview shares `src/scrollbar.css` (inlined by the preview server). **The CMS UI is bilingual (简体中文 / English)** through `src/i18n/` (`t('namespace.key', params)`, flat dictionaries in `messages/zh-cn` and `messages/en`); a header language button cycles locales, the first visit follows the browser language, the choice is stored in localStorage, and unsaved changes in the editor / config pages prompt before switching. Adding a language means adding a `messages/<locale>/` set and one `LOCALES` / `MESSAGES` entry; server API errors are localized from the `X-CMS-Locale` header by `server/error-i18n.mjs`.
 
 ## Architecture
 
@@ -41,14 +43,15 @@ cms/
 │   ├── store.mjs         # single read/write layer for posts (CRUD / slugId / parse cache)
 │   ├── articles.mjs / config.mjs / config-file.mjs
 │   ├── preview.mjs / preview-sync.js / preview-drag.js / preview-images.mjs / preview-mermaid.js
-│   ├── media.mjs / serve-file.mjs / imagebed.mjs / batch.mjs / upload.mjs / meta.mjs / stats.mjs / memos.mjs / video.mjs / error-i18n.mjs
+│   ├── media.mjs / ingest.mjs / serve-file.mjs / imagebed.mjs / batch.mjs / upload.mjs / meta.mjs / stats.mjs / memos.mjs / video.mjs / error-i18n.mjs
+│   ├── trash.mjs / trash-router.mjs / history-store.mjs / history-router.mjs / config-validation.mjs / error-i18n.mjs
 │   └── fonts.mjs / blog-content.mjs / prose.css
 └── src/                  # front end (plain TypeScript SPA, hash router, no framework)
-    ├── main.ts / router.ts / api.ts / types.ts / styles.css / memo-status.ts
+    ├── main.ts / router.ts / api.ts / types.ts / styles.css / memo-status.ts / leave-guard.ts / text-write.ts / history-dialog.ts
     ├── i18n/ (index.ts + messages/zh-cn, messages/en per page namespace)
     ├── select.ts (dropdowns) / ui.ts (toasts) / media-shared.ts / image-order.ts
     ├── theme.ts (light / dark + header switch) / popover.ts (anchored menus) / switch.ts (toggles)
-    └── pages/ Overview · List · Media · Memos · Editor · Config · config-toc · header · new-article · video-dialog
+    └── pages/ Overview · List · Media · Memos · Trash · Editor · Config · config-toc · header · new-article · video-dialog
 ```
 
 - **Preview pipeline** reuses `../src/plugins/*.ts` with the blog's plugin order (skipping the build-only reading-time and LQIP plugins) plus KaTeX. `server/` is externalized in `vite.config.ts` and **loaded natively by Node**, which needs type stripping (Node >= 24), explicit `.ts` import extensions and no `enum`.
@@ -61,15 +64,17 @@ cms/
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET / POST | `/api/articles` | List with `?q=&category=&draft=` / create `{ path, lang?, title?, category? }` |
-| GET / PUT / DELETE | `/api/articles/:path`, `/:path/:lang` | Read every language / save `{ data, body }` / delete the post; the folder only moves when the slugId matches the path and was edited |
+| GET / PUT / DELETE | `/api/articles/:path`, `/:path/:lang` | Read every language with `version` / save `{ data, body, baseVersion? }` (409 conflict returns disk content; 422 field errors) / delete moves to trash; the folder only moves when the slugId matches the path and was edited |
 | POST | `/api/preview` | `{ data, body, base, lang, scope?, mode?: 'body' | 'full', uiLang? }` → `{ doc, html, style, imageGroups }`: `doc` for first render / rebuild, `html` for incremental patches into `[data-cms-preview-root]`, `style` as the shell fingerprint (includes `mode`), `imageGroups` for drag-to-reorder rewrites; `scope: 'memos'` resolves memo images through `/memo-content/`; full mode mirrors the blog post header in the article's language |
 | POST | `/api/upload`, `/api/reveal` | Cover upload (multipart) / open the post folder in the system file manager |
 | POST | `/api/video/resolve` | Resolve an online video URL → `{ kind: 'embed' \| 'file', provider, embedUrl? / videoUrl?, ... }`; platforms with an official player embed first; Xiaohongshu / Douyin and other links without one use AnyFetcher |
 | GET | `/api/meta`, `/api/stats` | Category stats / overview stats (words, languages, recent posts) |
 | GET / PUT | `/api/config` | Read `{ path, source, values, commentedFriendLinks }` / save `{ values, removedFriendLinks?, restoredFriendLinks? }`, rewriting changed fields only; removed links are commented out and restorable (indexes into the read-time lists) |
-| GET | `/api/media?scope=&q=&order=`, `/api/media/file` | Grouped media list (public includes videos, `dirs` always offers `videos`) / serve media with HTTP Range support (`/api/media/file` and `/blog-content`) |
-| POST | `/api/media/upload`, `/estimate`, `/replace`, `/move` | Upload (images compress + dedupe; videos go to public as-is) / estimate image size / replace in place / move between blog and public (videos public-only) |
-| DELETE / PATCH | `/api/media?scope=&path=` | Delete / rename (videos keep their extension; neither rewrites post references) |
+| GET | `/api/media?scope=blog\|public\|memos&q=&order=`, `/api/media/file` | Grouped media list (public includes videos, memos covers `src/content/memos/images/`) / serve media with HTTP Range support |
+| POST | `/api/media/upload`, `/estimate`, `/replace`, `/move` | Upload via shared ingest (images compress + dedupe; videos go to public as-is) / estimate image size / replace in place / move between blog, public and memos (rewrites post refs) |
+| DELETE / PATCH | `/api/media?scope=&path=&removeRefs=1` | Delete to trash (409 with refs unless `removeRefs=1`) / rename (rewrites post refs) |
+| GET / POST / DELETE | `/api/trash`, `/api/trash/restore` | Recycle bin list / restore / permanently delete |
+| GET | `/api/history`, `/api/history/item` | List / read saved snapshots for a post language or memo |
 | GET | `/api/media/refs`, `/api/media/unused` | Which Markdown references an image or video / files nothing references |
 | GET / PUT | `/api/media/host` | Image-bed settings (secrets only as `hasSecret` / `hasToken`) / save them to `.momo/imagebed.json` |
 | POST | `/api/media/host/upload` | Compress with the shared quality slider, then upload to the image bed → `{ provider, url }` |
@@ -99,7 +104,7 @@ cms/
 
 ## Tests
 
-`smoke.mjs` is a jsdom end-to-end smoke suite: it really clicks "new post" → fills title / path / custom category → edits → previews (body / full-article switch) → saves → deletes, and also covers the language switch, config page search + themeReveal row, the bulk-mode toggle, media library rendering and upload dialog, the editor's media picker and post info dialog (private toggle / password, category combo), the memos page (create → preview → edit → delete), and the preview image-group metadata plus the pure reorder rewrite functions. It pins `cms-locale` to `zh-cn` because the assertions use Chinese copy. Start the server first:
+`smoke.mjs` is a jsdom end-to-end smoke suite: it really clicks "new post" → fills title / path / custom category → edits → previews (body / full-article switch) → saves → deletes, and also covers the language switch, config page search + themeReveal row, the bulk-mode toggle, media library rendering and upload dialog, the editor's media picker and post info dialog (private toggle / password, category combo), the memos page (create → preview → edit → delete), and the preview image-group metadata plus the pure reorder rewrite functions. It pins `cms-locale` to `zh-cn` because the assertions use Chinese copy. `pnpm --filter cms test` runs the no-network unit tests (`test/*.test.mjs`: shared validation / timezone, config field path mapping, config constraints). Start the server first:
 
 ```bash
 pnpm cms --no-blog        # terminal 1: start the server

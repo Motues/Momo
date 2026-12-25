@@ -125,7 +125,7 @@ const en: Record<keyof typeof zh, string> = {
   'editor.autosaved': 'Autosaved {time}',
   'editor.privateNeedsPassword': 'A private post requires an access password',
   'editor.saved': 'Saved',
-  'editor.deleteConfirm': 'Delete post "{title}"?\nThis removes the whole folder and all its language versions, and cannot be undone.',
+  'editor.deleteConfirm': 'Delete post "{title}"?\nThe whole folder and all its language versions go to the recycle bin and can be restored later.',
   'editor.deleted': 'Deleted',
   'editor.blogNotReady': 'The blog dev server is not ready yet: pnpm cms starts it automatically; wait a few seconds and try again',
   'editor.folderOpened': 'Opened folder {dir}',

@@ -1,6 +1,7 @@
 // 站点配置（src/config.ts）读写 API
 import { Hono } from 'hono'
 import { readConfig, writeConfig } from './config-file.mjs'
+import { validateConfigValues } from './config-validation.mjs'
 
 const config = new Hono()
 
@@ -18,6 +19,8 @@ config.put('/', async (c) => {
   // 不在这里兜底成 []：写回层会严格校验（非法下标直接报错），免得悄悄退回「真删除」
   const { removedFriendLinks, restoredFriendLinks } = body
   try {
+    const invalid = validateConfigValues(body.values)
+    if (invalid) return c.json({ error: invalid }, 400)
     return c.json(await writeConfig(body.values, { removedFriendLinks, restoredFriendLinks }))
   } catch (e) {
     return c.json({ error: e?.message || '保存失败' }, 400)

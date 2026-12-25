@@ -10,6 +10,7 @@ import {
   formatSize,
   mediaThumb,
   mediaRef,
+  isImageFile,
 } from '../media-shared'
 import { t } from '../i18n'
 
@@ -99,6 +100,51 @@ export function openMediaPicker(opts: PickerOptions) {
         onclick: () => setMultiMode(!multiMode),
       }, [t('mediaPicker.multi')])
     : null
+
+  const allowUpload = !!opts.articleDir && scopes.includes('blog') && kinds.includes('image')
+  const uploadBtn = allowUpload
+    ? el('button', {
+        class: 'btn btn-sm',
+        id: 'picker-upload',
+        type: 'button',
+        title: t('mediaPicker.uploadHint'),
+        onclick: () => void pickUpload(),
+      }, [t('mediaPicker.uploadToArticle')])
+    : null
+
+  function pickUpload() {
+    if (!opts.articleDir) return
+    const input = el('input', { type: 'file', accept: 'image/*', multiple: true }) as HTMLInputElement
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files || []).filter(isImageFile)
+      if (!files.length) return
+      void (async () => {
+        if (uploadBtn) {
+          uploadBtn.disabled = true
+          uploadBtn.textContent = t('mediaPicker.uploading')
+        }
+        for (const file of files) {
+          try {
+            const item = await api.mediaUpload(file, 'blog', `${opts.articleDir}/images`, 82)
+            const ref = mediaRef(item, 'blog', opts.articleDir)
+            if (!items.some((existing) => existing.path === item.path)) items.push(item)
+            picked.set(keyOf(item, 'blog'), { item, scope: 'blog', ref })
+            toast(t('mediaPicker.uploaded', { name: item.name }))
+          } catch (e) {
+            toast(`${t('mediaPicker.uploadFailed')}: ${(e as Error).message}`, 'error')
+          }
+        }
+        if (uploadBtn) {
+          uploadBtn.disabled = false
+          uploadBtn.textContent = t('mediaPicker.uploadToArticle')
+        }
+        if (scope === 'blog') render()
+        else setScope('blog')
+        updateSelectionUi()
+      })()
+    })
+    input.click()
+  }
 
   // 多选时的底部操作条：已选数量 / 全选当前 / 清空 / 插入
   const selectedCount = el('span', { class: 'picker-selected-count' })
@@ -392,6 +438,7 @@ export function openMediaPicker(opts: PickerOptions) {
           : null,
         search,
         countEl,
+        uploadBtn,
         multiBtn,
       ]),
       el('div', { class: 'picker-scroll' }, [grid]),

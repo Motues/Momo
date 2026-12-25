@@ -29,6 +29,13 @@ batch.post('/update', async (c) => {
   const action = String(body.action || '')
   if (!ACTIONS.has(action)) return c.json({ error: `不支持的操作: ${action || '(空)'}` }, 400)
 
+  let onlyLangs = null
+  if (body.langs !== undefined) {
+    if (!Array.isArray(body.langs)) return c.json({ error: 'langs 必须是数组' }, 400)
+    onlyLangs = body.langs.filter((lang) => LANGS.includes(lang))
+    if (!onlyLangs.length) return c.json({ error: 'langs 不能为空' }, 400)
+  }
+
   const paths = [...new Set(body.paths.map((p) => safeRel(p)).filter(Boolean))].slice(0, MAX_BATCH)
   if (!paths.length) return c.json({ error: 'paths 不能为空' }, 400)
 
@@ -41,9 +48,14 @@ batch.post('/update', async (c) => {
       const langs = Object.keys(detail.files)
       if (!langs.length) throw new Error('没有语言版本')
       for (const lang of langs) {
+        if (onlyLangs && !onlyLangs.includes(lang)) continue
         const file = detail.files[lang]
         applyAction(file.data, action, body.value)
-        const result = await saveArticle(path, lang, { data: file.data, body: file.content })
+        const result = await saveArticle(path, lang, {
+          data: file.data,
+          body: file.content,
+          baseVersion: file.version ?? null,
+        })
         if (result.error) throw new Error(result.error)
       }
       ok++

@@ -40,7 +40,7 @@ const en: Record<keyof typeof zh, string> = {
   'list.batchFailedTitle': '{count} failed (failed items stay selected, you can retry):',
   'list.batchErrorRow': '{path}: {error}',
   'list.exporting': 'Exporting… ({count} selected)',
-  'list.confirmBatchDelete': 'Delete the selected posts ({count})?\nThis permanently removes their folders and all language versions.',
+  'list.confirmBatchDelete': 'Delete the selected posts ({count})?\nTheir folders and all language versions go to the recycle bin and can be restored later.',
   'list.batchPartial': '{ok} succeeded, {failed} failed',
   'list.batchDeletedOk': 'Deleted {count}',
   'list.batchCategoryChanged': 'Moved {count} to "{value}"',
@@ -66,7 +66,7 @@ const en: Record<keyof typeof zh, string> = {
   'list.toastUnpinned': 'Unpinned',
   'list.toastDraft': 'Marked as draft',
   'list.toastPublished': 'Published',
-  'list.confirmDelete': 'Delete "{title}"?\nThis permanently removes the whole folder and all language versions.',
+  'list.confirmDelete': 'Delete "{title}"?\nThe whole folder and all language versions go to the recycle bin and can be restored later.',
   'list.deleted': 'Deleted',
 }
 
