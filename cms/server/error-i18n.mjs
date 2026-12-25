@@ -66,6 +66,13 @@ const EXACT = {
   '仅支持图片文件': 'Only image files are supported',
   '图片大小不能超过 10MB': 'Image size cannot exceed 10 MB',
   '无效的文章路径': 'Invalid post path',
+  '请输入视频链接': 'Please enter a video URL',
+  '请输入有效的视频链接': 'Please enter a valid video URL',
+  '该链接没有可直接播放的视频地址': 'No directly playable video URL was found for this link',
+  'AnyFetcher 今日解析次数已达上限，请稍后再试': 'AnyFetcher daily quota reached; try again later',
+  'AnyFetcher 请求超时，请稍后重试': 'AnyFetcher request timed out; try again later',
+  '无法连接 AnyFetcher，请检查网络后重试': 'Unable to connect to AnyFetcher; check your network and try again',
+  '视频解析失败': 'Video parsing failed',
 }
 
 const PATTERNS = [
@@ -93,6 +100,8 @@ const PATTERNS = [
   [/^视频重命名请保留原扩展名 (.+)$/, 'Keep the original extension when renaming a video ($1)'],
   [/^无法打开文件管理器: (.+)$/, 'Unable to open the file manager: $1'],
   [/^目标路径已存在: (.+)$/, 'Target path already exists: $1'],
+  [/^AnyFetcher 解析失败（(\d+)）$/, 'AnyFetcher failed to parse the link ($1)'],
+  [/^AnyFetcher 解析失败：(.+)$/, 'AnyFetcher failed to parse the link: $1'],
 ]
 
 // 图床状态里的服务端标签（GET / PUT /api/media/host 的 label 字段）

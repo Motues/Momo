@@ -412,6 +412,76 @@
   border-radius: var(--momo-radius-md);
 }
 
+/* 视频：本地 / 在线直链用原生 <video>；B站 / YouTube / Vimeo 用自包含 iframe，
+   Instagram / X / TikTok 用官方 blockquote 脚本渲染，尺寸交给平台脚本，容器只负责限宽居中 */
+.markdown-content video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto;
+  border-radius: var(--momo-radius-md);
+  background: #000;
+}
+
+.markdown-content .video-embed {
+  margin: 1.5rem 0;
+}
+
+.markdown-content .video-embed iframe,
+.markdown-content .video-embed video {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  border-radius: var(--momo-radius-md);
+  background: #000;
+}
+
+.markdown-content .video-embed:not(.is-instagram):not(.is-tiktok):not(.is-twitter) iframe {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+.markdown-content .video-embed video {
+  width: 100%;
+  height: auto;
+  margin: 0;
+}
+
+.markdown-content .video-embed.is-instagram,
+.markdown-content .video-embed.is-tiktok,
+.markdown-content .video-embed.is-twitter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.markdown-content .video-embed.is-instagram {
+  max-width: 540px;
+  margin-inline: auto;
+}
+
+.markdown-content .video-embed.is-tiktok {
+  max-width: 605px;
+  margin-inline: auto;
+}
+
+.markdown-content .video-embed.is-twitter {
+  max-width: 550px;
+  margin-inline: auto;
+}
+
+/* blockquote 只作为平台脚本的挂载点，去掉正文引用样式，避免出现左侧竖线和灰底 */
+.markdown-content .video-embed blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  max-width: 100%;
+}
+
 /* 连续图片自动拼图（开关见 siteConfig.theme.imageCollage）：--cols 每行张数，--span 让末行补满整行 */
 .markdown-content .image-collage {
   --collage-gap: 8px;

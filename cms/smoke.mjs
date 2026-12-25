@@ -859,6 +859,47 @@ if (!editorMd.value.endsWith(':::tip{name="提示"}\n内容\n:::')) {
   throw new Error('FAIL: 提示块下拉未在光标处直接插入: ' + editorMd.value)
 }
 console.log('PASS: 提示块下拉在无既有提示块时直接于光标处插入')
+
+// 视频拆分按钮：在线视频弹窗解析直链并插入；B站走官方嵌入
+const videoCaret = findCaret('选择视频来源')
+if (!videoCaret) throw new Error('FAIL: 工具栏视频按钮缺少来源下拉箭头')
+editorMd.value = '前文\n\n'
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(editorMd.value.length, editorMd.value.length)
+videoCaret.click()
+await pickPop('在线视频')
+if (!(await waitFor(() => app.querySelector('.video-dialog-box'), 3000))) {
+  throw new Error('FAIL: 在线视频弹窗未打开')
+}
+const directInput = document.getElementById('video-url-input')
+if (!directInput) throw new Error('FAIL: 在线视频弹窗缺少链接输入框')
+directInput.value = 'https://example.com/clip.mp4'
+document.getElementById('video-resolve-submit').click()
+const insertedDirect = await waitFor(
+  () => editorMd.value.includes('<video controls playsinline preload="metadata"') ? editorMd.value : null,
+  5000,
+)
+if (!insertedDirect || !insertedDirect.includes('<source src="https://example.com/clip.mp4" type="video/mp4">')) {
+  throw new Error('FAIL: 在线直链视频未插入: ' + editorMd.value)
+}
+if (app.querySelector('.video-dialog-box')) throw new Error('FAIL: 插入在线视频后弹窗未关闭')
+
+editorMd.value = ''
+editorMd.dispatchEvent(new window.Event('input', { bubbles: true }))
+editorMd.setSelectionRange(0, 0)
+findCaret('选择视频来源').click()
+await pickPop('在线视频')
+await waitFor(() => document.getElementById('video-url-input'), 3000)
+document.getElementById('video-url-input').value = 'https://www.bilibili.com/video/BV1n281ePEd9/'
+document.getElementById('video-resolve-submit').click()
+const insertedEmbed = await waitFor(
+  () => editorMd.value.includes('bvid=BV1n281ePEd9') ? editorMd.value : null,
+  5000,
+)
+if (!insertedEmbed || !insertedEmbed.includes('class="video-embed"') || !insertedEmbed.includes('<iframe ')) {
+  throw new Error('FAIL: B站视频未按 iframe 插入: ' + editorMd.value)
+}
+console.log('PASS: 视频拆分按钮可从在线弹窗插入直链视频与 B站嵌入')
 console.log('PASS: 图片 / 链接 / 提示块下拉选择后立即应用并切换')
 
 // ---------- 12. 预览里的图片拖拽排序：服务端分组元数据 + 源码改写的纯函数 ----------
@@ -991,6 +1032,194 @@ if (mediaKindOfFile({ name: 'clip.mp4', type: '' }) !== 'video' || mediaKindOfFi
 }
 console.log('PASS: 视频 HTML5 片段与媒体类型识别正确')
 
+// ---------- 12.1.1 在线视频：平台识别 / AnyFetcher 挑选 / 片段生成 / 解析接口 ----------
+const { detectVideoProvider, buildEmbedUrl, selectAnyFetcherVideo, onlineVideoSnippet } = await import('./src/video-embed.ts')
+if (detectVideoProvider('https://cdn.test/a.mp4?x=1') !== 'direct') {
+  throw new Error('FAIL: 视频直链识别错误')
+}
+if (
+  buildEmbedUrl('BV1n281ePEd9') !==
+  'https://player.bilibili.com/player.html?isOutside=true&bvid=BV1n281ePEd9&page=1'
+) {
+  throw new Error('FAIL: B站 BV 号嵌入地址错误: ' + buildEmbedUrl('BV1n281ePEd9'))
+}
+if (buildEmbedUrl('https://youtu.be/dQw4w9WgXcQ') !== 'https://www.youtube.com/embed/dQw4w9WgXcQ') {
+  throw new Error('FAIL: YouTube 嵌入地址错误')
+}
+if (
+  buildEmbedUrl('https://www.tiktok.com/@tiktok/video/7106594312292453675') !==
+  'https://www.tiktok.com/embed/v2/7106594312292453675'
+) {
+  throw new Error('FAIL: TikTok 嵌入地址错误')
+}
+if (
+  buildEmbedUrl('https://www.instagram.com/reel/AbC123/') !==
+  'https://www.instagram.com/reel/AbC123/embed/'
+) {
+  throw new Error('FAIL: Instagram 嵌入地址错误')
+}
+if (!buildEmbedUrl('https://x.com/user/status/123456789')?.includes('id=123456789')) {
+  throw new Error('FAIL: X / Twitter 嵌入地址错误')
+}
+
+const fetchedVideo = selectAnyFetcherVideo({
+  title: '示例视频',
+  preview_url: 'http://img.test/p.jpg',
+  medias: [
+    { media_type: 'audio', resource_url: 'https://cdn.test/a.m4a' },
+    { media_type: 'video', resource_url: 'http://cdn.test/v.mp4', preview_url: 'http://img.test/p.jpg' },
+  ],
+})
+if (
+  !fetchedVideo ||
+  fetchedVideo.videoUrl !== 'https://cdn.test/v.mp4' ||
+  fetchedVideo.posterUrl !== 'https://img.test/p.jpg' ||
+  fetchedVideo.title !== '示例视频'
+) {
+  throw new Error('FAIL: AnyFetcher 视频结果挑选错误: ' + JSON.stringify(fetchedVideo))
+}
+if (
+  selectAnyFetcherVideo({
+    medias: [{ media_type: 'video', formats: [{ quality: 1080, separate: 1, video_url: 'https://cdn.test/v.m4s' }] }],
+  }) !== null
+) {
+  throw new Error('FAIL: 分离音轨的 DASH 流不应被当成完整视频')
+}
+
+const embedSnippet = onlineVideoSnippet(
+  { kind: 'embed', provider: 'bilibili', sourceUrl: 'https://b23.test/x', embedUrl: 'https://player.test/?a=1&b=2' },
+  { fallback: 'fallback', title: '在线视频' },
+)
+if (!embedSnippet.includes('src="https://player.test/?a=1&amp;b=2"') || !embedSnippet.includes('class="video-embed"')) {
+  throw new Error('FAIL: 嵌入视频片段生成错误: ' + embedSnippet)
+}
+// 社交平台不能裸嵌 iframe：X / TikTok / Instagram 要输出官方 blockquote + 平台脚本
+const twitterSnippet = onlineVideoSnippet(
+  {
+    kind: 'embed',
+    provider: 'twitter',
+    sourceUrl: 'https://x.com/user/status/123456789',
+    embedUrl: 'https://platform.twitter.com/embed/Tweet.html?dnt=true&id=123456789',
+  },
+  { fallback: 'fallback', title: '在线视频' },
+)
+if (
+  twitterSnippet.includes('<iframe') ||
+  !twitterSnippet.includes('<blockquote class="twitter-tweet">') ||
+  !twitterSnippet.includes('src="https://platform.twitter.com/widgets.js"')
+) {
+  throw new Error('FAIL: X / Twitter 官方脚本嵌入片段错误: ' + twitterSnippet)
+}
+const tiktokSnippet = onlineVideoSnippet(
+  {
+    kind: 'embed',
+    provider: 'tiktok',
+    sourceUrl: 'https://www.tiktok.com/@tiktok/video/7106594312292453675',
+    embedUrl: 'https://www.tiktok.com/embed/v2/7106594312292453675',
+  },
+  { fallback: 'fallback', title: '在线视频' },
+)
+if (
+  tiktokSnippet.includes('<iframe') ||
+  !tiktokSnippet.includes('class="tiktok-embed"') ||
+  !tiktokSnippet.includes('data-video-id="7106594312292453675"') ||
+  !tiktokSnippet.includes('src="https://www.tiktok.com/embed.js"')
+) {
+  throw new Error('FAIL: TikTok 官方脚本嵌入片段错误: ' + tiktokSnippet)
+}
+const instagramSnippet = onlineVideoSnippet(
+  {
+    kind: 'embed',
+    provider: 'instagram',
+    sourceUrl: 'https://www.instagram.com/reel/AbC123/',
+    embedUrl: 'https://www.instagram.com/reel/AbC123/embed/',
+  },
+  { fallback: 'fallback', title: '在线视频' },
+)
+if (
+  instagramSnippet.includes('<iframe') ||
+  !instagramSnippet.includes('class="instagram-media"') ||
+  !instagramSnippet.includes('data-instgrm-permalink="https://www.instagram.com/reel/AbC123/"') ||
+  !instagramSnippet.includes('src="https://www.instagram.com/embed.js"')
+) {
+  throw new Error('FAIL: Instagram 官方脚本嵌入片段错误: ' + instagramSnippet)
+}
+const fileSnippet = onlineVideoSnippet(
+  {
+    kind: 'file',
+    provider: 'douyin',
+    sourceUrl: 'https://douyin.test/x',
+    videoUrl: 'https://cdn.test/v.mp4',
+    posterUrl: 'https://cdn.test/p.jpg',
+    title: '视频标题',
+  },
+  { fallback: 'fallback', title: '在线视频' },
+)
+if (
+  !fileSnippet.includes('<video controls playsinline preload="metadata"') ||
+  !fileSnippet.includes('poster="https://cdn.test/p.jpg"') ||
+  !fileSnippet.includes('<source src="https://cdn.test/v.mp4" type="video/mp4">')
+) {
+  throw new Error('FAIL: 直链视频片段生成错误: ' + fileSnippet)
+}
+
+const resolveBiliRes = await fetch('/api/video/resolve', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ url: 'https://www.bilibili.com/video/BV1n281ePEd9/' }),
+})
+const resolveBili = await resolveBiliRes.json()
+if (!resolveBiliRes.ok || resolveBili.kind !== 'embed' || !resolveBili.embedUrl?.includes('bvid=BV1n281ePEd9')) {
+  throw new Error('FAIL: 视频解析接口未返回 B站嵌入: ' + JSON.stringify(resolveBili))
+}
+const resolveDirectRes = await fetch('/api/video/resolve', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ url: 'https://cdn.test/clip.mp4' }),
+})
+const resolveDirect = await resolveDirectRes.json()
+if (!resolveDirectRes.ok || resolveDirect.kind !== 'file' || resolveDirect.provider !== 'direct') {
+  throw new Error('FAIL: 视频解析接口未返回直链文件: ' + JSON.stringify(resolveDirect))
+}
+// 有官方播放器的平台必须优先返回嵌入，不能先去调用 AnyFetcher
+for (const sample of [
+  {
+    url: 'https://www.tiktok.com/@tiktok/video/7106594312292453675',
+    provider: 'tiktok',
+    embed: 'https://www.tiktok.com/embed/v2/7106594312292453675',
+  },
+  {
+    url: 'https://www.instagram.com/reel/AbC123/',
+    provider: 'instagram',
+    embed: 'https://www.instagram.com/reel/AbC123/embed/',
+  },
+  {
+    url: 'https://x.com/user/status/123456789',
+    provider: 'twitter',
+    embed: 'https://platform.twitter.com/embed/Tweet.html?dnt=true&id=123456789',
+  },
+]) {
+  const res = await fetch('/api/video/resolve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: sample.url }),
+  })
+  const body = await res.json()
+  if (!res.ok || body.kind !== 'embed' || body.provider !== sample.provider || body.embedUrl !== sample.embed) {
+    throw new Error('FAIL: 有官方播放器的平台未优先嵌入: ' + JSON.stringify(body))
+  }
+}
+const resolveBadRes = await fetch('/api/video/resolve', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ url: 'not a url' }),
+})
+if (resolveBadRes.ok || !(await resolveBadRes.json()).error) {
+  throw new Error('FAIL: 无效视频链接应返回错误')
+}
+console.log('PASS: 在线视频平台识别、AnyFetcher 结果挑选、片段生成与解析接口正确')
+
+// ---------- 12.2 已发布文章链接：语言回退与站内路径 ----------
 const { articleLinkUrl, articleTargetLang } = await import('./src/pages/article-picker.ts')
 if (articleLinkUrl('a/b', 'zh-cn', 'zh-cn') !== '/blog/a/b/') {
   throw new Error('FAIL: 默认语言的文章链接路径错误: ' + articleLinkUrl('a/b', 'zh-cn', 'zh-cn'))

@@ -18,6 +18,8 @@ import { createComboSelect, type ComboSelectControl } from '../select'
 import { createDatePicker, type DatePickerControl } from '../date-picker'
 import { openMediaPicker } from './media-picker'
 import { openArticlePicker } from './article-picker'
+import { openOnlineVideoDialog } from './video-dialog'
+import { onlineVideoSnippet } from '../video-embed'
 import { createPopover, type Popover } from '../popover'
 import { createThemeButton, currentTheme, onThemeChange } from '../theme'
 import { cmsSwitch } from '../switch'
@@ -407,6 +409,19 @@ function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTML
         bar.append(wrap)
         continue
       }
+      if (def.kind === 'video') {
+        const wrap = splitButton(
+          def,
+          {
+            tip: t('editor.videoModeTitle'),
+            hint: t('editor.videoModesHint'),
+            aria: t('editor.chooseVideoMode'),
+          },
+          (anchor) => openVideoModes(pop, anchor, state, root),
+        )
+        bar.append(wrap)
+        continue
+      }
       if (def.kind === 'link') {
         bar.append(
           splitButton(
@@ -638,6 +653,23 @@ function openNoteTypes(pop: Popover, anchor: HTMLElement, main: HTMLButtonElemen
       }
       toast(t('editor.noteTypeToast', { type: value }))
     },
+  })
+}
+
+// 视频来源菜单：主按钮保留本地媒体库，下拉提供在线视频入口
+function openVideoModes(pop: Popover, anchor: HTMLElement, state: EditorState, root: HTMLElement) {
+  pop.open(anchor, (box) => {
+    box.append(el('div', { class: 'cms-pop-head' }, [t('editor.videoModeTitle')]))
+    box.append(
+      popItem(pop, t('editor.videoLocal'), t('editor.videoLocalNote'), icon('video'), () => {
+        pickVideo(root, state)
+      }),
+    )
+    box.append(
+      popItem(pop, t('editor.videoOnline'), t('editor.videoOnlineNote'), icon('link'), () => {
+        pickOnlineVideo(root)
+      }),
+    )
   })
 }
 
@@ -1869,6 +1901,28 @@ function pickVideo(root: HTMLElement, state: EditorState) {
     onPick: (picked) => {
       const blocks = picked.map(({ item, scope }) => videoEmbed(item, scope, state.path))
       insertMarkdown(md, blocks.join('\n\n'), start, end)
+    },
+  })
+}
+
+// 在线视频：先记录弹窗打开前的光标位置，解析成功后插回原处；直链来源会提示时效性
+function pickOnlineVideo(root: HTMLElement) {
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  if (!md) return
+  const start = md.selectionStart
+  const end = md.selectionEnd
+  openOnlineVideoDialog({
+    root,
+    onPick: (video) => {
+      const snippet = onlineVideoSnippet(video, {
+        fallback: t('common.videoFallback'),
+        title: t('editor.onlineVideoEmbedTitle'),
+      })
+      if (!snippet) {
+        throw new Error(t('editor.onlineVideoFailed'))
+      }
+      insertMarkdown(md, snippet, start, end)
+      toast(video.temporary ? t('editor.onlineVideoInsertedTemp') : t('editor.onlineVideoInserted'))
     },
   })
 }

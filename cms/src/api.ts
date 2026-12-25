@@ -20,6 +20,7 @@ import type {
   MemoList,
   MemoStatus,
   MemoUploadResult,
+  OnlineVideoResult,
   PreviewResult,
   Stats,
 } from './types'
@@ -101,6 +102,14 @@ export const api = {
     fd.append('file', file)
     fd.append('path', path)
     return req<{ name: string; url: string }>('/api/upload', { method: 'POST', body: fd })
+  },
+
+  // 在线视频：服务端识别平台 / 调用 AnyFetcher，返回可直接插入的嵌入地址或视频直链
+  resolveVideo(url: string) {
+    return req<OnlineVideoResult>('/api/video/resolve', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    })
   },
 
   meta() {

@@ -3065,6 +3065,18 @@ button.media-thumb {
 
 .media-dialog .modal-title { margin-bottom: 12px; }
 
+/* 在线视频弹窗：输入链接 + 说明 + 解析错误 */
+.video-dialog-form { display: grid; }
+.video-dialog-form .modal-field { margin-bottom: 8px; }
+.video-dialog-form .input { width: 100%; }
+.video-dialog-error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
 .media-dialog-path {
   font-family: var(--mono);
   font-size: 11px;

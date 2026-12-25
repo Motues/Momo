@@ -170,6 +170,35 @@ export interface MediaMoveResult extends MediaItem {
   movedFrom: { scope: MediaScope; path: string }
 }
 
+// ---- 在线视频（server/video.mjs）----
+export type OnlineVideoProvider =
+  | 'bilibili'
+  | 'youtube'
+  | 'vimeo'
+  | 'tiktok'
+  | 'instagram'
+  | 'twitter'
+  | 'xiaohongshu'
+  | 'douyin'
+  | 'direct'
+  | 'other'
+
+/** POST /api/video/resolve：可直接插入正文的在线视频信息 */
+export interface OnlineVideoResult {
+  /** embed：官方嵌入代码（iframe 或平台脚本）；file：浏览器可直接播放的视频文件 */
+  kind: 'embed' | 'file'
+  provider: OnlineVideoProvider
+  /** 用户原始链接解析后的地址（B站短链等会先展开） */
+  sourceUrl: string
+  embedUrl?: string
+  videoUrl?: string
+  posterUrl?: string
+  title?: string
+  mime?: string
+  /** AnyFetcher 返回的直链可能有时效性 */
+  temporary?: boolean
+}
+
 // ---- 图床（server/imagebed.mjs）----
 export type ImageBedProvider = 'none' | 's3' | 'lsky' | 'custom'
 
