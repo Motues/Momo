@@ -12,6 +12,13 @@ import { registerPageInit } from '@utils/client/pageInit';
 import { formatFullDate } from '@utils/content/time';
 
 import { setupMemoCards } from './cards';
+import {
+    HttpError,
+    MemosPager,
+    compareMemoDesc,
+    createPagerState,
+} from './pager';
+import type { MemoBatchResult, MemoRecord, MemosPagerState } from './pager';
 
 interface MemoLabels {
     words: string;
@@ -19,6 +26,8 @@ interface MemoLabels {
     readMore: string;
     collapse: string;
     loading: string;
+    loadingMore: string;
+    loadMore: string;
     empty: string;
     error: string;
     errorHint: string;
@@ -37,14 +46,10 @@ interface MemoOptions {
     labels: MemoLabels;
 }
 
-interface RemoteMemo {
-    id: string;
-    content: string;
-    created: number;
-}
-
 const DEFAULT_PAGE_SIZE = 50;
 const DEFAULT_MAX_PAGES = 10;
+// 单页请求超时：实例不可达时别让页面一直停在「加载中」
+const PAGE_TIMEOUT_MS = 15_000;
 
 const EMPTY_LABELS: MemoLabels = {
     words: '',
@@ -52,6 +57,8 @@ const EMPTY_LABELS: MemoLabels = {
     readMore: '',
     collapse: '',
     loading: '',
+    loadingMore: '',
+    loadMore: '',
     empty: '',
     error: '',
     errorHint: '',
@@ -61,6 +68,18 @@ const EMPTY_LABELS: MemoLabels = {
 
 // 每次页面初始化递增：换页 / 重新加载后，旧的请求结果直接丢弃
 let generation = 0;
+
+// 当前在途请求的控制器：换页 / 重新开始都立即中止
+let activeController: AbortController | null = null;
+let visitAbortBound = false;
+
+interface PagerCache {
+    key: string;
+    state: MemosPagerState;
+}
+
+// 会话内的分页缓存：回到 /memos/ 时先渲染已加载的页面，不重复请求
+let pagerCache: PagerCache | null = null;
 
 // Markdown 渲染器按需加载：只有真的存在 [data-memos-runtime] 时才下载 marked / DOMPurify
 let markdownParser: ((content: string) => string) | null = null;
@@ -107,20 +126,11 @@ function endpointOf(apiUrl: string): string {
     return `${/\/api$/.test(base) ? base : `${base}/api`}/v1/memos`;
 }
 
-class HttpError extends Error {
-    status: number;
-
-    constructor(status: number) {
-        super(`HTTP ${status}`);
-        this.status = status;
-    }
-}
-
 async function requestPage(
     options: MemoOptions,
     pageToken: string,
     withFilter: boolean,
-    signal: AbortSignal,
+    signal?: AbortSignal,
 ): Promise<{ memos: unknown[]; next: string }> {
     const url = new URL(endpointOf(options.apiUrl));
     url.searchParams.set('pageSize', String(options.pageSize));
@@ -142,69 +152,29 @@ async function requestPage(
     };
 }
 
-function createdOf(raw: Record<string, unknown>): number {
-    const time = raw.createTime ?? raw.create_time ?? raw.createdAt ?? raw.created_at;
-    if (typeof time === 'string' && time) {
-        const ms = Date.parse(time);
-        if (!Number.isNaN(ms)) return ms;
-    }
-    const seconds = Number(raw.createdTs ?? raw.created_ts);
-    if (Number.isFinite(seconds) && seconds > 0) return seconds > 1e12 ? seconds : seconds * 1000;
-    return 0;
+function pagerKeyOf(options: MemoOptions): string {
+    return JSON.stringify([
+        options.apiUrl,
+        options.token,
+        options.filter,
+        options.pageSize,
+        options.maxPages,
+    ]);
 }
 
-function normalizeMemo(raw: unknown): RemoteMemo | null {
-    if (!raw || typeof raw !== 'object') return null;
-    const memo = raw as Record<string, unknown>;
-    if (memo.state === 'ARCHIVED') return null;
-    const content = typeof memo.content === 'string' ? memo.content.trim() : '';
-    if (!content) return null;
-    const name = typeof memo.name === 'string' ? memo.name : String(memo.id ?? '');
-    const id = name.split('/').pop() || String(createdOf(memo));
-    const created = createdOf(memo);
-    if (!created) return null;
-    return { id, content, created };
-}
-
-/**
- * 逐页拉取；带 filter 的请求在旧版服务器上会返回 400，此时退化成不带 filter 再试一次，
- * 并在本地只保留 visibility === "PUBLIC" 的条目（避免把私密碎碎念发到公开页面）。
- */
-async function fetchMemos(options: MemoOptions, signal: AbortSignal): Promise<RemoteMemo[]> {
-    let withFilter = Boolean(options.filter);
-    let clientFilterPublic = false;
-    let pageToken = '';
-    const seenTokens = new Set<string>();
-    const out: RemoteMemo[] = [];
-
-    for (let page = 0; page < options.maxPages; page++) {
-        let result: { memos: unknown[]; next: string };
-        try {
-            result = await requestPage(options, pageToken, withFilter, signal);
-        } catch (error) {
-            if (withFilter && error instanceof HttpError && error.status === 400) {
-                withFilter = false;
-                clientFilterPublic = true;
-                result = await requestPage(options, pageToken, false, signal);
-            } else {
-                throw error;
-            }
-        }
-
-        for (const raw of result.memos) {
-            if (clientFilterPublic && (raw as { visibility?: unknown })?.visibility !== 'PUBLIC') {
-                continue;
-            }
-            const memo = normalizeMemo(raw);
-            if (memo) out.push(memo);
-        }
-
-        if (!result.next || seenTokens.has(result.next)) break;
-        seenTokens.add(result.next);
-        pageToken = result.next;
+/** 同一个数据源共用一个 pager 缓存；回到 /memos/ 时复用已加载的页面 */
+function pagerOf(options: MemoOptions): MemosPager {
+    const key = pagerKeyOf(options);
+    if (!pagerCache || pagerCache.key !== key) {
+        pagerCache = { key, state: createPagerState({ filter: options.filter }) };
     }
-
-    return out.sort((a, b) => b.created - a.created || b.id.localeCompare(a.id));
+    return new MemosPager({
+        request: (pageToken, withFilter, signal) =>
+            requestPage(options, pageToken, withFilter, signal),
+        maxPages: options.maxPages,
+        filter: options.filter,
+        state: pagerCache.state,
+    });
 }
 
 // ---------------- DOM ----------------
@@ -266,7 +236,7 @@ function renderBody(content: string): string {
     return sanitizer(markdownParser(content));
 }
 
-function createCard(memo: RemoteMemo, index: number, options: MemoOptions): HTMLElement | null {
+function createCard(memo: MemoRecord, index: number, options: MemoOptions): HTMLElement | null {
     const date = new Date(memo.created);
     if (Number.isNaN(date.getTime())) return null;
 
@@ -274,6 +244,8 @@ function createCard(memo: RemoteMemo, index: number, options: MemoOptions): HTML
     const card = node('article', 'memo-card momo-card p-6 mb-6 text-[var(--text-color)]');
     card.id = anchor;
     card.dataset.memoCard = '';
+    card.dataset.memoId = memo.id;
+    card.dataset.memoCreated = String(memo.created);
     card.dataset.moreLabel = options.labels.readMore;
     card.dataset.lessLabel = options.labels.collapse;
     if (options.aos) {
@@ -351,10 +323,148 @@ function setStatus(container: HTMLElement, text: string, hint = '', retry?: () =
     }
 }
 
+function clearStatus(container: HTMLElement): void {
+    const status = statusOf(container);
+    if (!status) return;
+    status.hidden = true;
+    status.textContent = '';
+}
+
+function moreButtonOf(container: HTMLElement): HTMLButtonElement | null {
+    return container.querySelector<HTMLButtonElement>('[data-memos-more]');
+}
+
+function hideMoreButton(container: HTMLElement): void {
+    const button = moreButtonOf(container);
+    if (!button) return;
+    button.hidden = true;
+    button.disabled = false;
+}
+
+function updateMoreButton(
+    container: HTMLElement,
+    labels: MemoLabels,
+    pager: MemosPager,
+    loading: boolean,
+): void {
+    const button = moreButtonOf(container);
+    if (!button) return;
+    if (!pager.started || !pager.canLoadMore) {
+        button.hidden = true;
+        button.disabled = false;
+        return;
+    }
+    button.hidden = false;
+    button.disabled = loading;
+    button.textContent = loading ? labels.loadingMore : labels.loadMore;
+}
+
+/** 一批成功渲染后的状态：没有卡片且没有更多页时显示空状态，否则收起状态文本 */
+function syncIdleUi(container: HTMLElement, labels: MemoLabels, pager: MemosPager): void {
+    if (pager.items.length === 0) {
+        if (!pager.canLoadMore) setStatus(container, labels.empty);
+        else clearStatus(container);
+    } else {
+        clearStatus(container);
+    }
+    updateMoreButton(container, labels, pager, false);
+}
+
+function errorStatus(error: unknown): string {
+    return error instanceof HttpError ? `HTTP ${error.status}` : '';
+}
+
+/** 新卡片按时间倒序插入到正确位置（防分页乱序） */
+function insertCard(list: HTMLElement, card: HTMLElement, memo: MemoRecord): void {
+    const cards = list.querySelectorAll<HTMLElement>('[data-memo-card]');
+    for (const existing of cards) {
+        const created = Number(existing.dataset.memoCreated || 0);
+        const id = existing.dataset.memoId || '';
+        const before =
+            memo.created > created || (memo.created === created && memo.id.localeCompare(id) > 0);
+        if (before) {
+            list.insertBefore(card, existing);
+            return;
+        }
+    }
+    list.append(card);
+}
+
+/** 把缓存里尚未渲染的页面补进列表，返回新增卡片数 */
+function renderCached(container: HTMLElement, options: MemoOptions, pager: MemosPager): number {
+    const list = container.querySelector<HTMLElement>('[data-memos-list]');
+    if (!list) return 0;
+
+    const existing = new Set<string>();
+    list.querySelectorAll<HTMLElement>('[data-memo-card]').forEach((card) => {
+        if (card.dataset.memoId) existing.add(card.dataset.memoId);
+    });
+
+    const missing: MemoRecord[] = [];
+    for (const page of pager.cachedPages()) {
+        for (const memo of page) {
+            if (existing.has(memo.id)) continue;
+            existing.add(memo.id);
+            missing.push(memo);
+        }
+    }
+    missing.sort(compareMemoDesc);
+
+    let rendered = 0;
+    for (const memo of missing) {
+        const index = list.querySelectorAll('[data-memo-card]').length;
+        const card = createCard(memo, index, options);
+        if (!card) continue;
+        insertCard(list, card, memo);
+        rendered++;
+    }
+    return rendered;
+}
+
+function dispatchContentInjected(container: HTMLElement): void {
+    // 让图片灯箱重新收集这一批新图片（组件监听这个事件）
+    document.dispatchEvent(new CustomEvent('momo:content-injected', { detail: { container } }));
+}
+
+/** 每次只发起一页请求，并给它单独的 AbortController 与 15s 超时 */
+async function loadPage(pager: MemosPager): Promise<MemoBatchResult> {
+    const controller = new AbortController();
+    activeController = controller;
+    const timeout = window.setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
+    try {
+        return await pager.loadNext(controller.signal);
+    } finally {
+        window.clearTimeout(timeout);
+        if (activeController === controller) activeController = null;
+    }
+}
+
 // ---------------- 入口 ----------------
 
 function isCurrent(container: HTMLElement, gen: number): boolean {
     return gen === generation && container.isConnected;
+}
+
+function abortActive(): void {
+    activeController?.abort();
+    activeController = null;
+}
+
+function bindVisitAbort(): void {
+    if (visitAbortBound || typeof document === 'undefined') return;
+    visitAbortBound = true;
+    document.addEventListener('swup:visit:start', () => {
+        // 换页时中止在途请求，并让旧结果无法通过 isCurrent 校验
+        generation++;
+        abortActive();
+    });
+}
+
+/** 开始一轮新的加载：旧请求全部作废 */
+function start(container: HTMLElement): void {
+    const gen = ++generation;
+    abortActive();
+    void run(container, gen);
 }
 
 async function run(container: HTMLElement, gen: number): Promise<void> {
@@ -363,54 +473,125 @@ async function run(container: HTMLElement, gen: number): Promise<void> {
 
     if (!options.apiUrl) {
         setStatus(container, labels.notConfigured);
+        hideMoreButton(container);
         return;
     }
 
-    setStatus(container, labels.loading);
-    const controller = new AbortController();
-    // 实例不可达时别让页面一直停在「加载中」
-    const timeout = window.setTimeout(() => controller.abort(), 15_000);
-    try {
-        const memos = await fetchMemos(options, controller.signal);
-        if (!isCurrent(container, gen)) return;
-        if (!memos.length) {
-            setStatus(container, labels.empty);
-            return;
-        }
+    const pager = pagerOf(options);
+    let loadingMore = false;
 
+    const moreButton = moreButtonOf(container);
+    if (moreButton) {
+        moreButton.onclick = () => {
+            void loadMore();
+        };
+    }
+
+    /** 加载更多失败后的重试：先补渲染已缓存但没渲染出来的页面，再继续下一页 */
+    async function retryLoadMore(): Promise<void> {
+        if (loadingMore || !isCurrent(container, gen)) return;
+        loadingMore = true;
+        try {
+            await loadRenderer();
+            if (!isCurrent(container, gen)) return;
+            renderCached(container, options, pager);
+            syncIdleUi(container, labels, pager);
+            setupMemoCards(container);
+            dispatchContentInjected(container);
+        } catch (error) {
+            if (!isCurrent(container, gen)) return;
+            setStatus(
+                container,
+                [labels.error, errorStatus(error)].filter(Boolean).join(' · '),
+                labels.errorHint,
+                () => void retryLoadMore(),
+            );
+            updateMoreButton(container, labels, pager, false);
+            return;
+        } finally {
+            loadingMore = false;
+        }
+        if (pager.canLoadMore) await loadMore();
+    }
+
+    /** 一次只请求下一页；失败时保留已有卡片，可重试或继续 */
+    async function loadMore(): Promise<void> {
+        if (loadingMore || !pager.canLoadMore || !isCurrent(container, gen)) return;
+        loadingMore = true;
+        updateMoreButton(container, labels, pager, true);
+        setStatus(container, labels.loadingMore);
+        try {
+            await loadPage(pager);
+            if (!isCurrent(container, gen)) return;
+            await loadRenderer();
+            if (!isCurrent(container, gen)) return;
+            renderCached(container, options, pager);
+            syncIdleUi(container, labels, pager);
+            setupMemoCards(container);
+            dispatchContentInjected(container);
+        } catch (error) {
+            if (!isCurrent(container, gen)) return;
+            setStatus(
+                container,
+                [labels.error, errorStatus(error)].filter(Boolean).join(' · '),
+                labels.errorHint,
+                () => void retryLoadMore(),
+            );
+            updateMoreButton(container, labels, pager, false);
+        } finally {
+            loadingMore = false;
+        }
+    }
+
+    if (pager.cachedPages().length > 0) {
+        // 回到 /memos/：先用会话内已缓存的页面渲染，不重复请求
+        setStatus(container, labels.loading);
+        try {
+            await loadRenderer();
+            if (!isCurrent(container, gen)) return;
+            renderCached(container, options, pager);
+            syncIdleUi(container, labels, pager);
+            setupMemoCards(container);
+            dispatchContentInjected(container);
+        } catch (error) {
+            if (!isCurrent(container, gen)) return;
+            setStatus(
+                container,
+                [labels.error, errorStatus(error)].filter(Boolean).join(' · '),
+                labels.errorHint,
+                () => start(container),
+            );
+            hideMoreButton(container);
+        }
+        return;
+    }
+
+    if (!pager.canLoadMore) {
+        syncIdleUi(container, labels, pager);
+        return;
+    }
+
+    // 首次只取第一页；后续页面由「加载更多」按需请求
+    setStatus(container, labels.loading);
+    hideMoreButton(container);
+    try {
+        await loadPage(pager);
+        if (!isCurrent(container, gen)) return;
         await loadRenderer();
         if (!isCurrent(container, gen)) return;
-
-        const list = container.querySelector<HTMLElement>('[data-memos-list]');
-        if (!list) return;
-        list.textContent = '';
-        memos.forEach((memo, index) => {
-            const card = createCard(memo, index, options);
-            if (card) list.append(card);
-        });
-
-        const status = statusOf(container);
-        if (status) {
-            status.hidden = true;
-            status.textContent = '';
-        }
-
+        renderCached(container, options, pager);
+        syncIdleUi(container, labels, pager);
         setupMemoCards(container);
-        // 让图片灯箱重新收集这一批新图片（组件监听这个事件）
-        document.dispatchEvent(
-            new CustomEvent('momo:content-injected', { detail: { container } }),
-        );
+        dispatchContentInjected(container);
     } catch (error) {
         if (!isCurrent(container, gen)) return;
-        const status = error instanceof HttpError ? `HTTP ${error.status}` : '';
         setStatus(
             container,
-            [labels.error, status].filter(Boolean).join(' · '),
+            [labels.error, errorStatus(error)].filter(Boolean).join(' · '),
             labels.errorHint,
-            () => void run(container, gen),
+            () => start(container),
         );
-    } finally {
-        window.clearTimeout(timeout);
+        hideMoreButton(container);
     }
 }
 
@@ -418,9 +599,9 @@ function init(): void {
     const container = document.querySelector<HTMLElement>('[data-memos-runtime]');
     if (!container || container.dataset.memosInit === '1') return;
     container.dataset.memosInit = '1';
-    const gen = ++generation;
-    void run(container, gen);
+    start(container);
 }
 
+bindVisitAbort();
 // 首屏 + 每次换页都跑一遍：swup 换页后是新的空壳容器
 registerPageInit(init);

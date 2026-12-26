@@ -150,12 +150,13 @@ memos: {
         apiUrl: "https://memos.example.com", // the instance URL; a URL ending in /api also works
         filter: 'visibility == "PUBLIC"', // default; add parent == null on newer Memos to skip comments
         pageSize: 50, // default 50
+        maxPages: 10, // maximum pages to load, default 10
         // token: "...", // prefer the MEMOS_TOKEN environment variable over committing a token
     },
 },
 ```
 
-* When the page opens, the browser requests `GET {apiUrl}/api/v1/memos` and follows `nextPageToken` until the list ends; this targets the Memos v0.22+ API
+* Opening the page requests only the first page (`GET {apiUrl}/api/v1/memos`, `pageSize` defaults to 50); later pages load one at a time via the "Load more" button, following `nextPageToken`, up to `maxPages` pages (default 10). Switching pages aborts in-flight requests, and returning to `/memos/` renders cached pages first without refetching them; this targets the Memos v0.22+ API
 * Auth: `MEMOS_TOKEN` from the environment wins, then `options.token`. **In runtime mode the token is always exposed in the page**, so use a read-only, revocable, dedicated token. Without a token the request is anonymous (the instance must allow public access). Cross-origin requests also require the instance to allow this site's origin
 * Privacy: only `visibility == "PUBLIC"` memos are requested. If the server does not support `filter` (older versions return 400), the request is retried without it and only PUBLIC entries are kept in the browser
 * Remote bodies are rendered in the browser with marked + DOMPurify and support basic Markdown / GFM only (headings, lists, links, images, code blocks, inline code, ...). **KaTeX, Typst, Expressive Code, `::github`, `::music`, `::video`, ruby, collapsible / rainbow text and the other Momo extensions are not supported** and show up as plain text. Use `local` when you need the full pipeline

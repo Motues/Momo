@@ -254,6 +254,8 @@ const translation: Translation = {
         collapse: "Collapse",
         empty: "No memos yet",
         loading: "Loading memos…",
+        loadingMore: "Loading more…",
+        loadMore: "Load more",
         error: "Failed to load memos",
         errorHint: "Check the Memos API URL, the access token, and whether the instance allows this site cross-origin",
         retry: "Retry",

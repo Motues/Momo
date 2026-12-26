@@ -105,6 +105,8 @@ export interface Translation {
         collapse: string;
         empty: string;
         loading: string;
+        loadingMore: string;
+        loadMore: string;
         error: string;
         errorHint: string;
         retry: string;

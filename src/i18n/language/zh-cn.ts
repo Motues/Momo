@@ -254,6 +254,8 @@ const translation: Translation = {
         collapse: "收起内容",
         empty: "还没有碎碎念，先去写一条吧",
         loading: "正在加载碎碎念…",
+        loadingMore: "正在加载更多…",
+        loadMore: "加载更多",
         error: "碎碎念加载失败",
         errorHint: "请检查 Memos 的 API 地址、访问令牌，以及实例是否允许当前站点跨域访问",
         retry: "重试",

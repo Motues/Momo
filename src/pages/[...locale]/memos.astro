@@ -67,6 +67,8 @@ const runtimeLabels = JSON.stringify({
     readMore: t('memoCard.readMore'),
     collapse: t('memoCard.collapse'),
     loading: t('memoCard.loading'),
+    loadingMore: t('memoCard.loadingMore'),
+    loadMore: t('memoCard.loadMore'),
     empty: t('memoCard.empty'),
     error: t('memoCard.error'),
     errorHint: t('memoCard.errorHint'),
@@ -107,6 +109,11 @@ const runtimeLabels = JSON.stringify({
                     {t('memoCard.loading')}
                 </div>
                 <div data-memos-list></div>
+                <div class="mt-8 text-center">
+                    <button type="button" class="momo-btn momo-btn--ghost" data-memos-more hidden>
+                        {t('memoCard.loadMore')}
+                    </button>
+                </div>
             </div>
         ) : items.length === 0 ? (
             <p class="py-10 text-center text-[var(--text-color-70)]">{t('memoCard.empty')}</p>
