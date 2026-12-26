@@ -273,6 +273,7 @@ const t = i18nit(currentLang);
 <script>
   import { registerPageInit } from '@utils/client/pageInit'
   import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock'
+  import { inertBackground, trapTabKey } from '@utils/client/dialogFocus'
 
   // 100% = 图片适应屏幕：缩小最多到 50%，放大最多到 800%；桌面端打开时默认 86%
   const DESKTOP_BASE_SCALE = 0.86
@@ -347,6 +348,7 @@ const t = i18nit(currentLang);
     let y = 0
     let open = false
     let lastFocus: HTMLElement | null = null
+    let restoreBackground: (() => void) | null = null
     let transitionSeq = 0
     const pointers = new Map<number, { x: number; y: number }>()
     let dragging = false
@@ -528,7 +530,7 @@ const t = i18nit(currentLang);
     async function openAt(position: number, source: HTMLImageElement) {
       items = contentImages().map(itemOf)
       if (!items.length) return
-      lastFocus = document.activeElement as HTMLElement | null
+      lastFocus = source
       open = true
       const seq = ++transitionSeq
 
@@ -538,6 +540,8 @@ const t = i18nit(currentLang);
       root.hidden = false
       root.setAttribute('aria-hidden', 'false')
       root.style.opacity = ''
+      restoreBackground?.()
+      restoreBackground = inertBackground(root)
       lockScroll()
       syncNav()
       preloadNeighbours()
@@ -602,6 +606,8 @@ const t = i18nit(currentLang);
         root.style.opacity = ''
         img.removeAttribute('src')
         animations.forEach((animation) => animation.cancel())
+        restoreBackground?.()
+        restoreBackground = null
         restoreScroll()
         // preventScroll：避免关闭时浏览器把焦点元素滚回视口导致页面跳动
         lastFocus?.focus?.({ preventScroll: true })
@@ -688,6 +694,8 @@ const t = i18nit(currentLang);
       contentImages().forEach((image, position) => {
         if (image.dataset.lbBound === '1') return
         image.dataset.lbBound = '1'
+        // 图片默认不在 Tab 顺序里；允许关闭灯箱后用脚本把焦点还给它
+        if (!image.hasAttribute('tabindex')) image.tabIndex = -1
         image.style.cursor = 'zoom-in'
         image.addEventListener('click', (event) => {
           event.preventDefault()
@@ -860,6 +868,10 @@ const t = i18nit(currentLang);
     // ---- 键盘 ----
     const onKey = (event: KeyboardEvent) => {
       if (!open) return
+      if (event.key === 'Tab') {
+        trapTabKey(event, root)
+        return
+      }
       switch (event.key) {
         case 'Escape': close(); break
         case 'ArrowLeft': go(-1); break
@@ -896,6 +908,8 @@ const t = i18nit(currentLang);
       document.removeEventListener('momo:content-injected', onContentInjected)
       // resize 必须一起解绑：换页后是全新的 DOM，旧闭包会一直留在 window 上
       window.removeEventListener('resize', onResize)
+      restoreBackground?.()
+      restoreBackground = null
       if (open) close()
       // 换页时不等待关闭动画，立即还原滚动锁定
       restoreScroll()

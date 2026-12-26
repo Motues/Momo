@@ -4,6 +4,7 @@
 import { registerPageInit } from '@utils/client/pageInit';
 import { currentLangFromUrl } from '@utils/site/locale';
 import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock';
+import { trapTabKey } from '@utils/client/dialogFocus';
 import { loadSearchIndex, SearchIndexError } from '@utils/search/load';
 import { recommendPages, search } from '@utils/search/rank';
 import type { PreparedIndex, PreparedPage } from '@utils/search/rank';
@@ -20,6 +21,7 @@ interface SearchTranslations {
   devHint: string;
   page: string;
   suggestions: string;
+  results: string;
 }
 
 const FALLBACK_TRANSLATIONS: SearchTranslations = {
@@ -33,6 +35,7 @@ const FALLBACK_TRANSLATIONS: SearchTranslations = {
   devHint: 'Search index is not built yet: run pnpm build, then pnpm preview',
   page: 'Article',
   suggestions: 'Try these posts',
+  results: '{count} results',
 };
 
 let translations: SearchTranslations = FALLBACK_TRANSLATIONS;
@@ -52,6 +55,8 @@ let composing = false;
 let returnFocus: HTMLElement | null = null;
 // 已处理过的 ?q= 深链接，避免每次 page-load 重复打开弹窗
 let handledDeepLink = '';
+// 搜索结果播报：先清空再写入，保证同样文案连续出现时也能被读屏读到
+let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
 function el<T extends Element>(id: string): T | null {
   return document.getElementById(id) as T | null;
@@ -60,6 +65,26 @@ function el<T extends Element>(id: string): T | null {
 function isOpen(): boolean {
   const modal = el<HTMLElement>('search-modal');
   return Boolean(modal && !modal.classList.contains('opacity-0'));
+}
+
+function statusNode(): HTMLElement | null {
+  return el<HTMLElement>('search-status');
+}
+
+function clearAnnouncement() {
+  clearTimeout(announceTimer);
+  const status = statusNode();
+  if (status) status.textContent = '';
+}
+
+function announce(text: string) {
+  const status = statusNode();
+  if (!status) return;
+  clearTimeout(announceTimer);
+  status.textContent = '';
+  announceTimer = setTimeout(() => {
+    if (status.isConnected) status.textContent = text;
+  }, 30);
 }
 
 /** 开关弹窗时同步 inert：关闭态键盘与读屏都进不去 */
@@ -111,7 +136,10 @@ function syncSearchLocale() {
   el<HTMLElement>('search-results-list')?.setAttribute('aria-label', translations.label);
 
   const input = el<HTMLInputElement>('search-input');
-  if (input) input.placeholder = `${translations.placeholder}...`;
+  if (input) {
+    input.placeholder = `${translations.placeholder}...`;
+    input.setAttribute('aria-label', translations.label);
+  }
 
   const tip = document.querySelector('[data-search-tip]');
   if (tip) tip.textContent = translations.tip;
@@ -130,17 +158,6 @@ function setPageScrollLocked(locked: boolean) {
   modal.dataset.scrollLocked = state;
   if (locked) lockPageScroll();
   else unlockPageScroll();
-}
-
-/** 弹窗内可聚焦的元素（焦点陷阱用，首尾循环） */
-function modalFocusables(): HTMLElement[] {
-  const content = el<HTMLElement>('search-modal')?.querySelector('.search-modal-content');
-  if (!content) return [];
-  return Array.from(
-    content.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ),
-  ).filter((node) => node.offsetParent !== null);
 }
 
 export function openSearchModal() {
@@ -188,6 +205,7 @@ function closeModal() {
   const modal = el<HTMLElement>('search-modal');
   if (!modal) return;
 
+  clearAnnouncement();
   el<HTMLInputElement>('search-input')?.setAttribute('aria-expanded', 'false');
 
   const backdrop = modal.firstElementChild;
@@ -231,6 +249,7 @@ function setMessage(text: string, hint = false) {
 function showIdle() {
   searchSeq++;
   clearTimeout(debounceTimer);
+  clearAnnouncement();
   hits = [];
   activeIndex = -1;
   el<HTMLInputElement>('search-input')?.removeAttribute('aria-activedescendant');
@@ -247,6 +266,7 @@ function showIndexError(error: unknown) {
       ? translations.devHint
       : translations.error;
   setMessage(message);
+  announce(message);
   el<HTMLInputElement>('search-input')?.removeAttribute('aria-activedescendant');
 }
 
@@ -254,7 +274,10 @@ async function ensureIndex(showSearching: boolean): Promise<PreparedIndex | null
   const lang = currentLangFromUrl();
   if (prepared && preparedLang === lang) return prepared;
 
-  if (showSearching) setMessage(translations.searching);
+  if (showSearching) {
+    setMessage(translations.searching);
+    announce(translations.searching);
+  }
 
   try {
     const index = await loadSearchIndex(lang);
@@ -274,6 +297,7 @@ async function runSearch(query: string) {
 
   if (!prepared || preparedLang !== lang) {
     setMessage(translations.searching);
+    announce(translations.searching);
     const index = await ensureIndex(false);
     if (!index || seq !== searchSeq) return;
   }
@@ -426,6 +450,7 @@ function renderResults(query: string) {
 
   list.replaceChildren(fragment);
   setActive(0);
+  announce(translations.results.replace('{count}', String(hits.length)));
 }
 
 /** 没有结果：按语义相似度推荐相关文章，完全无关时回退到最近发布 */
@@ -462,6 +487,7 @@ function renderEmpty(query: string) {
   }
 
   list.replaceChildren(wrap);
+  announce(translations.noresult);
   el<HTMLInputElement>('search-input')?.removeAttribute('aria-activedescendant');
 }
 
@@ -629,19 +655,8 @@ function initSearchModal() {
 
     // 焦点陷阱：Tab 在弹窗内首尾循环
     if (event.key === 'Tab' && open) {
-      const items = modalFocusables();
-      if (items.length > 0) {
-        const first = items[0];
-        const last = items[items.length - 1];
-        const active = document.activeElement;
-        if (event.shiftKey && (active === first || !searchModal.contains(active))) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && active === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
+      const content = searchModal.querySelector<HTMLElement>('.search-modal-content');
+      if (content) trapTabKey(event, content);
       return;
     }
 

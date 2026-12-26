@@ -94,11 +94,11 @@ if (profileConfig.indexPage) {
         </button>
         <ThemeIcon class="press momo-btn momo-btn--icon"/>
         {showLanguageSwitcher && <div class="relative">
-            <button id="language-button" class="press momo-btn momo-btn--icon" aria-label={t("a11y.languageSwitcher")} data-i18n-aria={JSON.stringify(i18nAria("a11y.languageSwitcher"))}>
+            <button id="language-button" class="press momo-btn momo-btn--icon" aria-label={t("a11y.languageSwitcher")} aria-haspopup="true" aria-expanded="false" aria-controls="language-menu" data-i18n-aria={JSON.stringify(i18nAria("a11y.languageSwitcher"))}>
                 <Icon name="fa6-solid:globe" class="w-4 h-4" />
             </button>
             
-          <div id="language-menu" data-default-locale={i18n?.defaultLocale || 'zh-cn'} class="momo-menu hidden absolute right-0 mt-2 w-30 z-50">
+          <div id="language-menu" data-default-locale={i18n?.defaultLocale || 'zh-cn'} aria-hidden="true" inert class="momo-menu hidden absolute right-0 mt-2 w-30 z-50">
               <div id="language-menu-list" class="relative py-1 text-left">
                   <div id="language-indicator" aria-hidden="true"></div>
                   <a data-lang="zh-cn" href={getLocalePath("/", "zh-cn")} class="lang-option relative z-10 block mx-2 my-1 p-2 text-sm rounded-lg transition-colors">
@@ -428,6 +428,7 @@ import { lockPageScroll, unlockPageScroll } from '@utils/client/scrollLock';
 import { currentLangFromUrl, DEFAULT_LOCALE, LOCALES, syncDocumentLang } from '@utils/site/locale';
 import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
 import { subscribeScroll } from '@utils/client/scrollBus';
+import { getFocusable, trapTabKey } from '@utils/client/dialogFocus';
 
 // 换页时脚本只执行一次（Astro 产出带 src 的 module，模块表去重），但每次换页都要重新初始化：
 // 统一挂在 registerPageInit（首屏 + 每次 astro:page-load）。元素级监听用 onclick = 赋值保证幂等，
@@ -450,16 +451,6 @@ function initMobileNav() {
   // 否则连续点两次会多锁一层、解不开
   let menuScrollLocked = false;
 
-  /** 抽屉里可以 Tab 到的元素（保持 DOM 顺序，首尾循环用） */
-  function focusables() {
-    if (!container) return [];
-    return Array.from(
-      container.querySelectorAll(
-        'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((el) => el instanceof HTMLElement && el.offsetParent !== null);
-  }
-
   // 焦点陷阱：抽屉打开时 Tab 不能跑到背后的页面；Esc 关闭并把焦点还给汉堡按钮
   const onDrawerKeydown = (event) => {
     if (!container || container.classList.contains('hidden')) return;
@@ -470,20 +461,7 @@ function initMobileNav() {
       return;
     }
     if (event.key !== 'Tab') return;
-
-    const items = focusables();
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    const active = document.activeElement;
-
-    if (event.shiftKey && (active === first || !container.contains(active))) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    trapTabKey(event, container);
   };
 
   function openMenu() {
@@ -498,7 +476,7 @@ function initMobileNav() {
       overlay?.classList.add('opacity-100');
       drawer?.classList.remove('-translate-x-full');
       // 焦点移进抽屉，优先关闭按钮
-      (closeButton || focusables()[0])?.focus();
+      (closeButton || getFocusable(container)[0])?.focus();
     });
     if (!menuScrollLocked) {
       menuScrollLocked = true;
@@ -920,6 +898,9 @@ function initLanguageMenu() {
 
   const closeLanguageMenu = () => {
     languageMenu.classList.add('hidden');
+    languageMenu.setAttribute('aria-hidden', 'true');
+    languageMenu.setAttribute('inert', '');
+    languageButton.setAttribute('aria-expanded', 'false');
     hoveredLanguageLink = null;
     if (indicator) indicator.style.opacity = '0';
   };
@@ -950,6 +931,9 @@ function initLanguageMenu() {
       return;
     }
     languageMenu.classList.remove('hidden');
+    languageMenu.removeAttribute('inert');
+    languageMenu.setAttribute('aria-hidden', 'false');
+    languageButton.setAttribute('aria-expanded', 'true');
     hoveredLanguageLink = null;
     // 打开时直接落到当前语言，不播放从 0 放大的过渡
     if (indicator) indicator.style.transition = 'none';
@@ -958,6 +942,8 @@ function initLanguageMenu() {
       void indicator.offsetWidth;
       indicator.style.transition = '';
     }
+    const target = languageMenu.querySelector<HTMLElement>('.lang-option[aria-current="true"]');
+    (target ?? languageMenu.querySelector<HTMLElement>('.lang-option'))?.focus();
   };
 
   const onDocumentClick = (event) => {
@@ -967,6 +953,37 @@ function initLanguageMenu() {
     }
   };
   document.addEventListener('click', onDocumentClick);
+
+  // Esc 关闭并把焦点还给语言按钮；方向键在语言项间移动
+  const onDocumentKeydown = (event: KeyboardEvent) => {
+    if (languageMenu.classList.contains('hidden')) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeLanguageMenu();
+      languageButton.focus();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const options = getFocusable(languageMenu);
+    if (options.length === 0) return;
+    const active = document.activeElement;
+    const index = active instanceof HTMLElement ? options.indexOf(active) : -1;
+    let next = 0;
+    if (event.key === 'End') next = options.length - 1;
+    else if (event.key === 'ArrowUp') next = index < 0 ? options.length - 1 : (index - 1 + options.length) % options.length;
+    else if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % options.length;
+    event.preventDefault();
+    options[next].focus();
+  };
+  document.addEventListener('keydown', onDocumentKeydown);
+
+  const onDocumentFocus = (event: FocusEvent) => {
+    const target = event.target;
+    if (target instanceof Node && !languageButton.contains(target) && !languageMenu.contains(target)) {
+      closeLanguageMenu();
+    }
+  };
+  document.addEventListener('focusin', onDocumentFocus);
 
   // 换页开始时收掉语言菜单
   const onVisitStart = () => closeLanguageMenu();
@@ -978,6 +995,8 @@ function initLanguageMenu() {
       list?.removeEventListener('pointerleave', onPointerLeave);
       hoveredLanguageLink = null;
       document.removeEventListener('click', onDocumentClick);
+      document.removeEventListener('keydown', onDocumentKeydown);
+      document.removeEventListener('focusin', onDocumentFocus);
       document.removeEventListener('swup:visit:start', onVisitStart);
     },
   };

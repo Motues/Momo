@@ -25,6 +25,7 @@ const translationsByLocale = Object.fromEntries(
         devHint: tr("search.devHint"),
         page: tr("search.page"),
         suggestions: tr("search.suggestions"),
+        results: tr("search.results"),
       },
     ];
   }),
@@ -52,6 +53,7 @@ const translationsByLocale = Object.fromEntries(
         <input
           type="text"
           id="search-input"
+          aria-label={t("search.label")}
           role="combobox"
           aria-expanded="false"
           aria-controls="search-results-list"
@@ -59,7 +61,7 @@ const translationsByLocale = Object.fromEntries(
           autocomplete="off"
           spellcheck="false"
           placeholder={t("search.placeholder")+"..."}
-          class="w-full bg-transparent border-0 focus:ring-0 focus:outline-none text-[var(--text-color)]"
+          class="w-full bg-transparent border-0 focus:ring-0 focus:outline-none rounded-[var(--momo-radius-sm)] text-[var(--text-color)]"
         />
         <button id="close-search" class="ml-2 momo-btn momo-btn--ghost momo-btn--icon" aria-label={t("search.label")}>
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -81,6 +83,7 @@ const translationsByLocale = Object.fromEntries(
       <div class="search-footer">
         <span class="search-footer-tip" data-search-tip>{t("search.tip")}</span>
       </div>
+      <span id="search-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
     </div>
   </div>
 </div>
@@ -251,6 +254,12 @@ registerPageInit(initSearchBoot);
 
   #search-input::-moz-placeholder {
     color: var(--text-color-70);
+  }
+
+  #search-input:focus,
+  #search-input:focus-visible {
+    outline: none;
+    box-shadow: none;
   }
 </style>
 

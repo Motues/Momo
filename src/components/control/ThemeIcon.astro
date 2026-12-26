@@ -7,19 +7,16 @@ import { siteConfig } from '@/config';
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
 const t = i18nit(currentLang);
 
-const translations = {
-  light: t("themeInfo.light"),
-  dark: t("themeInfo.dark"),
-  system: t("themeInfo.system")
-};
-
-// 顶栏在 swup 容器外、换页不重建：各语言的 aria-label / title 一并渲染进 data 属性，
-// 由 Header 的 syncPersistedHeader 换掉。
+// 顶栏在 swup 容器外、换页不重建：各语言的主题文案一并渲染进 data 属性，由脚本按当前地址取用；
+// 按钮的 aria-label / title 跟随当前语言与下一次切换目标动态更新（不再由 Header 覆写）。
 const localeCodes: string[] = (i18n?.locales ?? [currentLang]).map((l) =>
   typeof l === 'string' ? l : l.path,
 );
-const ariaLabels = Object.fromEntries(
-  localeCodes.map((code) => [code, i18nit(code)("button.switchDarkMode")]),
+const themeLabelsByLocale = Object.fromEntries(
+  localeCodes.map((code) => {
+    const tr = i18nit(code);
+    return [code, { light: tr("themeInfo.light"), dark: tr("themeInfo.dark"), system: tr("themeInfo.system") }];
+  }),
 );
 
 const className = Astro.props.class;
@@ -29,11 +26,7 @@ const revealEnabled = siteConfig.theme.themeReveal?.enable === true;
 <button 
   id="themeToggle" title={t("button.switchDarkMode")} class={className}
   aria-label={t("button.switchDarkMode")}
-  data-i18n-aria={JSON.stringify(ariaLabels)}
-  data-i18n-title
-  data-t-light={translations.light}
-  data-t-dark={translations.dark}
-  data-t-system={translations.system}
+  data-i18n-theme={JSON.stringify(themeLabelsByLocale)}
   data-theme-reveal={revealEnabled ? 'on' : undefined}
 >
     <Icon name="material-symbols:dark-mode-outline-rounded" class="moon w-5 h-5"/>
@@ -45,6 +38,7 @@ const revealEnabled = siteConfig.theme.themeReveal?.enable === true;
 <script>
 import { registerPageInit } from '@utils/client/pageInit';
 import { runThemeReveal } from '@utils/client/themeReveal';
+import { currentLangFromUrl } from '@utils/site/locale';
 
 if (typeof window !== 'undefined') {
   
@@ -54,7 +48,7 @@ if (typeof window !== 'undefined') {
 
   function initThemeToggle() {
     const htmlRoot = document.querySelector('html');
-    const themeToggle = document.getElementById('themeToggle');
+    const themeToggle = document.getElementById('themeToggle') as HTMLButtonElement | null;
     if (!htmlRoot || !themeToggle) return;
 
     const getTheme = () => {
@@ -65,22 +59,48 @@ if (typeof window !== 'undefined') {
       return 'system';
     };
 
-    // 从 DOM 属性实时获取翻译
-    const translations = {
-      light: themeToggle.dataset.tLight,
-      dark: themeToggle.dataset.tDark,
-      system: themeToggle.dataset.tSystem
+    // 从 DOM 属性读取当前语言的主题文案（换页 / 换语言后重新取一份）
+    let labelsByLocale: Record<string, { light?: string; dark?: string; system?: string }> = {};
+    try {
+      labelsByLocale = JSON.parse(themeToggle.dataset.i18nTheme || '{}');
+    } catch {
+      labelsByLocale = {};
+    }
+    const labels =
+      labelsByLocale[currentLangFromUrl()] ||
+      Object.values(labelsByLocale)[0] ||
+      { light: '', dark: '', system: '' };
+    const nextThemeOf = (theme: string) =>
+      theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
+    const syncThemeLabel = (theme: string) => {
+      const label = labels[nextThemeOf(theme)] || '';
+      if (!label) return;
+      themeToggle.setAttribute('aria-label', label);
+      themeToggle.setAttribute('title', label);
+    };
+    const syncThemeColor = () => {
+      const dark = htmlRoot.getAttribute('data-theme') === 'dark';
+      const color = dark ? '#0a0a0a' : '#fbfbfb';
+      document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+        meta.setAttribute('content', color);
+      });
     };
 
     function showThemeToast(themeName) {
       let toast = document.getElementById('theme-toast') || (() => {
         const t = document.createElement('div');
         t.id = 'theme-toast';
+        t.setAttribute('role', 'status');
+        t.setAttribute('aria-live', 'polite');
+        t.setAttribute('aria-atomic', 'true');
         document.body.appendChild(t);
         return t;
       })();
 
-      toast.textContent = translations[themeName] || translations['system'];
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      toast.setAttribute('aria-atomic', 'true');
+      toast.textContent = labels[themeName] || labels.system || '';
       
       clearTimeout(window.__momoTheme.toastTimer);
       toast.classList.remove('show');
@@ -106,6 +126,8 @@ if (typeof window !== 'undefined') {
         }
       }
       window.localStorage.setItem('theme', themeSet);
+      syncThemeColor();
+      syncThemeLabel(themeSet);
     };
 
     const handleSystemThemeChange = (e) => {
@@ -115,6 +137,7 @@ if (typeof window !== 'undefined') {
         } else {
           htmlRoot.removeAttribute('data-theme');
         }
+        syncThemeColor();
       }
     };
 

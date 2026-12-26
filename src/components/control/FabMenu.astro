@@ -40,10 +40,10 @@ const hasCategories = showCategories && categories.length > 0;
   class="fixed bottom-[5vh] lg:bottom-[13.5vh] right-[7vw] lg:left-[var(--toc-offset-left)] w-10 h-10 z-[var(--momo-z-fab)] pointer-events-none"
   data-scroll-distance={scrollToTopDistance}
 >
-  <div id="menuItems" class="absolute bottom-full left-0 mb-3 flex flex-col items-center gap-3 transition duration-300 ease-out translate-y-10 pointer-events-none [.is-active_&]:translate-y-0 [.is-active_&]:pointer-events-auto">
+  <div id="menuItems" aria-hidden="true" inert class="absolute bottom-full left-0 mb-3 flex flex-col items-center gap-3 transition duration-300 ease-out translate-y-10 pointer-events-none [.is-active_&]:translate-y-0 [.is-active_&]:pointer-events-auto">
     
     {showBackTop && (
-      <button id="backTop" title={t("button.backToTop")} class="fab-item relative w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
+      <button id="backTop" type="button" aria-label={t("button.backToTop")} title={t("button.backToTop")} class="fab-item relative w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
         <svg class="absolute -top-[1px] -left-[1px] w-[calc(100%+2px)] h-[calc(100%+2px)] -rotate-90 overflow-visible" viewBox="0 0 40 40">
           <circle 
             id="progress-circle" 
@@ -63,6 +63,7 @@ const hasCategories = showCategories && categories.length > 0;
       id="tocTrigger"
       type="button"
       title={t("button.toc") || "目录"}
+      aria-label={t("button.toc") || "目录"}
       aria-expanded="false"
       aria-controls="tocPanel"
       class:list={[
@@ -88,19 +89,19 @@ const hasCategories = showCategories && categories.length > 0;
     )}
 
     {showBackBottom && (
-      <button id="backBottom" title={t("button.backToBottom")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
+      <button id="backBottom" type="button" aria-label={t("button.backToBottom")} title={t("button.backToBottom")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
         <Icon name="fa6-solid:arrow-down" class="text-lg text-[var(--text-color)]" />
       </button>
     )}
 
     {showComment && (
-      <button id="backComment" title={t("button.backToComments")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
+      <button id="backComment" type="button" aria-label={t("button.backToComments")} title={t("button.backToComments")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
         <Icon name="material-symbols:comment-outline-rounded" class="text-lg text-[var(--text-color)]" />
       </button>
     )}
   </div>
 
-  <button id="menuTrigger" title={t("button.meun")} class="w-full h-full rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 transition duration-300 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-visible_&]:opacity-100">
+  <button id="menuTrigger" type="button" aria-label={t("button.meun")} title={t("button.meun")} aria-expanded="false" aria-controls="menuItems" class="w-full h-full rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 transition duration-300 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-visible_&]:opacity-100">
     <Icon name="fa6-solid:ellipsis" class="absolute text-lg text-[var(--text-color)] transition duration-300 opacity-100 rotate-0 [.is-active_&]:opacity-0 [.is-active_&]:rotate-90" />
     <Icon name="fa6-solid:xmark" class="absolute text-lg text-[var(--text-color)] transition duration-300 opacity-0 -rotate-90 [.is-active_&]:opacity-100 [.is-active_&]:rotate-0" />
   </button>
@@ -173,6 +174,7 @@ const hasCategories = showCategories && categories.length > 0;
 <script>
 import { registerPageInit } from '@utils/client/pageInit';
 import { subscribeScroll } from '@utils/client/scrollBus';
+import { getFocusable } from '@utils/client/dialogFocus';
 import { collectHeadings } from '@utils/page/headings';
 import type { TocTracker } from '@utils/page/tocTracker';
 
@@ -183,6 +185,7 @@ function initFabMenu() {
 
   const container = document.getElementById('fabMenu');
   const trigger = document.getElementById('menuTrigger');
+  const menuItems = document.getElementById('menuItems');
   const backTop = document.getElementById('backTop');
   const backBottom = document.getElementById('backBottom');
   const backComment = document.getElementById('backComment');
@@ -211,7 +214,16 @@ function initFabMenu() {
   let suppressScrollClose = false;
   let suppressScrollTimer = 0;
 
-  function setTocOpen(open: boolean) {
+  const panelVisible = () => container.classList.contains('is-visible');
+
+  function restoreTrigger(targetTrigger, panel, restoreFocus) {
+    if (!targetTrigger) return;
+    if (restoreFocus || (panel?.contains(document.activeElement) && panelVisible())) {
+      targetTrigger.focus();
+    }
+  }
+
+  function setTocOpen(open: boolean, restoreFocus = false) {
     isTocOpen = open;
     container.classList.toggle('toc-active', open);
     tocTrigger?.setAttribute('aria-expanded', String(open));
@@ -219,10 +231,15 @@ function initFabMenu() {
       tocPanel.inert = !open;
       tocPanel.setAttribute('aria-hidden', String(!open));
     }
-    if (open) scrollPosOnTocOpen = window.scrollY || document.documentElement.scrollTop;
+    if (open) {
+      scrollPosOnTocOpen = window.scrollY || document.documentElement.scrollTop;
+      requestAnimationFrame(() => closeToc?.focus());
+    } else {
+      restoreTrigger(tocTrigger, tocPanel, restoreFocus);
+    }
   }
 
-  function setCategoryOpen(open: boolean) {
+  function setCategoryOpen(open: boolean, restoreFocus = false) {
     isCategoryOpen = open;
     container.classList.toggle('category-active', open);
     categoryTrigger?.setAttribute('aria-expanded', String(open));
@@ -230,12 +247,43 @@ function initFabMenu() {
       categoryPanel.inert = !open;
       categoryPanel.setAttribute('aria-hidden', String(!open));
     }
-    if (open) scrollPosOnCategoryOpen = window.scrollY || document.documentElement.scrollTop;
+    if (open) {
+      scrollPosOnCategoryOpen = window.scrollY || document.documentElement.scrollTop;
+      requestAnimationFrame(() => closeCategory?.focus());
+    } else {
+      restoreTrigger(categoryTrigger, categoryPanel, restoreFocus);
+    }
   }
 
-  function closePanels() {
-    setTocOpen(false);
-    setCategoryOpen(false);
+  function closePanels(restoreFocus = false) {
+    setTocOpen(false, restoreFocus);
+    setCategoryOpen(false, restoreFocus);
+  }
+
+  function setMenuOpen(open: boolean, options: { focusMenu?: boolean; restoreFocus?: boolean } = {}) {
+    const focusInside = Boolean(
+      menuItems?.contains(document.activeElement) ||
+      tocPanel?.contains(document.activeElement) ||
+      categoryPanel?.contains(document.activeElement),
+    );
+    container.classList.toggle('is-active', open);
+    trigger?.setAttribute('aria-expanded', String(open));
+    if (open) {
+      if (menuItems) {
+        menuItems.inert = false;
+        menuItems.setAttribute('aria-hidden', 'false');
+      }
+      if (options.focusMenu && menuItems) {
+        requestAnimationFrame(() => getFocusable(menuItems)[0]?.focus());
+      }
+      return;
+    }
+    closePanels(false);
+    if (menuItems) {
+      menuItems.inert = true;
+      menuItems.setAttribute('aria-hidden', 'true');
+    }
+    if ((options.restoreFocus || focusInside) && panelVisible()) trigger?.focus();
   }
 
   // ---- 滚动处理：统一调度 + 缓存文档高度 + 进度条去抖 ----
@@ -266,8 +314,8 @@ function initFabMenu() {
         container.classList.add('is-visible', 'pointer-events-auto');
       } else {
         container.classList.add('pointer-events-none');
-        container.classList.remove('is-visible', 'pointer-events-auto', 'is-active');
-        closePanels(); // 回到顶部时同时关闭目录与分类浮窗
+        container.classList.remove('is-visible', 'pointer-events-auto');
+        setMenuOpen(false); // 回到顶部时同时关闭菜单、目录与分类浮窗
       }
     }
 
@@ -302,17 +350,15 @@ function initFabMenu() {
 
   trigger.onclick = (e) => {
     e.stopPropagation();
-    container.classList.toggle('is-active');
-    if (!container.classList.contains('is-active')) {
-      closePanels();
-    }
+    const open = !container.classList.contains('is-active');
+    setMenuOpen(open, open ? { focusMenu: true } : { restoreFocus: true });
   };
 
   if (tocTrigger) {
     tocTrigger.onclick = (e) => {
       e.stopPropagation();
       if (isTocOpen) {
-        setTocOpen(false);
+        setTocOpen(false, true);
       } else {
         setCategoryOpen(false);
         setTocOpen(true);
@@ -324,7 +370,7 @@ function initFabMenu() {
     categoryTrigger.onclick = (e) => {
       e.stopPropagation();
       if (isCategoryOpen) {
-        setCategoryOpen(false);
+        setCategoryOpen(false, true);
       } else {
         setTocOpen(false);
         setCategoryOpen(true);
@@ -335,14 +381,14 @@ function initFabMenu() {
   if (closeToc) {
     closeToc.onclick = (e) => {
       e.stopPropagation();
-      setTocOpen(false);
+      setTocOpen(false, true);
     };
   }
 
   if (closeCategory) {
     closeCategory.onclick = (e) => {
       e.stopPropagation();
-      setCategoryOpen(false);
+      setCategoryOpen(false, true);
     };
   }
 
@@ -368,8 +414,14 @@ function initFabMenu() {
     if (index === tocActiveIndex) return;
     const previous = tocActiveIndex;
     tocActiveIndex = index;
-    if (previous >= 0) tocLinks[previous]?.classList.remove('is-active');
-    if (index >= 0) tocLinks[index]?.classList.add('is-active');
+    if (previous >= 0) {
+      tocLinks[previous]?.classList.remove('is-active');
+      tocLinks[previous]?.removeAttribute('aria-current');
+    }
+    if (index >= 0) {
+      tocLinks[index]?.classList.add('is-active');
+      tocLinks[index]?.setAttribute('aria-current', 'location');
+    }
   }
 
   // 悬浮目录只在移动端可见（桌面端由 TOC.astro 的侧边目录接管）；
@@ -427,14 +479,14 @@ function initFabMenu() {
     const empty = links.length === 0;
     tocTrigger?.classList.toggle('is-empty', empty);
     tocPanel?.classList.toggle('is-empty', empty);
-    if (empty && isTocOpen) setTocOpen(false);
+    if (empty && isTocOpen) setTocOpen(false, true);
 
     links.forEach(link => {
       link.onclick = (e) => {
         // 只阻止默认跳转：落位与平滑滚动交给 Layout 的全局锚点跟随，
         // 避免这里再滚一次、两段平滑动画互相打断
         e.preventDefault();
-        setTocOpen(false);
+        setTocOpen(false, true);
       };
     });
 
@@ -451,40 +503,44 @@ function initFabMenu() {
 
   if (backTop) {
     backTop.onclick = () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      container.classList.remove('is-active');
-      closePanels();
+      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      setMenuOpen(false);
     };
   }
 
   if (backBottom) {
     backBottom.onclick = () => {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
-      container.classList.remove('is-active');
-      closePanels();
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: scrollBehavior() });
+      setMenuOpen(false);
     };
   }
 
   if (backComment) {
     backComment.onclick = () => {
       const comments = document.getElementById('comments');
-      comments.scrollIntoView({ behavior: 'smooth' });
-      container.classList.remove('is-active');
-      closePanels();
+      comments?.scrollIntoView({ behavior: scrollBehavior() });
+      setMenuOpen(false);
     };
   }
 
   // 点击外部关闭所有展开项
   const onDocumentClick = (e) => {
     if (!container.contains(e.target)) {
-      container.classList.remove('is-active');
-      closePanels();
+      setMenuOpen(false);
     }
   };
 
   const onDocumentKeydown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || (!isTocOpen && !isCategoryOpen)) return;
-    closePanels();
+    if (e.key !== 'Escape') return;
+    if (isTocOpen || isCategoryOpen) {
+      e.preventDefault();
+      closePanels(true);
+      return;
+    }
+    if (container.classList.contains('is-active')) {
+      e.preventDefault();
+      setMenuOpen(false, { restoreFocus: true });
+    }
   };
 
   // 归档筛选改变列表高度时，滚动位置可能被浏览器收回；同步基准并刷新显隐，
@@ -513,6 +569,10 @@ function initFabMenu() {
   updateScroll(window.scrollY);
   syncToc();
   document.addEventListener('momo:archive-filtered', onArchiveFiltered);
+
+  function scrollBehavior(): ScrollBehavior {
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  }
 
   window.__momoFabMenu = {
     cleanup() {
@@ -617,5 +677,15 @@ registerPageInit(initFabMenu);
     background-color: var(--button-hover-color) !important;
     color: var(--link-color) !important;
     font-weight: 600;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #fabMenu,
+    #menuItems,
+    #fabMenu .fab-item,
+    #tocPanel,
+    #categoryPanel {
+      transition-duration: 1ms !important;
+    }
   }
 </style>

@@ -184,7 +184,11 @@ export function initToc(): void {
     }
 
     if (previous >= 0 && items[previous]) items[previous].classList.remove('is-active');
-    if (activeIndex >= 0 && items[activeIndex]) items[activeIndex].classList.add('is-active');
+    if (previous >= 0 && items[previous]) items[previous].removeAttribute('aria-current');
+    if (activeIndex >= 0 && items[activeIndex]) {
+      items[activeIndex].classList.add('is-active');
+      items[activeIndex].setAttribute('aria-current', 'location');
+    }
 
     followActive(activeIndex);
   }
@@ -194,6 +198,7 @@ export function initToc(): void {
     aside.classList.toggle('is-visible', visible);
     // 同步 aria-hidden：否则键盘焦点会落到不可见的链接上
     aside.setAttribute('aria-hidden', String(!visible));
+    aside.inert = !visible;
   }
 
   function setVisible(next: boolean): void {
@@ -224,6 +229,7 @@ export function initToc(): void {
     node.id = 'toc-sidebar';
     node.className = ASIDE_CLASS;
     node.setAttribute('aria-hidden', 'true');
+    node.inert = true;
 
     const box = document.createElement('div');
     box.className = 'flex flex-col h-[50vh] bg-transparent';
