@@ -8,10 +8,11 @@ import newPost from './commands/new.js'
 import clean from './commands/clean.js'
 import doctor from './commands/doctor.js'
 import audit from './commands/audit.js'
+import check from './commands/check.js'
 import lang from './commands/lang.js'
 import { msg } from './i18n.js'
 
-const COMMANDS = [backup, restore, update, newPost, clean, doctor, audit, lang]
+const COMMANDS = [backup, restore, update, newPost, clean, doctor, audit, check, lang]
 
 const ALIASES = {
   b: 'backup',
@@ -28,6 +29,7 @@ const EXAMPLES = [
   ['pnpm momo update', msg('从 GitHub Release 更新模板代码', 'Update template code from a GitHub Release')],
   ['pnpm momo update --dry-run', msg('预览更新会改动哪些文件', 'Preview which files an update would change')],
   ['pnpm momo new my-post', msg('新建文章', 'Create a new post')],
+  ['pnpm momo check', msg('检查文章内容与发行说明', 'Check content and release notes')],
 ]
 
 /** 某个命令的全部别名（帮助页用） */
