@@ -22,6 +22,8 @@ const cache = new Map<string, Promise<PreparedIndex>>();
 
 /** 加载并预处理指定语言的索引（同一语言并发调用会复用同一个 Promise） */
 export function loadSearchIndex(lang: string): Promise<PreparedIndex> {
+    // dev 下内容随时可能变化：不缓存请求，每次重新取中间件生成的结果
+    if (import.meta.env.DEV) return fetchIndex(lang);
     const cached = cache.get(lang);
     if (cached) return cached;
 
@@ -39,6 +41,7 @@ async function fetchIndex(lang: string): Promise<PreparedIndex> {
         response = await fetch(baseUrl(`/search-index/${encodeURIComponent(lang)}.json`), {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
+            cache: import.meta.env.DEV ? 'no-store' : 'default',
         });
     } catch (error) {
         throw new SearchIndexError('network', `搜索索引请求失败：${String(error)}`);

@@ -165,6 +165,15 @@ export function openSearchModal() {
   if (!modal) return;
 
   const lang = currentLangFromUrl();
+  const devInput = el<HTMLInputElement>('search-input');
+  if (import.meta.env.DEV) {
+    // dev 下重新打开时丢弃旧索引与结果，让内容修改后的索引立即生效
+    prepared = null;
+    preparedLang = '';
+    hits = [];
+    activeIndex = -1;
+    if (!devInput?.value.trim()) showIdle();
+  }
   if (preparedLang && preparedLang !== lang) {
     prepared = null;
     preparedLang = '';
@@ -198,7 +207,13 @@ export function openSearchModal() {
   setTimeout(() => input?.focus(), 240);
   setPageScrollLocked(true);
 
-  void ensureIndex(false);
+  if (import.meta.env.DEV) {
+    const current = input?.value.trim();
+    if (current) void runSearch(current);
+    else void ensureIndex(false);
+  } else {
+    void ensureIndex(false);
+  }
 }
 
 function closeModal() {

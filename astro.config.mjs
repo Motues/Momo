@@ -30,6 +30,7 @@ import { rehypeMermaid } from './src/plugins/rehype-mermaid.ts';
 import { remarkHasMath } from './src/plugins/remark-has-math.ts';
 import { rehypePrivateEncrypt } from './src/plugins/rehype-private-encrypt.ts';
 import { rehypeVideoEmbed } from './src/plugins/rehype-video-embed.ts';
+import { devSearchIndex } from './script/dev/search-index.mjs';
 
 import zhCN from './src/i18n/language/zh-cn.ts';
 import en from './src/i18n/language/en.ts';
@@ -60,7 +61,7 @@ export default defineConfig({
       redirectToDefaultLocale: false
     }
   },
-  integrations: [icon({
+  integrations: [devSearchIndex(), icon({
     include: {
       "fa6-brands": ["*"],
       "fa6-solid": ["*"],
