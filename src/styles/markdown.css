@@ -1,6 +1,8 @@
 .markdown-content {
   font-size: var(--momo-reading-font-size, 1rem);
   line-height: var(--momo-reading-line-height, 1.75);
+  /* 长串行内代码 / 链接（如连续的 `:::note`、`:::tip`）在窄屏下允许任意断行，避免撑宽页面 */
+  overflow-wrap: anywhere;
 }
 
 /* 阅读偏好：代码块自动换行（Expressive Code 默认横向滚动；开启后强制在可用宽度内折行） */
