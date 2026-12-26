@@ -6,6 +6,7 @@
  * 初始化走 registerPageInit（首屏 + 每次 swup 换页），状态收在本次 init 的闭包里。
  */
 import { PRIVATE_UNLOCKED_EVENT, readSessionMeta } from '@utils/private/privatePostClient';
+import { readCategoryFilter } from '@utils/site/categoryFilter';
 
 /** Svelte `cubicOut` 的等价贝塞尔（ease-out cubic） */
 const CUBIC_OUT = 'cubic-bezier(0.33, 1, 0.68, 1)';
@@ -357,8 +358,8 @@ export function initArchive(): void {
 
   function syncUrl(): void {
     const url = new URL(window.location.href);
-    if (selected.size > 0) url.searchParams.set('category', [...selected].join(','));
-    else url.searchParams.delete('category');
+    url.searchParams.delete('category');
+    for (const category of selected) url.searchParams.append('category', category);
     window.history.replaceState(
       { ...window.history.state, url: url.pathname + url.search },
       '',
@@ -368,10 +369,8 @@ export function initArchive(): void {
 
   /** `?category=undefined` 是特例（只看未分类），`category=null` 忽略 */
   function readFromUrl(): Set<string> {
-    const param = new URLSearchParams(window.location.search).get('category');
-    if (param === 'undefined') return new Set(['undefined']);
-    if (param && param !== 'null') return new Set(param.split(','));
-    return new Set();
+    const known = new Set(rows().map(categoryOf));
+    return new Set(readCategoryFilter(window.location.search, known));
   }
 
   function toggleCategory(category: string | null): void {

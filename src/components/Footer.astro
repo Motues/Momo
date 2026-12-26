@@ -1,6 +1,13 @@
 ---
 import { Icon } from "astro-icon/components";
 import { profileConfig } from "../config";
+import { i18n } from "astro:config/client";
+import { localeUrl } from "@utils/site/urlUtils";
+
+const currentLang = Astro.currentLocale || i18n!.defaultLocale;
+const designLabel = currentLang === 'en' ? 'Design System' : '设计规范';
+const designPage = localeUrl(currentLang, '/design/');
+const rssPage = localeUrl(currentLang, '/rss.xml');
 
 let introPage : string;
 
@@ -23,8 +30,8 @@ if (profileConfig.indexPage) {
         <a target="_blank" href="https://github.com/Motues/Momo" title="Momo" class="tooltip-wrapper"><Icon name="simple-icons:github" class="inline-block"/></a> 
         | 
         <!-- 调色盘本体正好占 2..22 的正方形；is:inline 避免 symbol/use 在紧凑 viewBox 下被 viewport 裁掉 -->
-        <a href="/design/" target="_self" id="footer-design-link" title="设计规范" aria-label="设计规范" class="tooltip-wrapper"><Icon name="material-symbols:palette" class="inline-block" viewBox="2 2 20 20" is:inline /></a>
-        <a href="/rss.xml" target="_self" title="RSS" class="tooltip-wrapper"><Icon name="simple-icons:rss" class="inline-block" /></a>
+        <a href={designPage} target="_self" id="footer-design-link" title={designLabel} aria-label={designLabel} class="tooltip-wrapper"><Icon name="material-symbols:palette" class="inline-block" viewBox="2 2 20 20" is:inline /></a>
+        <a href={rssPage} target="_self" id="footer-rss-link" title="RSS" aria-label="RSS" class="tooltip-wrapper"><Icon name="simple-icons:rss" class="inline-block" /></a>
         </p>
     </div>
 </footer>
@@ -96,15 +103,19 @@ if (profileConfig.indexPage) {
 <script>
   import { registerPageInit } from '@utils/client/pageInit';
   import { currentLangFromUrl } from '@utils/site/locale';
+  import { localeUrl } from '@utils/site/urlUtils';
 
   // 页脚在 swup 容器外、换页不重建，语言切换后链接与文案要自己跟上
   // ⚠️ 语言以地址为准（见 utils/site/locale），不要依赖 <html lang>；规范页文案写死，名称为「设计规范」/「Design System」
   registerPageInit(() => {
     const link = document.getElementById('footer-design-link');
+    const rss = document.getElementById('footer-rss-link');
+    const lang = currentLangFromUrl();
+    const isEnglish = lang === 'en';
+    if (rss) rss.setAttribute('href', localeUrl(lang, '/rss.xml'));
     if (!link) return;
-    const isEnglish = currentLangFromUrl() === 'en';
     const label = isEnglish ? 'Design System' : '设计规范';
-    link.setAttribute('href', isEnglish ? '/en/design/' : '/design/');
+    link.setAttribute('href', localeUrl(lang, '/design/'));
     link.setAttribute('title', label);
     link.setAttribute('aria-label', label);
   });

@@ -9,6 +9,7 @@ import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
 import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
 import { getBlogEntrySort } from '@utils/content/contentUtils';
+import { categoryFilterUrl } from '@utils/site/categoryFilter';
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
 const t = i18nit(currentLang);
@@ -201,7 +202,7 @@ if (profileConfig.indexPage) {
                             <a
                                 data-category={value}
                                 aria-current="false"
-                                href={getRelativeLocaleUrl(currentLang, `/archives/?category=${encodeURIComponent(value)}`)}
+                                href={categoryFilterUrl(currentLang, value)}
                                 data-i18n-labels={value === 'undefined' ? JSON.stringify(i18nLabels("pagecard.uncategorized")) : undefined}
                                 class="momo-chip"
                             >
@@ -429,6 +430,7 @@ import { currentLangFromUrl, DEFAULT_LOCALE, LOCALES, syncDocumentLang } from '@
 import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
 import { subscribeScroll } from '@utils/client/scrollBus';
 import { getFocusable, trapTabKey } from '@utils/client/dialogFocus';
+import { categoryFilterUrl, readCategoryFilter } from '@utils/site/categoryFilter';
 
 // 换页时脚本只执行一次（Astro 产出带 src 的 module，模块表去重），但每次换页都要重新初始化：
 // 统一挂在 registerPageInit（首屏 + 每次 astro:page-load）。元素级监听用 onclick = 赋值保证幂等，
@@ -581,11 +583,11 @@ function syncMobileCategoryFilter() {
   // 归档页地址按当前地址的语言重算：data-archives 是落地页语言下服务端渲染的
   const archives = getRelativeLocaleUrl(currentLangFromUrl(), '/archives/');
   list.dataset.archives = archives;
-  const selected = (new URLSearchParams(window.location.search).get('category') ?? '')
-    .split(',')
-    .filter(Boolean);
+  const categoryLinks = Array.from(list.querySelectorAll('a[data-category]'));
+  const known = new Set(categoryLinks.map((chip) => chip.dataset.category ?? ''));
+  const selected = readCategoryFilter(window.location.search, known);
 
-  list.querySelectorAll('a[data-category]').forEach((chip) => {
+  categoryLinks.forEach((chip) => {
     const value = chip.dataset.category ?? '';
     const isSelected = selected.includes(value);
     chip.setAttribute('aria-current', isSelected ? 'true' : 'false');
@@ -593,7 +595,7 @@ function syncMobileCategoryFilter() {
       'href',
       isSelected && selected.length === 1
         ? archives
-        : `${archives}?category=${encodeURIComponent(value)}`,
+        : categoryFilterUrl(currentLangFromUrl(), value),
     );
   });
 }

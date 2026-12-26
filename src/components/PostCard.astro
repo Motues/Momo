@@ -5,7 +5,8 @@ import ImageModule from "./misc/ImageModule.astro";
 import type { CollectionEntry } from 'astro:content';
 import { render } from 'astro:content'
 
-import { blogPostUrl, getRelativeLocaleUrl } from '@utils/site/urlUtils';
+import { blogPostUrl } from '@utils/site/urlUtils';
+import { categoryFilterUrl } from '@utils/site/categoryFilter';
 import { formatFullDate, toIsoDateTime } from '@/utils/content/time'
 
 import { siteConfig } from '@/config';
@@ -113,7 +114,7 @@ const revealAttrs = siteConfig.theme.AOS
             </p>
             <p class="flex items-center whitespace-nowrap mr-2">
                 <Icon name="fa6-solid:hashtag" class="mr-1"></Icon> 
-                <a href={getRelativeLocaleUrl(currentLang, `/archives/?category=${entry.data.category}`)} class="category-tag">{entry.data.category || t("pagecard.uncategorized")}</a>
+                <a href={categoryFilterUrl(currentLang, entry.data.category || 'undefined')} class="category-tag">{entry.data.category || t("pagecard.uncategorized")}</a>
             </p>
         </div>
     </div>

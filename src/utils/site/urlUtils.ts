@@ -37,6 +37,11 @@ export function getRelativeLocaleUrl(lang: string, path: string) : string {
     }
 }
 
+/** 带语言前缀与 BASE_URL 的站内页面地址，供页脚 / 分类等跨子路径部署的链接使用 */
+export function localeUrl(lang: string, path: string): string {
+    return baseUrl(getRelativeLocaleUrl(lang, path));
+}
+
 /**
  * 给站内页面地址补上尾斜杠：线上 `/blog/xxx` 会 301 到 `/blog/xxx/`。
  * 带扩展名的静态资源（`/rss.xml`）与带查询串的地址不加。

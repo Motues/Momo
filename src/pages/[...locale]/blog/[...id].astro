@@ -18,7 +18,8 @@ import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
 import { Icon } from "astro-icon/components";
 
-import { blogCoverUrl, getRelativeLocaleUrl } from '@utils/site/urlUtils'
+import { blogCoverUrl } from '@utils/site/urlUtils'
+import { categoryFilterUrl } from '@utils/site/categoryFilter'
 import { formatFullDate, toIsoDateTime } from '@/utils/content/time'
 import { getBlogEntrySort } from '@utils/content/contentUtils'
 import { CONTENT_COVER } from '@utils/image/coverImage'
@@ -142,7 +143,7 @@ const hasImage = remarkPluginFrontmatter.hasImage === true;
                     </p>
                     <p class="flex items-center whitespace-nowrap mr-2">
                         <Icon name="fa6-solid:hashtag" class="mr-1"></Icon> 
-                        <a href={getRelativeLocaleUrl(currentLang, `/archives/?category=${entry.data.category}`)} class="category-tag">{entry.data.category || t("pagecard.uncategorized")}</a>
+                        <a href={categoryFilterUrl(currentLang, entry.data.category || 'undefined')} class="category-tag">{entry.data.category || t("pagecard.uncategorized")}</a>
                     </p>
                 </div>
             </div>
