@@ -1,18 +1,12 @@
 // preview.mjs — 实时预览管线
-// 完整复用博客 src/plugins 下的自定义语法插件，输出与博客一致的 HTML
+// 共享插件顺序来自 src/plugins/pipeline.ts（与博客同一份定义），这里补解析阶段、预览专用步骤与文档外壳
 import { Hono } from 'hono'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import remarkDirective from 'remark-directive'
-import remarkFrontmatter from 'remark-frontmatter'
-import remarkRehype from 'remark-rehype'
-import rehypeKatex from 'rehype-katex'
-import rehypeStringify from 'rehype-stringify'
-import rehypeComponents from 'rehype-components'
-import { visit } from 'unist-util-visit'
-import rehypeExpressiveCode, { createRenderer } from 'rehype-expressive-code'
+import { createRenderer } from 'rehype-expressive-code'
 import { readFile, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { dirname, join, posix } from 'node:path'
@@ -23,28 +17,12 @@ import getReadingTime from 'reading-time'
 import { toString as mdastToString } from 'mdast-util-to-string'
 import ts from 'typescript'
 
-import { remarkTypst } from '../../src/plugins/remark-typst.ts'
-import { parseDirectiveNode } from '../../src/plugins/remark-directive-rehype.ts'
-import { remarkCombined } from '../../src/plugins/remark-combined.ts'
-import { customFigurePlugin } from '../../src/plugins/rehype-figure-plugin.ts'
-import { rehypeLinkTarget } from '../../src/plugins/rehype-link-target.ts'
-import { rehypeVideoEmbed } from '../../src/plugins/rehype-video-embed.ts'
-import { rehypeImageCollage } from '../../src/plugins/rehype-image-collage.ts'
-import { rehypeStackGallery } from '../../src/plugins/rehype-stack-gallery.ts'
-import { annotatePreviewImages, tagPreviewCollage } from './preview-images.mjs'
-import { admonition } from '../../src/plugins/rehype-component-admonition.ts'
-import { GithubCardComponent } from '../../src/plugins/rehype-component-github-card.ts'
-import { MusicCardComponent } from '../../src/plugins/rehype-component-music-card.ts'
-import { QuoteComponent } from '../../src/plugins/rehype-component-quote.ts'
-import { rehypeSearchAnchor } from '../../src/plugins/rehype-search-anchor.ts'
-import { rehypePageFeatures } from '../../src/plugins/rehype-page-features.ts'
-import { rehypePrivateEncrypt } from '../../src/plugins/rehype-private-encrypt.ts'
-import { rehypeMermaid } from '../../src/plugins/rehype-mermaid.ts'
 import ecConfig, { ecThemeOptions } from '../../ec.config.mjs'
 import { formatFullDate } from '../../src/utils/content/time.ts'
 import { normalizeData, BLOG_DIR } from './store.mjs'
 import { CONFIG_PATH, readConfig } from './config-file.mjs'
 import { MEMO_DIR } from './memos.mjs'
+import { createPreviewProcessor } from './preview-pipeline.mjs'
 
 // ---------- 代码高亮：Expressive Code（官方实现，与博客共用根目录 ec.config.mjs） ----------
 // 开关类配置（EC 开关与主题、图片拼图）取自 src/config.ts 的 siteConfig，按文件 mtime 缓存
@@ -82,26 +60,6 @@ async function getRuntime() {
     },
   }
   return runtime
-}
-
-// ---------- 图片相对路径重写：./x.png -> /blog-content/<base>/x.png ----------
-// 注意：必须是 unified 插件工厂（返回 transformer），不能直接返回 transformer
-// prefix：文章正文用 /blog-content/，碎碎念预览用 /memo-content/
-function rewriteImageSrcs(base, prefix = '/blog-content/') {
-  return () => (tree) => {
-    if (!base && prefix === '/blog-content/') return
-    visit(tree, 'element', (node) => {
-      if (node.tagName === 'img' && node.properties?.src) {
-        node.properties.src = resolveImg(String(node.properties.src), base, prefix)
-      }
-    })
-  }
-}
-
-function resolveImg(src, base, prefix = '/blog-content/') {
-  if (/^(https?:|data:|#|\/)/.test(src)) return src
-  const resolved = posix.normalize(posix.join(base || '', src))
-  return prefix + resolved
 }
 
 // ---------- 完整文章模式（full）：文章页头部 ----------
@@ -336,71 +294,6 @@ const previewMermaidScript = await readFile(
 // 博客的 public 目录：`/xxx.png` 这类绝对路径按它定位（与 astro.config.mjs 一致）
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 
-// ---------- 主管线：remark 阶段（与 astro.config.mjs 顺序一致） ----------
-// processor 一旦 process 就会被冻结，因此每个请求都新建
-// imageMeta：{ offset, groups } —— 标注图片组，供编辑器在预览里拖拽排序后写回源码
-function createProcessor(base, locale, ec, collage, imageMeta, layout = {}) {
-  const prefix = layout.prefix || '/blog-content/'
-  // 文章图片按文章目录定位，碎碎念图片统一在 src/content/memos/ 下
-  const baseDir = layout.baseDir || (base ? join(BLOG_DIR, ...base.split('/')) : BLOG_DIR)
-  const processor = unified()
-    .use(remarkParse)
-    // 解析并丢弃 frontmatter（yaml 节点在 remark-rehype 转换时被忽略，不会显示）
-    .use(remarkFrontmatter)
-    .use(remarkGfm)
-    .use(remarkMath)
-    .use(remarkDirective)
-    .use(remarkTypst)
-    .use(parseDirectiveNode)
-    .use(remarkCombined)
-    // 图片分组标注：必须在 remark-rehype 之前（需要 mdast 的 position）
-    .use(annotatePreviewImages, imageMeta)
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(rehypeKatex)
-    .use(customFigurePlugin)
-    .use(rehypeMermaid)
-    // [文字](url){target="_blank"}：新标签页打开 + 右上箭头图标（与博客同一插件）
-    .use(rehypeLinkTarget)
-    // ::video{url="..."}：在线视频嵌入（与博客同一插件）
-    .use(rehypeVideoEmbed)
-    // :::stack 指定语法堆叠轮播：必须在拼图之前收走图片（与博客同一插件；显式语法始终生效）
-    .use(rehypeStackGallery, { ...(collage.stack ?? {}), locale })
-    // 连续放置的多张图片自动拼图（与博客同一插件与配置）；预览没有真实文件路径，
-    // baseDir 由 base（文章目录）推出，/xxx.png 按 public 目录定位
-    .use(rehypeImageCollage, {
-      ...collage,
-      locale,
-      baseDir,
-      publicDir: PUBLIC_DIR,
-    })
-    // 把 gid 复制到拼图容器上：预览脚本靠它找到可以拖拽排序的组
-    .use(tagPreviewCollage)
-    // 正文内加密块：预览直接展开明文（与 pnpm dev 一致），必须在 rehypeComponents 之前
-    .use(rehypePrivateEncrypt, { encrypt: false, defaultLocale: 'zh-cn', messages: {} })
-    .use(rehypeComponents, {
-      components: {
-        github: GithubCardComponent,
-        music: MusicCardComponent,
-        quote: QuoteComponent,
-        note: admonition('note'),
-        tip: admonition('tip'),
-        important: admonition('important'),
-        caution: admonition('caution'),
-        warning: admonition('warning'),
-      },
-    })
-    .use(rewriteImageSrcs(base, prefix))
-  // Expressive Code：与博客同一个渲染器与配置；getBlockLocale 让代码块文案跟随文章语言
-  if (ec.enabled) {
-    processor.use(rehypeExpressiveCode, { ...ec.options, getBlockLocale: () => locale })
-  }
-  // 与博客一致的搜索锚点，只为保持插件链与最终 HTML 结构一致
-  processor.use(rehypeSearchAnchor)
-  // 按页特性标记：预览里没有 file.data.astro，属于空操作，只为两条链路保持一致
-  processor.use(rehypePageFeatures)
-  return processor.use(rehypeStringify, { allowDangerousHtml: true })
-}
-
 const preview = new Hono()
 
 // POST /api/preview  { data, body, base? }
@@ -436,7 +329,19 @@ preview.post('/', async (c) => {
     // 图片区间按「正文」计：frontmatter 是 matter.stringify 补在前面的，先求出正文的起始偏移
     const bodyOffset = content ? markdown.indexOf(content) : 0
     const imageMeta = { groups: imageGroups, offset: bodyOffset >= 0 ? bodyOffset : -1 }
-    const file = await createProcessor(base, locale, ec, collage, imageMeta, layout).process(markdown)
+    const prefix = layout.prefix || '/blog-content/'
+    // 文章图片按文章目录定位，碎碎念图片统一在 src/content/memos/ 下
+    const baseDir = layout.baseDir || (base ? join(BLOG_DIR, ...base.split('/')) : BLOG_DIR)
+    const file = await createPreviewProcessor({
+      base,
+      baseDir,
+      prefix,
+      locale,
+      ec,
+      collage,
+      imageMeta,
+      publicDir: PUBLIC_DIR,
+    }).process(markdown)
     bodyHtml = String(file)
   } catch (e) {
     console.error('[preview] render failed:', e?.stack || e)
