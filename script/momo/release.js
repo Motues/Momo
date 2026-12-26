@@ -288,8 +288,10 @@ export function* iterateTar(tar) {
 
 /** 归档内的相对路径：去掉顶层目录，拒绝绝对路径与 ..（防止写出到项目外） */
 export function safeRelPath(path) {
-  const parts = String(path).split('/').filter((part) => part && part !== '.')
+  const raw = String(path)
+  const parts = raw.split('/').filter((part) => part && part !== '.')
   if (!parts.length) return null
+  if (raw.startsWith('/') || raw.startsWith('\\')) return null
   if (/^[a-zA-Z]:$/.test(parts[0])) return null
   if (parts.some((part) => part === '..')) return null
   // 去掉 GitHub 归档的顶层目录（例如 Motues-Momo-<sha>/）
