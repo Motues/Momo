@@ -7,15 +7,11 @@
 
 import { readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, extname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { c, formatBytes, log } from '../momo/lib.js';
 import { msg } from '../momo/i18n.js';
+import { ROOT, resolveDist } from './paths.mjs';
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const distArg = process.argv.indexOf('--dist');
-const DIST = distArg > -1 && process.argv[distArg + 1]
-    ? join(ROOT, process.argv[distArg + 1])
-    : join(ROOT, 'dist');
+const DIST = resolveDist();
 const ASSETS_DIR = join(DIST, '_astro');
 
 const checkOnly = process.argv.includes('--check');

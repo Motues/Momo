@@ -16,16 +16,12 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import matter from 'gray-matter';
 import { c, log } from '../momo/lib.js';
 import { msg } from '../momo/i18n.js';
+import { ROOT, resolveDist } from './paths.mjs';
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const distArg = process.argv.indexOf('--dist');
-const DIST = distArg > -1 && process.argv[distArg + 1]
-    ? resolve(process.argv[distArg + 1])
-    : join(ROOT, 'dist');
+const DIST = resolveDist();
 
 const BLOG_DIR = join(ROOT, 'src', 'content', 'blog');
 const MANIFEST = join(ROOT, '.momo', 'private-assets.json');

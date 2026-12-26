@@ -18,16 +18,12 @@
  */
 
 import { readdir, readFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
 import { c, log } from '../momo/lib.js';
 import { msg } from '../momo/i18n.js';
+import { ROOT, resolveDist } from './paths.mjs';
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const distArg = process.argv.indexOf('--dist');
-const DIST = distArg > -1 && process.argv[distArg + 1]
-    ? resolve(process.argv[distArg + 1])
-    : join(ROOT, 'dist');
+const DIST = resolveDist();
 
 // 由 script/build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
 const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
