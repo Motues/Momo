@@ -221,14 +221,14 @@ function showReport(report) {
 const SIZE_LABELS = /体积|CSS|JS|字节|HTML|size|bytes/i
 
 /** 只看指标名，不看页面路径（否则 index.html 会让计数项也被当成体积） */
-const isSizeMetric = (key) => {
+export const isSizeMetric = (key) => {
   const separator = key.indexOf(' · ')
   const label = separator >= 0 ? key.slice(separator + 3) : key
   return SIZE_LABELS.test(label)
 }
 
 /** 把审计结果拍平成「指标名 -> 数值」，便于逐项对比 */
-function flatten(data) {
+export function flatten(data) {
   const out = {}
   for (const page of data.pages ?? []) {
     const prefix = page.path.replace(/\/index\.html$/, '') || 'index'
@@ -247,6 +247,110 @@ function flatten(data) {
   out[`${site} · _astro CSS`] = data.astroCssBytes
   out[`${site} · _astro JS`] = data.astroJsBytes
   return out
+}
+
+/**
+ * 解析 --max-increase 的百分比：只接受非负有限数字
+ * @param {unknown} value
+ * @returns {{ok: true, value: number} | {ok: false, reason: 'missing'|'invalid'|'negative', raw: string}}
+ */
+export function parseMaxIncrease(value) {
+  const raw = value === undefined || value === null ? '' : String(value).trim()
+  if (!raw) return { ok: false, reason: 'missing', raw }
+  const percent = Number(raw)
+  if (!Number.isFinite(percent)) return { ok: false, reason: 'invalid', raw }
+  if (percent < 0) return { ok: false, reason: 'negative', raw }
+  return { ok: true, value: percent }
+}
+
+/**
+ * 对照基线检查体积指标是否超出允许的增长比例
+ * 基线缺失的指标不计入违规；基线为 0 且当前值大于 0 直接算超出。
+ * @returns {Array<{metric: string, current: number, baseline: number, increase: number, percent: number|null}>}
+ */
+export function evaluateBudget(current, baseline, maxIncrease) {
+  const before = flatten(baseline)
+  const after = flatten(current)
+  const limit = Number(maxIncrease)
+  const violations = []
+  if (!Number.isFinite(limit) || limit < 0) return violations
+
+  for (const [metric, currentValue] of Object.entries(after)) {
+    if (!isSizeMetric(metric)) continue
+    const baselineValue = before[metric]
+    // 基线 JSON 可能来自旧版本：缺少的指标不参与预算判断
+    if (baselineValue === undefined || baselineValue === null) continue
+    const currentNumber = Number(currentValue)
+    const baselineNumber = Number(baselineValue)
+    if (!Number.isFinite(currentNumber) || !Number.isFinite(baselineNumber)) continue
+
+    const increase = currentNumber - baselineNumber
+    if (increase <= 0) continue
+
+    const exceeded = baselineNumber === 0
+      ? currentNumber > 0
+      : increase * 100 > limit * baselineNumber + 1e-9
+    if (!exceeded) continue
+
+    violations.push({
+      metric,
+      current: currentNumber,
+      baseline: baselineNumber,
+      increase,
+      percent: baselineNumber === 0 ? null : (increase / baselineNumber) * 100,
+    })
+  }
+  return violations
+}
+
+/** --max-increase 校验失败时的人读消息 */
+function maxIncreaseError(result) {
+  if (result.reason === 'missing') {
+    return msg('--max-increase 需要一个百分比数值', '--max-increase requires a percentage value')
+  }
+  if (result.reason === 'negative') {
+    return msg(`--max-increase 不能为负数（收到 ${result.raw}）`, `--max-increase cannot be negative (got ${result.raw})`)
+  }
+  return msg(`--max-increase 必须是数字（收到 ${result.raw}）`, `--max-increase must be a number (got ${result.raw})`)
+}
+
+/** 增长量的展示文本：基线为 0 时不显示百分比 */
+function budgetIncreaseText(violation) {
+  const amount = `+${formatBytes(violation.increase)}`
+  if (violation.baseline === 0) return msg(`${amount}（基线为 0）`, `${amount} (baseline is 0)`)
+  return `${amount} (${violation.percent.toFixed(1)}%)`
+}
+
+/** 人读模式下的体积预算结果 */
+function showBudgetReport(violations, maxIncrease) {
+  if (!violations.length) {
+    log.ok(msg(`体积预算通过：最大增长 ${maxIncrease}%`, `Size budget passed: maximum increase ${maxIncrease}%`))
+    return
+  }
+  log.title(msg(`体积预算超出（最大增长 ${maxIncrease}%）`, `Size budget exceeded (max increase ${maxIncrease}%)`))
+  log.table(
+    violations.map((violation) => [
+      violation.metric,
+      c.bold(formatBytes(violation.current)),
+      c.gray(formatBytes(violation.baseline)),
+      c.red(budgetIncreaseText(violation)),
+    ]),
+    { aligns: ['left', 'right', 'right', 'right'] },
+  )
+  log.hint(msg('依次为：当前值 / 基线值 / 增长量', 'Columns: current / baseline / increase'))
+}
+
+/** --json 模式下预算信息只写 stderr，保证 stdout 是纯 JSON */
+function reportBudgetToStderr(violations, maxIncrease) {
+  if (!violations.length) {
+    console.error(`${c.green('✓')} ${msg(`体积预算通过：最大增长 ${maxIncrease}%`, `Size budget passed: maximum increase ${maxIncrease}%`)}`)
+    return
+  }
+  console.error(c.red(msg(`体积预算超出（最大增长 ${maxIncrease}%）`, `Size budget exceeded (max increase ${maxIncrease}%)`)))
+  for (const violation of violations) {
+    console.error(`  ${violation.metric}: ${formatBytes(violation.current)} / ${formatBytes(violation.baseline)} / ${budgetIncreaseText(violation)}`)
+  }
+  console.error(msg('依次为：当前值 / 基线值 / 增长量', 'Columns: current / baseline / increase'))
 }
 
 /** 与基线 JSON 逐项对比，输出「当前 / 基线 / 变化」三列 */
@@ -285,23 +389,40 @@ export default {
     'Measure CSS / JS / font sizes and page script overhead in the build output',
   ),
   usage: msg(
-    'pnpm momo audit [--dist <目录>] [--json] [--save <文件>] [--compare <文件>]',
-    'pnpm momo audit [--dist <dir>] [--json] [--save <file>] [--compare <file>]',
+    'pnpm momo audit [--dist <目录>] [--json] [--save <文件>] [--compare <文件>] [--max-increase <百分比>]',
+    'pnpm momo audit [--dist <dir>] [--json] [--save <file>] [--compare <file>] [--max-increase <percent>]',
   ),
   details: msg(
     '对 dist/ 做静态统计：页面的外链样式表 / 脚本体积、@font-face 数量、内联脚本数，\n' +
-      '以及全站字体文件与 _astro 资源总量。用 --save 存下基线，之后 --compare 一键对比。',
+      '以及全站字体文件与 _astro 资源总量。用 --save 存下基线，之后 --compare 一键对比；\n' +
+      '再加 --max-increase 可以限制体积指标相对基线的最大增长百分比，超出时退出码为 1。',
     'Statically analyze dist/: linked stylesheet/script sizes, @font-face count, inline script count,\n' +
-      'plus total site font files and _astro assets. Use --save to store a baseline and --compare to diff against it.',
+      'plus total site font files and _astro assets. Use --save to store a baseline and --compare to diff against it;\n' +
+      'add --max-increase to cap how much size metrics may grow over the baseline (exit code 1 when exceeded).',
   ),
   options: {
     dist: { type: 'string', desc: msg('构建产物目录，默认 dist', 'Build output directory (default: dist)') },
     json: { type: 'boolean', desc: msg('以 JSON 输出（便于脚本消费）', 'Output JSON (for scripts)') },
     save: { type: 'string', desc: msg('把本次结果写入指定 JSON 文件（作为基线）', 'Write this result to a JSON file (as a baseline)') },
     compare: { type: 'string', desc: msg('与指定的基线 JSON 文件对比', 'Compare with a baseline JSON file') },
+    'max-increase': {
+      type: 'string',
+      desc: msg('与基线相比允许的最大增长百分比（需要 --compare）', 'Maximum allowed increase percentage over the baseline (requires --compare)'),
+    },
   },
 
   async run({ flags }) {
+    const hasBudget = flags['max-increase'] !== undefined
+    let maxIncrease = null
+    if (hasBudget) {
+      if (!flags.compare) {
+        fail(msg('--max-increase 需要同时指定 --compare <基线 JSON>', '--max-increase requires --compare <baseline JSON>'))
+      }
+      const parsed = parseMaxIncrease(flags['max-increase'])
+      if (!parsed.ok) fail(maxIncreaseError(parsed))
+      maxIncrease = parsed.value
+    }
+
     const distDir = fromRoot(flags.dist || 'dist')
     if (!(await pathExists(distDir))) fail(msg('没有找到构建产物，请先执行 pnpm build', 'Build output not found. Run pnpm build first.'))
 
@@ -327,17 +448,35 @@ export default {
     }
 
     if (flags.json) {
+      let baseline = null
+      if (hasBudget) {
+        baseline = await readJson(fromRoot(flags.compare), null)
+        if (!baseline) fail(msg(`无法读取基线文件：${flags.compare}`, `Cannot read baseline file: ${flags.compare}`))
+      }
       log.raw(JSON.stringify(result, null, 2))
+      if (hasBudget) {
+        const violations = evaluateBudget(result, baseline, maxIncrease)
+        reportBudgetToStderr(violations, maxIncrease)
+        if (violations.length) process.exitCode = 1
+      }
       return
     }
 
     showReport(result)
 
+    let baseline = null
     if (flags.compare) {
-      const baseline = await readJson(fromRoot(flags.compare), null)
+      baseline = await readJson(fromRoot(flags.compare), null)
       if (!baseline) fail(msg(`无法读取基线文件：${flags.compare}`, `Cannot read baseline file: ${flags.compare}`))
       log.raw()
       compareWithBaseline(result, baseline)
+    }
+
+    if (hasBudget) {
+      const violations = evaluateBudget(result, baseline, maxIncrease)
+      log.raw()
+      showBudgetReport(violations, maxIncrease)
+      if (violations.length) process.exitCode = 1
     }
   },
 }
