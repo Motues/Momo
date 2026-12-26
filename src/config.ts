@@ -37,10 +37,10 @@ export const siteConfig: SiteConfig = {
         enable: true // Enable blog navigation in the article footer
     },
     relatedPosts: {
-        enable: true // Show 3 related posts as a list at the bottom of each article
+        enable: false // Show 3 related posts as a list at the bottom of each article
     },
     readingPrefs: {
-        enable: true // Show the reading preferences panel in the floating menu
+        enable: false // Show the reading preferences panel in the floating menu
     },
     externalLink: {
         // Show a confirmation dialog before leaving the site through an external link.

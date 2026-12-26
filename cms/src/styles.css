@@ -61,7 +61,7 @@ html, body {
 }
 
 /* 常驻预留纵向滚动条槽位：内容高度跨过一屏、滚动条出现 / 消失时，
-   整页居中布局不再左右跳一个滚动条宽度（窗口宽度 > .cms-main 的 1100px 时最明显） */
+   整页居中布局不再左右跳一个滚动条宽度（窗口宽度 > .cms-main 的 1200px 时最明显） */
 html { scrollbar-gutter: stable; }
 
 body {
@@ -84,7 +84,7 @@ body {
 }
 
 .cms-header-inner {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 12px 24px;
   display: flex;
@@ -805,7 +805,7 @@ body {
 
 /* ---------- 列表页 ---------- */
 .cms-main {
-  max-width: 1100px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px;
   width: 100%;

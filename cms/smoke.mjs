@@ -489,7 +489,7 @@ for (const label of ['复制 Markdown', '复制 alt', '替换图片', '移动到
 app.querySelector('.media-lightbox-close').click()
 await sleep(100)
 if (app.querySelector('.media-lightbox')) throw new Error('FAIL: 大图详情未关闭')
-// 重命名打开站内自定义弹窗（不是浏览器 prompt），取消后不留下遮罩 / 详情层
+// 重命名打开站内自定义弹窗（不是浏览器 prompt），取消后回到大图详情
 app.querySelector('.media-card .media-thumb').click()
 if (!(await waitFor(() => app.querySelector('.media-lightbox'), 5000))) throw new Error('FAIL: 大图详情未再次打开')
 const renameBtn = [...app.querySelectorAll('.media-detail-actions .btn')].find((b) => b.textContent === '重命名')
@@ -502,7 +502,10 @@ if (!renameInput || !renameInput.value) throw new Error('FAIL: 重命名弹窗�
 renameDialog.querySelector('.modal-actions .btn').click()
 await sleep(100)
 if (app.querySelector('.media-rename')) throw new Error('FAIL: 取消后重命名弹窗未关闭')
-if (app.querySelector('.media-lightbox')) throw new Error('FAIL: 重命名弹窗关闭后不应残留大图详情层')
+if (!app.querySelector('.media-lightbox')) throw new Error('FAIL: 取消重命名后大图详情不应消失')
+app.querySelector('.media-lightbox-close').click()
+await sleep(100)
+if (app.querySelector('.media-lightbox')) throw new Error('FAIL: 大图详情未关闭')
 console.log('PASS: 媒体库多选开关、详情操作与大图开关正常')
 
 // ---------- 10.1 媒体库：分组顺序可在「博客顺序 / ID 顺序」之间切换 ----------

@@ -595,10 +595,10 @@ export async function renderMedia(root: HTMLElement) {
 
   // ---------------- 单张操作 ----------------
 
-  async function removeItem(item: MediaItem) {
+  async function removeItem(item: MediaItem, scope: MediaScope = state.scope, onRemoved?: () => void) {
     let refs: string[] = []
     try {
-      refs = (await api.mediaRefs(state.scope, item.path)).refs
+      refs = (await api.mediaRefs(scope, item.path)).refs
     } catch {
       /* 查询失败按无引用处理，服务端仍会二次拦截 */
     }
@@ -608,20 +608,25 @@ export async function renderMedia(root: HTMLElement) {
       : t('media.confirmDeleteItem', { kind, path: item.path })
     if (!window.confirm(message)) return
     try {
-      const res = await api.mediaRemove(state.scope, item.path, refs.length > 0)
+      const res = await api.mediaRemove(scope, item.path, refs.length > 0)
       toast(t('media.deleted'))
       if (res.rewritten?.length) toast(t('media.rewriteDone', { count: res.rewritten.length }))
+      onRemoved?.()
       await load()
     } catch (e) {
       toast((e as Error).message, 'error')
     }
   }
 
-  async function renameItem(item: MediaItem) {
+  async function renameItem(
+    item: MediaItem,
+    scope: MediaScope = state.scope,
+    onRenamed?: (updated: MediaItem) => void,
+  ) {
     const kind = item.kind === 'video' ? t('media.renameVideoKind') : t('media.renameImageKind')
     let refs: string[] = []
     try {
-      refs = (await api.mediaRefs(state.scope, item.path)).refs
+      refs = (await api.mediaRefs(scope, item.path)).refs
     } catch {
       /* ignore */
     }
@@ -697,11 +702,12 @@ export async function renderMedia(root: HTMLElement) {
       setError('')
       setBusy(true)
       try {
-        const res = await api.mediaRename(state.scope, item.path, name)
+        const res = await api.mediaRename(scope, item.path, name)
         setBusy(false)
         close(true)
         toast(t('media.renamed', { name: res.name }))
         if (res.rewritten?.length) toast(t('media.rewriteDone', { count: res.rewritten.length }))
+        onRenamed?.(res)
         await load()
       } catch (e) {
         setBusy(false)
@@ -723,7 +729,11 @@ export async function renderMedia(root: HTMLElement) {
     input.setSelectionRange(0, dot > 0 ? dot : item.name.length)
   }
 
-  function replaceItem(item: MediaItem) {
+  function replaceItem(
+    item: MediaItem,
+    scope: MediaScope = state.scope,
+    onReplaced?: (updated: MediaItem) => void,
+  ) {
     const input = el('input', {
       type: 'file',
       accept: item.kind === 'video' ? 'video/*' : 'image/*',
@@ -733,12 +743,13 @@ export async function renderMedia(root: HTMLElement) {
       if (!file) return
       void (async () => {
         try {
-          const res = await api.mediaReplace(state.scope, item.path, file)
+          const res = await api.mediaReplace(scope, item.path, file)
           toast(item.kind === 'video'
             ? t('media.replacedVideo', { name: res.name })
             : res.compressed
               ? t('media.replacedCompressed', { name: res.name })
               : t('media.replacedRaw', { name: res.name }))
+          onReplaced?.(res)
           await load()
         } catch (e) {
           toast((e as Error).message, 'error')
@@ -750,120 +761,146 @@ export async function renderMedia(root: HTMLElement) {
 
   // ---------------- 大图 / 详情 ----------------
 
-  function openLightbox(item: MediaItem) {
-    const refsEl = el('div', { class: 'media-detail-refs' }, [t('media.findingRefs')])
-    const isVideo = item.kind === 'video'
-    const info = el('div', { class: 'media-detail-info' }, [
-      el('div', { class: 'media-detail-title' }, [item.name]),
-      el('div', { class: 'media-detail-sub' }, [
-        isVideo ? t('media.videoLabel') : item.width && item.height ? `${item.width}×${item.height}` : t('media.unknownSize'),
-        ' · ',
-        formatSize(item.size),
-        ' · ',
-        formatDate(item.mtime),
-      ]),
-      el('div', { class: 'media-detail-path' }, [item.path]),
-      refsEl,
-      el('div', { class: 'media-detail-actions' }, [
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: () =>
-            copyText(markdownFor(item, state.scope), isVideo ? t('media.copiedVideoCode') : t('media.copiedMarkdown')),
-        }, [isVideo ? t('media.copyVideoCode') : t('media.copyMarkdown')]),
-        isVideo
-          ? null
-          : el('button', {
-              class: 'btn btn-sm',
-              type: 'button',
-              onclick: () => copyText(altFor(item), t('media.copiedAltSuggestion')),
-            }, [t('media.copyAlt')]),
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: () => copyText(item.path, t('media.copiedPath')),
-        }, [t('media.copyPath')]),
-        el('span', { class: 'batch-sep' }),
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: () => {
-            close()
-            replaceItem(item)
-          },
-        }, [isVideo ? t('media.replaceVideo') : t('media.replaceImage')]),
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: () => {
-            close()
-            openMoveModal(item)
-          },
-        }, [t('media.moveTo')]),
-        el('button', {
-          class: 'btn btn-sm',
-          type: 'button',
-          onclick: () => {
-            close()
-            void renameItem(item)
-          },
-        }, [t('media.rename')]),
-        el('button', {
-          class: 'btn btn-sm btn-danger',
-          type: 'button',
-          onclick: () => {
-            close()
-            void removeItem(item)
-          },
-        }, [t('common.delete')]),
-      ]),
-    ])
+  function openLightbox(initial: MediaItem) {
+    const scope = state.scope
+    let item = initial
+    let refsSeq = 0
 
+    const body = el('div', { class: 'media-lightbox-body' })
     const { overlay, close } = createOverlay('media-lightbox', () => {})
-    overlay.append(
-      el('div', { class: 'media-lightbox-body' }, [
-        el('button', {
-          class: 'media-lightbox-close',
-          type: 'button',
-          'aria-label': t('common.close'),
-          onclick: () => close(),
-        }, ['×']),
-        isVideo
-          ? el('video', {
-              class: 'media-lightbox-media',
-              src: item.url,
-              controls: true,
-              playsInline: true,
-              preload: 'metadata',
-            })
-          : el('img', { class: 'media-lightbox-img', src: item.url, alt: altFor(item) }),
-        info,
-      ]),
-    )
-    root.append(overlay)
+    const closeBtn = el('button', {
+      class: 'media-lightbox-close',
+      type: 'button',
+      'aria-label': t('common.close'),
+      onclick: () => close(),
+    }, ['×'])
 
-    api.mediaRefs(state.scope, item.path)
-      .then((res) => {
-        refsEl.textContent = ''
-        if (!res.refs.length) {
-          refsEl.append(el('span', { class: 'media-detail-muted' }, [t('media.noRefs')]))
-          return
-        }
-        refsEl.append(el('div', {}, [t('media.refsCount', { count: res.refs.length })]))
-        const list = el('ul', { class: 'media-detail-list' })
-        for (const file of res.refs) list.append(el('li', {}, [file]))
-        refsEl.append(list)
-      })
-      .catch(() => {
-        refsEl.textContent = t('media.refsLoadFailed')
-      })
+    // 替换后文件路径不变、mtime 会变：带上 mtime 让大图 / 视频重新加载，避免浏览器沿用旧内容
+    function displayUrl(target: MediaItem) {
+      return target.url + (target.url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(target.mtime)
+    }
+
+    // 详情弹窗保持在最底层，重命名 / 移动 / 替换等弹窗叠在它上面；
+    // 操作成功后只更新详情内容，操作失败或取消时详情仍然可见。
+    function render() {
+      const isVideo = item.kind === 'video'
+      const refsEl = el('div', { class: 'media-detail-refs' }, [t('media.findingRefs')])
+      const info = el('div', { class: 'media-detail-info' }, [
+        el('div', { class: 'media-detail-title' }, [item.name]),
+        el('div', { class: 'media-detail-sub' }, [
+          isVideo ? t('media.videoLabel') : item.width && item.height ? `${item.width}×${item.height}` : t('media.unknownSize'),
+          ' · ',
+          formatSize(item.size),
+          ' · ',
+          formatDate(item.mtime),
+        ]),
+        el('div', { class: 'media-detail-path' }, [item.path]),
+        refsEl,
+        el('div', { class: 'media-detail-actions' }, [
+          el('button', {
+            class: 'btn btn-sm',
+            type: 'button',
+            onclick: () =>
+              copyText(markdownFor(item, scope), isVideo ? t('media.copiedVideoCode') : t('media.copiedMarkdown')),
+          }, [isVideo ? t('media.copyVideoCode') : t('media.copyMarkdown')]),
+          isVideo
+            ? null
+            : el('button', {
+                class: 'btn btn-sm',
+                type: 'button',
+                onclick: () => copyText(altFor(item), t('media.copiedAltSuggestion')),
+              }, [t('media.copyAlt')]),
+          el('button', {
+            class: 'btn btn-sm',
+            type: 'button',
+            onclick: () => copyText(item.path, t('media.copiedPath')),
+          }, [t('media.copyPath')]),
+          el('span', { class: 'batch-sep' }),
+          el('button', {
+            class: 'btn btn-sm',
+            type: 'button',
+            onclick: () => replaceItem(item, scope, (updated) => {
+              if (!overlay.isConnected) return
+              item = updated
+              render()
+            }),
+          }, [isVideo ? t('media.replaceVideo') : t('media.replaceImage')]),
+          el('button', {
+            class: 'btn btn-sm',
+            type: 'button',
+            onclick: () => openMoveModal(item, scope, (moved, targetScope) => {
+              if (targetScope !== scope) {
+                close()
+                return
+              }
+              if (!overlay.isConnected) return
+              item = moved
+              render()
+            }),
+          }, [t('media.moveTo')]),
+          el('button', {
+            class: 'btn btn-sm',
+            type: 'button',
+            onclick: () => void renameItem(item, scope, (updated) => {
+              if (!overlay.isConnected) return
+              item = updated
+              render()
+            }),
+          }, [t('media.rename')]),
+          el('button', {
+            class: 'btn btn-sm btn-danger',
+            type: 'button',
+            onclick: () => void removeItem(item, scope, () => close()),
+          }, [t('common.delete')]),
+        ]),
+      ])
+      const media = isVideo
+        ? el('video', {
+            class: 'media-lightbox-media',
+            src: displayUrl(item),
+            controls: true,
+            playsInline: true,
+            preload: 'metadata',
+          })
+        : el('img', { class: 'media-lightbox-img', src: displayUrl(item), alt: altFor(item) })
+
+      body.textContent = ''
+      body.append(closeBtn, media, info)
+
+      const seq = ++refsSeq
+      api.mediaRefs(scope, item.path)
+        .then((res) => {
+          if (seq !== refsSeq || !overlay.isConnected) return
+          refsEl.textContent = ''
+          if (!res.refs.length) {
+            refsEl.append(el('span', { class: 'media-detail-muted' }, [t('media.noRefs')]))
+            return
+          }
+          refsEl.append(el('div', {}, [t('media.refsCount', { count: res.refs.length })]))
+          const list = el('ul', { class: 'media-detail-list' })
+          for (const file of res.refs) list.append(el('li', {}, [file]))
+          refsEl.append(list)
+        })
+        .catch(() => {
+          if (seq !== refsSeq || !overlay.isConnected) return
+          refsEl.textContent = t('media.refsLoadFailed')
+        })
+    }
+
+    overlay.append(body)
+    root.append(overlay)
+    render()
   }
 
   // ---------------- 移动到其他目录 ----------------
 
-  function openMoveModal(item: MediaItem) {
+  function openMoveModal(
+    item: MediaItem,
+    scope: MediaScope = state.scope,
+    onMoved?: (updated: MediaItem, targetScope: MediaScope) => void,
+  ) {
     const isVideo = item.kind === 'video'
-    let targetScope: MediaScope = isVideo ? 'public' : state.scope
+    let targetScope: MediaScope = isVideo ? 'public' : scope
     let targetDirValue = ''
     let refList: string[] = []
     if (targetScope === 'memos') targetScope = 'public'
@@ -953,7 +990,7 @@ export async function renderMedia(root: HTMLElement) {
     )
     root.append(overlay)
 
-    api.mediaRefs(state.scope, item.path)
+    api.mediaRefs(scope, item.path)
       .then((res) => {
         refList = res.refs
         const kind = isVideo ? t('media.kindVideo') : t('media.kindImage')
@@ -966,10 +1003,11 @@ export async function renderMedia(root: HTMLElement) {
       })
 
     async function doMove() {
-      const dir = targetScope === 'blog'
+      const destScope = targetScope
+      const dir = destScope === 'blog'
         ? (targetDirValue ? `${targetDirValue}/images` : '')
         : targetDirValue
-      if (targetScope === 'blog' && !dir) {
+      if (destScope === 'blog' && !dir) {
         toast(t('media.chooseTargetArticle'), 'error')
         return
       }
@@ -988,14 +1026,15 @@ export async function renderMedia(root: HTMLElement) {
       moveBtn.disabled = true
       try {
         const res = await api.mediaMove({
-          scope: state.scope,
+          scope,
           path: item.path,
-          targetScope,
+          targetScope: destScope,
           targetDir: dir,
         })
-        toast(t('media.movedTo', { path: (targetScope === 'public' ? 'public/' : '') + res.path }))
+        toast(t('media.movedTo', { path: (destScope === 'public' ? 'public/' : '') + res.path }))
         if (res.rewritten?.length) toast(t('media.rewriteDone', { count: res.rewritten.length }))
         close()
+        onMoved?.(res, destScope)
         await load()
       } catch (e) {
         toast((e as Error).message, 'error')
