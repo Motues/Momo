@@ -189,3 +189,36 @@ test('音乐卡片平台图标：五个平台都有独立图标与深浅配色',
     // 百度音乐（现千千音乐）不再使用百度爪印
     assert.doesNotMatch(icons.get('baidu'), /M9\.154 0C7\.71/);
 });
+
+test('音乐卡片：播放按钮包含重播图标', async () => {
+    const { MusicCardComponent } = await import('../src/plugins/rehype-component-music-card.ts');
+    const card = MusicCardComponent({ id: '30431366' }, []);
+    const classes = [];
+    const stack = [card];
+    while (stack.length) {
+        const node = stack.pop();
+        if (!node || typeof node !== 'object') continue;
+        const cls = node.properties?.className ?? node.properties?.class;
+        if (Array.isArray(cls)) classes.push(...cls);
+        else if (typeof cls === 'string') classes.push(...cls.split(/\s+/));
+        if (Array.isArray(node.children)) stack.push(...node.children);
+    }
+    assert.ok(classes.includes('music-play-icon'), '缺少播放图标');
+    assert.ok(classes.includes('music-pause-icon'), '缺少暂停图标');
+    assert.ok(classes.includes('music-replay-icon'), '缺少重播图标');
+});
+
+test('音乐卡片播放器：移动端中心对齐、重播状态与缓冲进度样式', () => {
+    const css = readFileSync(new URL('../src/styles/music-player.css', import.meta.url), 'utf8');
+    const mobileBlock = css.slice(css.indexOf('@media (max-width: 776px)'));
+    assert.ok(mobileBlock, '缺少移动端媒体查询');
+    assert.match(
+        mobileBlock,
+        /\.momo-music-player\s*\{[^}]*bottom:\s*calc\(5vh - 8px\);/,
+        '移动端圆形专辑中心距底应和 FabMenu 一致',
+    );
+    assert.match(css, /\.card-music\.is-ended \.music-replay-icon/);
+    assert.match(css, /\.momo-music-player\.is-ended \.momo-music-toggle-replay/);
+    assert.match(css, /--music-buffered:\s*0%/);
+    assert.match(css, /var\(--music-buffered-color\) var\(--music-buffered\)/);
+});

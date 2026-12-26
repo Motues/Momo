@@ -86,6 +86,7 @@ export function MusicCardComponent(
     }, [
         h('span', { class: 'music-play-icon', 'aria-hidden': 'true' }),
         h('span', { class: 'music-pause-icon', 'aria-hidden': 'true' }),
+        h('span', { class: 'music-replay-icon', 'aria-hidden': 'true' }),
     ]);
 
     return h('div', {

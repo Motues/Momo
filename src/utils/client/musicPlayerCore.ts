@@ -40,6 +40,7 @@
     retry: number
     loading: boolean
     failed: boolean
+    ended: boolean
     url: string
   }
 
@@ -51,6 +52,10 @@
   var RATE_LIMIT_MIN_COOLDOWN = 5 * 1000
   // 与 CSS 中收起 / 关闭动画时长保持一致
   var CLOSE_ANIMATION_MS = 380
+  // 悬浮专辑出现前的延迟（与 CSS 动画节奏配合，避免点击播放后立刻弹出）
+  var PLAYER_APPEAR_DELAY = 300
+  // 音频暂停 / 恢复时的音量淡入淡出时长
+  var AUDIO_FADE_MS = 260
   var records = new WeakMap<Element, CardRecord>()
   var boundCards = new Set<CardRecord>()
   var urlCache: Record<string, { url: string; at: number } | undefined> = Object.create(null)
@@ -73,6 +78,10 @@
   var closeBtnEl: HTMLButtonElement | null = null
   var playSeq = 0
   var closeTimer = 0
+  var appearTimer = 0
+  var audioFadeToken = 0
+  var audioFadeRaf = 0
+  var pausingWithFade = false
   var seeking = false
 
   function prefersEnglish(): boolean {
@@ -334,10 +343,13 @@
       togglePlay.setAttribute('aria-hidden', 'true')
       var togglePause = makeEl('span', 'momo-music-icon momo-music-icon--pause momo-music-toggle-pause')
       togglePause.setAttribute('aria-hidden', 'true')
+      var toggleReplay = makeEl('span', 'momo-music-icon momo-music-icon--replay momo-music-toggle-replay')
+      toggleReplay.setAttribute('aria-hidden', 'true')
       var toggleSpinner = makeEl('span', 'momo-music-toggle-spinner')
       toggleSpinner.setAttribute('aria-hidden', 'true')
       toggleBtnEl.appendChild(togglePlay)
       toggleBtnEl.appendChild(togglePause)
+      toggleBtnEl.appendChild(toggleReplay)
       toggleBtnEl.appendChild(toggleSpinner)
       toggleBtnEl.addEventListener('click', onToggleClick)
       actions.appendChild(toggleBtnEl)
@@ -385,6 +397,10 @@
       audio.addEventListener('timeupdate', updateProgressDisplay)
       audio.addEventListener('loadedmetadata', updateProgressDisplay)
       audio.addEventListener('durationchange', updateProgressDisplay)
+      audio.addEventListener('progress', updateProgressDisplay)
+      audio.addEventListener('canplay', updateProgressDisplay)
+      audio.addEventListener('waiting', updateProgressDisplay)
+      audio.addEventListener('seeked', updateProgressDisplay)
       document.body.appendChild(audio)
     }
   }
@@ -400,12 +416,82 @@
     }
   }
 
+  function cancelAudioFade(): void {
+    audioFadeToken += 1
+    if (audioFadeRaf) {
+      try { window.cancelAnimationFrame(audioFadeRaf) } catch (error) {}
+      audioFadeRaf = 0
+    }
+    pausingWithFade = false
+  }
+
+  function setAudioVolume(value: number): void {
+    if (!audio) return
+    var next = Math.min(1, Math.max(0, value))
+    try { audio.volume = next } catch (error) {}
+  }
+
+  function fadeAudioTo(target: number, duration: number, done?: () => void): void {
+    if (!audio) return
+    var token = ++audioFadeToken
+    if (audioFadeRaf) {
+      try { window.cancelAnimationFrame(audioFadeRaf) } catch (error) {}
+      audioFadeRaf = 0
+    }
+    if (prefersReducedMotion() || !(duration > 0)) {
+      setAudioVolume(target)
+      if (done) done()
+      return
+    }
+    var from = audio.volume
+    if (!isFinite(from)) from = 1
+    var startAt = 0
+    var step = function (now: number): void {
+      if (token !== audioFadeToken || !audio) return
+      if (!startAt) startAt = now
+      var progress = Math.min(1, (now - startAt) / duration)
+      var eased = 1 - (1 - progress) * (1 - progress)
+      setAudioVolume(from + (target - from) * eased)
+      if (progress < 1) {
+        audioFadeRaf = window.requestAnimationFrame(step)
+      } else {
+        audioFadeRaf = 0
+        if (done) done()
+      }
+    }
+    audioFadeRaf = window.requestAnimationFrame(step)
+  }
+
+  function pauseCurrentWithFade(): void {
+    if (!audio || audio.paused) return
+    var track = current
+    pausingWithFade = true
+    fadeAudioTo(0, AUDIO_FADE_MS, function () {
+      pausingWithFade = false
+      if (!audio || current !== track) return
+      if (!audio.paused) audio.pause()
+    })
+  }
+
+  function bufferedPercent(duration: number): number {
+    if (!audio || !audio.buffered || !audio.buffered.length || !(duration > 0)) return 0
+    var end = 0
+    try {
+      for (var i = 0; i < audio.buffered.length; i++) {
+        var stop = audio.buffered.end(i)
+        if (stop > end) end = stop
+      }
+    } catch (error) {}
+    return Math.min(100, Math.max(0, (end / duration) * 100))
+  }
+
   function resetProgressDisplay(): void {
     seeking = false
     if (progressEl) {
       progressEl.disabled = true
       progressEl.value = '0'
       progressEl.style.setProperty('--music-progress', '0%')
+      progressEl.style.setProperty('--music-buffered', '0%')
     }
     if (currentTimeEl) currentTimeEl.textContent = '0:00'
     if (durationEl) durationEl.textContent = '--:--'
@@ -436,12 +522,14 @@
     if (!progressEl) return
     var duration = audio && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0
     var time = audio && isFinite(audio.currentTime) && audio.currentTime > 0 ? audio.currentTime : 0
+    var buffered = bufferedPercent(duration)
     progressEl.disabled = !(current && !current.loading && duration > 0)
     if (seeking) {
       var seekingPct = parseFloat(progressEl.value)
       if (!isFinite(seekingPct)) seekingPct = 0
       seekingPct = Math.min(100, Math.max(0, seekingPct))
       progressEl.style.setProperty('--music-progress', seekingPct + '%')
+      progressEl.style.setProperty('--music-buffered', Math.max(seekingPct, buffered) + '%')
       if (currentTimeEl) currentTimeEl.textContent = duration > 0 ? formatTime((seekingPct / 100) * duration) : formatTime(time)
       if (durationEl) durationEl.textContent = duration > 0 ? formatTime(duration) : '--:--'
       return
@@ -449,6 +537,7 @@
     var pct = duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0
     progressEl.value = String(pct)
     progressEl.style.setProperty('--music-progress', pct + '%')
+    progressEl.style.setProperty('--music-buffered', Math.max(pct, buffered) + '%')
     if (currentTimeEl) currentTimeEl.textContent = formatTime(time)
     if (durationEl) durationEl.textContent = duration > 0 ? formatTime(duration) : '--:--'
   }
@@ -461,8 +550,14 @@
     if (!isFinite(pct)) pct = 0
     pct = Math.min(100, Math.max(0, pct))
     progressEl.style.setProperty('--music-progress', pct + '%')
+    progressEl.style.setProperty('--music-buffered', Math.max(pct, bufferedPercent(duration)) + '%')
     if (currentTimeEl) currentTimeEl.textContent = formatTime((pct / 100) * duration)
     try { audio.currentTime = (pct / 100) * duration } catch (error) {}
+    if (current && current.ended && pct < 100) {
+      current.ended = false
+      updatePlayer()
+      syncCards()
+    }
   }
 
   function setExpanded(expanded: boolean, returnFocus: boolean): void {
@@ -480,7 +575,7 @@
     if (!playerEl || !coverBtnEl) return
     var track = current
     if (!track) {
-      playerEl.classList.remove('is-playing', 'is-loading', 'is-expanded')
+      playerEl.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded')
       coverBtnEl.setAttribute('aria-expanded', 'false')
       if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
       return
@@ -489,6 +584,7 @@
     var playing = !!(audio && !audio.paused)
     playerEl.classList.toggle('is-playing', playing)
     playerEl.classList.toggle('is-loading', !!track.loading)
+    playerEl.classList.toggle('is-ended', !!track.ended && !playing)
     var expanded = playerEl.classList.contains('is-expanded')
     if (playerTitleEl) playerTitleEl.textContent = track.title || msg('未知曲目', 'Unknown track')
     if (playerSubEl) {
@@ -519,6 +615,7 @@
     if (toggleBtnEl) {
       var toggleLabel = track.loading
         ? msg('正在获取播放链接', 'Loading playback link')
+        : track.ended && !playing ? msg('重新播放', 'Replay')
         : playing ? msg('暂停', 'Pause') : msg('继续播放', 'Resume playback')
       toggleBtnEl.setAttribute('aria-label', toggleLabel)
       toggleBtnEl.setAttribute('title', toggleLabel)
@@ -530,23 +627,47 @@
   function setPlayerVisible(visible: boolean): void {
     ensurePlayer()
     if (!playerEl) return
+    if (appearTimer) {
+      window.clearTimeout(appearTimer)
+      appearTimer = 0
+    }
+    if (closeTimer) {
+      window.clearTimeout(closeTimer)
+      closeTimer = 0
+    }
     if (visible) {
-      if (closeTimer) {
-        window.clearTimeout(closeTimer)
-        closeTimer = 0
-      }
+      var wasHidden = playerEl.hidden
       playerEl.classList.remove('is-closing')
       playerEl.hidden = false
-    } else {
-      if (closeTimer) {
-        window.clearTimeout(closeTimer)
-        closeTimer = 0
+      if (wasHidden && !prefersReducedMotion()) {
+        playerEl.classList.add('is-entering')
+        appearTimer = window.setTimeout(function () {
+          appearTimer = 0
+          if (playerEl) playerEl.classList.remove('is-entering')
+        }, PLAYER_APPEAR_DELAY)
+      } else {
+        playerEl.classList.remove('is-entering')
       }
-      playerEl.classList.remove('is-closing', 'is-expanded')
-      playerEl.hidden = true
-      if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
-      if (coverBtnEl) coverBtnEl.setAttribute('aria-expanded', 'false')
+      updatePlayer()
+      return
     }
+    playerEl.classList.remove('is-expanded', 'is-entering')
+    if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
+    if (coverBtnEl) coverBtnEl.setAttribute('aria-expanded', 'false')
+    if (prefersReducedMotion() || playerEl.hidden) {
+      playerEl.classList.remove('is-closing')
+      playerEl.hidden = true
+      updatePlayer()
+      return
+    }
+    playerEl.classList.add('is-closing')
+    closeTimer = window.setTimeout(function () {
+      closeTimer = 0
+      if (!playerEl) return
+      playerEl.classList.remove('is-closing')
+      playerEl.hidden = true
+      updatePlayer()
+    }, CLOSE_ANIMATION_MS)
     updatePlayer()
   }
 
@@ -554,12 +675,14 @@
     var isCurrent = !!current && current.key === record.key
     var loading = isCurrent && !!current && current.loading
     var playing = isCurrent && !!audio && !audio.paused
+    var ended = isCurrent && !!current && !!current.ended && !playing
     record.card.classList.toggle('is-playing', playing)
     record.card.classList.toggle('is-loading', loading)
+    record.card.classList.toggle('is-ended', ended)
     if (record.button) {
       record.button.classList.toggle('is-loading', loading)
       var title = record.title || (isCurrent && current ? current.title : '')
-      var label = playing ? msg('暂停', 'Pause') : msg('播放', 'Play')
+      var label = ended ? msg('重新播放', 'Replay') : playing ? msg('暂停', 'Pause') : msg('播放', 'Play')
       if (title) label += ' ' + title
       if (loading) label = msg('正在获取播放链接', 'Loading playback link')
       record.button.setAttribute('aria-label', label)
@@ -594,7 +717,7 @@
         record.album = album
         record.loaded = true
         if (record.titleEl) record.titleEl.textContent = title
-        if (record.artistEl) record.artistEl.textContent = artist
+        if (record.artistEl) record.artistEl.textContent = album ? artist + ' · ' + album : artist
         record.card.classList.remove('fetch-waiting')
         record.card.classList.remove('fetch-error')
         if (current && current.key === record.key) {
@@ -641,7 +764,11 @@
   function handleTrackFailure(track: Track, message: string): void {
     track.loading = false
     track.failed = true
-    if (audio) audio.pause()
+    cancelAudioFade()
+    if (audio) {
+      audio.pause()
+      setAudioVolume(1)
+    }
     boundCards.forEach(function (record) {
       if (record.card.isConnected && record.key === track.key) setStatus(record, message)
     })
@@ -654,6 +781,7 @@
     current.loading = false
     current.failed = false
     current.retry = 0
+    current.ended = false
     clearStatusForKey(current.key)
     updatePlayer()
     syncCards()
@@ -665,7 +793,12 @@
   }
 
   function onAudioEnded(): void {
-    if (current) current.loading = false
+    cancelAudioFade()
+    setAudioVolume(1)
+    if (current) {
+      current.loading = false
+      current.ended = true
+    }
     updatePlayer()
     syncCards()
   }
@@ -691,11 +824,14 @@
       .then(function (url) {
         if (seq !== playSeq || current !== track) return
         track.url = url
+        track.ended = false
         ensurePlayer()
         if (!audio) return
+        cancelAudioFade()
         audio.src = url
-        audio.load()
+        setAudioVolume(0)
         var promise = audio.play()
+        fadeAudioTo(1, AUDIO_FADE_MS)
         if (promise && typeof promise.then === 'function') {
           promise.catch(function (error: any) {
             if (seq !== playSeq || current !== track) return
@@ -717,7 +853,11 @@
 
   function startTrack(record: CardRecord): void {
     var seq = ++playSeq
-    if (audio) audio.pause()
+    cancelAudioFade()
+    if (audio) {
+      audio.pause()
+      setAudioVolume(1)
+    }
     var track: Track = {
       server: record.server,
       id: record.id,
@@ -729,6 +869,7 @@
       retry: 0,
       loading: true,
       failed: false,
+      ended: false,
       url: '',
     }
     current = track
@@ -744,20 +885,29 @@
     if (!current || current.loading) return
     var track: Track = current
     clearStatusForKey(track.key)
-    if (audio && !audio.paused) {
-      audio.pause()
+    if (audio && (pausingWithFade || !audio.paused)) {
+      if (pausingWithFade) {
+        pausingWithFade = false
+        fadeAudioTo(1, AUDIO_FADE_MS)
+        return
+      }
+      pauseCurrentWithFade()
       return
     }
     if (audio && track.url) {
       var seq = playSeq
+      if (track.ended || audio.ended) {
+        try { audio.currentTime = 0 } catch (error) {}
+        track.ended = false
+      }
       track.loading = true
       track.failed = false
       syncCards()
       updatePlayer()
-      if (audio.ended) {
-        try { audio.currentTime = 0 } catch (error) {}
-      }
+      cancelAudioFade()
+      setAudioVolume(0)
       var promise = audio.play()
+      fadeAudioTo(1, AUDIO_FADE_MS)
       if (promise && typeof promise.then === 'function') {
         promise.catch(function (error: any) {
           if (seq !== playSeq || current !== track) return
@@ -783,7 +933,11 @@
         playSeq += 1
         current.loading = false
         current.failed = true
-        if (audio) audio.pause()
+        cancelAudioFade()
+        if (audio) {
+          audio.pause()
+          setAudioVolume(1)
+        }
         setPlayerVisible(false)
         syncCards()
         return
@@ -812,27 +966,33 @@
     current = null
     seeking = false
     if (track) clearStatusForKey(track.key)
+    cancelAudioFade()
     if (audio) {
       audio.pause()
+      setAudioVolume(1)
       audio.removeAttribute('src')
       try { audio.load() } catch (error) {}
     }
     syncCards()
     if (!playerEl) return
     var el: HTMLElement = playerEl
+    if (appearTimer) {
+      window.clearTimeout(appearTimer)
+      appearTimer = 0
+    }
     if (closeTimer) {
       window.clearTimeout(closeTimer)
       closeTimer = 0
     }
     if (prefersReducedMotion()) {
-      el.classList.remove('is-playing', 'is-loading', 'is-expanded', 'is-closing')
+      el.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded', 'is-closing', 'is-entering')
       el.hidden = true
       if (coverBtnEl) coverBtnEl.setAttribute('aria-expanded', 'false')
       if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
       resetPlayerDisplay()
       return
     }
-    el.classList.remove('is-playing', 'is-loading', 'is-expanded')
+    el.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded', 'is-entering')
     if (coverBtnEl) coverBtnEl.setAttribute('aria-expanded', 'false')
     if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
     el.classList.add('is-closing')
