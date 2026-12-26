@@ -59,7 +59,7 @@ const DEFAULT_KEEP = [
   ...CONTENT_PATHS, // src/content、src/assets、public
   ...USER_CONFIG_PATHS, // src/config.ts
   'AGENTS.md',
-  'cms/AGENT.md',
+  'cms/AGENTS.md',
   '.env',
   '.env.local',
   '.env.production',
