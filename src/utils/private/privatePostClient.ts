@@ -57,8 +57,10 @@ type GuardMap = Record<string, PasswordFailure>;
 /** 隐私模式 / 禁用存储时的兜底：限制只在当前页面内生效，不影响正常解锁 */
 let guardFallback: GuardMap = {};
 
-// 存储可用性只在模块加载时探测一次；中途读写抛错就永久退回内存
+// 存储可用性只在模块加载时探测一次；中途读写抛错就永久退回内存。
+// 构建期 Node 也会加载本模块：先确认是浏览器环境，避免读取 globalThis.localStorage 触发 ExperimentalWarning。
 let guardStorage: Storage | null = (() => {
+    if (typeof window === 'undefined' || !('localStorage' in globalThis)) return null;
     try {
         const probe = '__momo_guard_probe__';
         globalThis.localStorage.setItem(probe, '1');

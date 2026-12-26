@@ -314,9 +314,9 @@
   /** localStorage 里的排序记忆：只接受三种合法排序，其余视为无记忆 */
   function readStoredSort(): string {
     // 构建期预渲染（SSR）没有 localStorage；浏览器里才读取记忆
-    if (typeof localStorage === 'undefined') return '';
+    if (typeof window === 'undefined') return '';
     try {
-      const stored = localStorage.getItem(SORT_STORAGE_KEY);
+      const stored = window.localStorage.getItem(SORT_STORAGE_KEY);
       return stored === 'oldest' || stored === 'newest' || stored === 'hottest' ? stored : '';
     } catch (e) {
       console.warn('Failed to read comment sort from localStorage:', e);
@@ -326,9 +326,9 @@
 
   /** 切换排序后写入 localStorage（存储被禁用时忽略） */
   function saveSortToStorage(value: string) {
-    if (typeof localStorage === 'undefined') return;
+    if (typeof window === 'undefined') return;
     try {
-      localStorage.setItem(SORT_STORAGE_KEY, value);
+      window.localStorage.setItem(SORT_STORAGE_KEY, value);
     } catch (e) {
       console.warn('Failed to save comment sort to localStorage:', e);
     }
