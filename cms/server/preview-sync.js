@@ -11,10 +11,10 @@
  * 三个必须知道的坑（改之前先读）：
  * - 解析出来的 <script> 是「已开始」的，插入文档不会执行；而 EC 的模块脚本每个文档只该
  *   跑一次（它自己用 MutationObserver 兜住后加的代码块）。所以这里按脚本正文去重，只补跑
- *   「没见过」的：GitHub / 音乐卡片每张都带随机 uuid，正文天然不同，正好各跑各的。
+ *   「没见过」的：GitHub 卡片每张都带随机 uuid，正文天然不同，正好各跑各的。
  * - GitHub / 音乐卡片的 id 里带随机 uuid，每渲染一次就不一样。逐节点比对会把它当成
- *   「变了」而重置成 Waiting... 并重新请求，所以这类节点按 data-repo / data-song-id 当
- *   稳定键：键没变就整块不动，键变了才整块换掉（新脚本随之执行）。
+ *   「变了」而重置成 Waiting... 并重新请求，所以这类节点按 data-repo / data-song-id +
+ *   data-music-server 当稳定键：键没变就整块不动，键变了才整块换掉（新脚本随之执行）。
  * - 顶层比的是「服务端给的 HTML 原文」而不是 DOM（见 reconcileRoot / patchArticleChildren）：EC 会给能横向滚动的
  *   pre 补 tabindex / role，卡片会写 data-loaded，这些运行期属性让 isEqualNode 永远为 false，
  *   只要有一个就会把整段退化成逐块重写。中间那段还会识别整块插入 / 删除，所以「在文章
@@ -180,7 +180,10 @@
     var repo = node.getAttribute('data-repo')
     if (repo) return 'github:' + repo
     var song = node.getAttribute('data-song-id')
-    if (song) return 'music:' + song
+    if (song) {
+      var server = node.getAttribute('data-music-server') || 'netease'
+      return 'music:' + server + ':' + song
+    }
     return ''
   }
 
@@ -405,6 +408,8 @@
     if (typeof window.__cmsPreviewMermaidScan === 'function') window.__cmsPreviewMermaidScan()
     // 堆叠轮播同理：新加的容器要绑定，保留节点上的当前轮播位置不变
     if (typeof window.__momoStackGalleryScan === 'function') window.__momoStackGalleryScan()
+    // 音乐卡片同理：新加 / 换掉的卡片重新取数据并绑定播放按钮
+    if (typeof window.__momoMusicScan === 'function') window.__momoMusicScan()
     parent.postMessage({ type: 'cms-preview-applied' }, '*')
   }
 

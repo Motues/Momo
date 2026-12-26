@@ -1,6 +1,7 @@
 ---
 import { siteConfig, profileConfig } from '@/config';
 import "@styles/global.css"
+import '@styles/music-player.css'
 import OverlayScrollbars from '@components/control/OverlayScrollbars.astro';
 import MermaidViewer from '@components/misc/MermaidViewer.astro';
 import "@styles/swup-transition.css"
@@ -813,5 +814,15 @@ const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
     if (!document.querySelector('[data-stack-gallery]')) return;
     // @ts-expect-error stackGalleryCore 刻意保持普通脚本（非 ES 模块，CMS 预览直接内联），这里只为副作用加载
     void import('@utils/client/stackGalleryCore').then(() => window.__momoStackGalleryScan?.());
+  });
+</script>
+
+<script>
+  import { registerPageInit } from '@utils/client/pageInit';
+
+  registerPageInit(() => {
+    if (!document.querySelector('.card-music')) return;
+    // @ts-expect-error musicPlayerCore 刻意保持普通脚本（非 ES 模块，CMS 预览直接内联），这里只为副作用加载
+    void import('@utils/client/musicPlayerCore').then(() => window.__momoMusicScan?.());
   });
 </script>

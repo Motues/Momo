@@ -276,7 +276,7 @@ OverlayScrollbars 的滚动条是 `z-index: 99999`，会盖在所有浮层之上
 - 语义色只作用在左侧描边、标题颜色与图标；背景用对应的浅色语义底。
 - 色值来自四组语义 token：tip→`--success-*`、important→`--info-*`、warning→`--warning-*`、caution→`--error-*`；note 是中性灰。
 - 标题字号 `--momo-font-size-lg`，图标是 18×18 的 data URI SVG。
-- ⚠️ **图标颜色写死在 data URI 里，不随 token 变化**（四色提示图标、GitHub 卡片的 logo / 星 / 叉、音乐卡图标同理）。改语义色后图标需要手工同步 data URI 里的十六进制值，或者改造成 `mask-image` + `background-color: currentColor`。
+- ⚠️ **图标颜色写死在 data URI 里，不随 token 变化**（四色提示图标、GitHub 卡片的 logo / 星 / 叉）。音乐卡片的平台图标已改用 `mask-image` + `background-color` 着色；改语义色后，仍内嵌颜色的 data URI 图标需要手工同步十六进制值。
 - 文章页的草稿 / 语言回退横幅是**页面级状态条**，不是正文提示块：它用 `--momo-radius-md`（8px），比提示块的 6px 大一档，属有意例外。
 
 ### 10.7 Tooltip
@@ -286,21 +286,21 @@ OverlayScrollbars 的滚动条是 `z-index: 99999`，会盖在所有浮层之上
 
 ### 10.8 自定义语法
 
-Markdown 插件生成的卡片与行内语法，样式都在 `markdown.css`：
+Markdown 插件生成的卡片与行内语法，除音乐卡片与悬浮播放器在 `music-player.css` 外都在 `markdown.css`：
 
 | 语法 | 产物 | 说明 |
 | --- | --- | --- |
 | `::github{repo="owner/repo"}` | `.card-github` | 仓库卡片，仓库信息由卡片内脚本异步获取 |
-| `::music{id="歌曲 ID"}` | `.card-music` | 网易云音乐卡片 |
+| `::music{id="歌曲 ID"}` / `::music{server="tencent" id="歌曲 ID"}` | `.card-music` | 多平台音乐卡片（网易云默认，另有 QQ 音乐 / 酷狗 / 酷我 / 千千音乐（百度音乐）；封面播放 + 悬浮专辑与平滑形变的横向播放浮窗） |
 | `::quote[内容]` | `.quote` | 居中引用 |
 | `{中文}(拼音)` | `<ruby>` | 注音 |
 | `!!内容!!` | `.spoiler` | 折叠（悬停或点击展开） |
 | `==内容==` | `.rainbow-text` | 彩虹文字 |
 | `++内容++` | `.underline-text` | 下划线 |
 
-规范页 `/design#custom` 直接渲染真实的 `::github` / `::music` 指令（`src/content/spec/design/{github,music}/`），卡片数据同样由脚本实时请求，和文章页一致。
+规范页 `/design#custom` 直接渲染真实的 `::github` / `::music` 指令（`src/content/spec/design/{github,music}/`），卡片数据与播放直链同样由脚本实时请求，和文章页一致。
 
-> GitHub / 音乐卡片的图形（logo、星、叉、网易云图标）同样是内嵌颜色的 data URI，不随 token 变色；悬停只过渡描边与阴影（`--momo-t-fast` / `--momo-t-base`），不用 `all`。
+> GitHub 卡片的图形（logo、星、叉）是内嵌颜色的 data URI，不随 token 变色；音乐卡片右上角按平台显示各自标志（网易云 / QQ 音乐 / 酷狗 / 酷我 / 千千音乐（百度音乐），未知平台回退默认音符），用 `mask-image` 着色。两者悬停只过渡描边与阴影（`--momo-t-fast` / `--momo-t-base`），不用 `all`。
 
 ### 10.9 焦点
 

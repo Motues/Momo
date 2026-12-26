@@ -279,6 +279,17 @@ const stackGalleryScript = ts.transpileModule(
   },
 ).outputText
 
+// 音乐卡片 / 全局悬浮专辑（与站点共用同一个 TypeScript 脚本；去掉类型后内联）
+const musicPlayerScript = ts.transpileModule(
+  await readFile(new URL('../../src/utils/client/musicPlayerCore.ts', import.meta.url), 'utf-8'),
+  {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2020,
+      module: ts.ModuleKind.ESNext,
+    },
+  },
+).outputText
+
 // 预览内的滚动同步 + 增量更新脚本（见文件头注释）
 const previewSyncScript = await readFile(
   join(dirname(fileURLToPath(import.meta.url)), 'preview-sync.js'),
@@ -356,9 +367,10 @@ preview.post('/', async (c) => {
       ? renderFullArticle({ data, base, lang, content, bodyHtml, articleStyle })
       : `<article class="markdown-content" style="${articleStyle}">${bodyHtml}</article>`
 
-  const [tokensCss, markdownCss, viewerCss] = await Promise.all([
+  const [tokensCss, markdownCss, musicCss, viewerCss] = await Promise.all([
     readBlogStyle('variables.css'),
     readBlogStyle('markdown.css'),
+    readBlogStyle('music-player.css'),
     readBlogStyle('mermaid-viewer.css'),
   ])
 
@@ -370,10 +382,12 @@ preview.post('/', async (c) => {
     .update(katexCss)
     .update(tokensCss)
     .update(markdownCss)
+    .update(musicCss)
     .update(viewerCss)
     .update(proseCss)
     .update(scrollbarCss)
     .update(stackGalleryScript)
+    .update(musicPlayerScript)
     .update(previewMermaidScript)
     .update(mode)
     .digest('hex')
@@ -389,11 +403,12 @@ preview.post('/', async (c) => {
       PREVIEW_THEME_SCRIPT +
       PREVIEW_FONT_LINKS +
       `<style>${katexCss}</style>` +
-      `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
+      `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${musicCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
       `<body><div data-cms-preview-root>${html}</div>` +
       // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
       `<script>${previewDragScript}</script>` +
       `<script>${stackGalleryScript}</script>` +
+      `<script>${musicPlayerScript}</script>` +
       `<script>${previewMermaidScript}</script>` +
       `<script>${previewSyncScript}</script>` +
       '</body></html>'

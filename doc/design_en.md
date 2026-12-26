@@ -276,7 +276,7 @@ Markdown `:::note` / `:::tip` / `:::important` / `:::warning` / `:::caution` pro
 - Semantic color applies to the left rule, title color, and icon; the background is the soft semantic surface.
 - Colors come from the four semantic token families: tip→`--success-*`, important→`--info-*`, warning→`--warning-*`, caution→`--error-*`; note stays neutral grey.
 - Title size is `--momo-font-size-lg`; the icon is an 18×18 data-URI SVG.
-- ⚠️ **Icon colors are hard-coded in the data URI and do not follow tokens** (the four-color callout icons, the GitHub card's logo / star / fork, and the music card icon alike). After changing a semantic color, sync the hex values inside the data URI by hand, or convert it to `mask-image` + `background-color: currentColor`.
+- ⚠️ **Icon colors are hard-coded in the data URI and do not follow tokens** (the four-color callout icons, the GitHub card's logo / star / fork). Music card platform icons now use `mask-image` + `background-color`; after changing a semantic color, sync the hex values by hand in icons that still embed color in their data URI.
 - The draft / language fallback banner on article pages is a **page-level status bar**, not a prose callout: it uses `--momo-radius-md` (8px), one step above the callout's 6px, as a deliberate exception.
 
 ### 10.7 Tooltip
@@ -286,21 +286,21 @@ Markdown `:::note` / `:::tip` / `:::important` / `:::warning` / `:::caution` pro
 
 ### 10.8 Custom syntax
 
-Cards and inline syntax produced by the Markdown plugins; all styles live in `markdown.css`:
+Cards and inline syntax produced by the Markdown plugins; music cards and the floating player live in `music-player.css`, everything else in `markdown.css`:
 
 | Syntax | Output | Notes |
 | --- | --- | --- |
 | `::github{repo="owner/repo"}` | `.card-github` | Repo card; repo info is fetched by the card script |
-| `::music{id="songId"}` | `.card-music` | NetEase music card |
+| `::music{id="songId"}` / `::music{server="tencent" id="songId"}` | `.card-music` | Multi-platform music card (NetEase by default, plus QQ Music / Kugou / Kuwo / Qianqian Music (Baidu Music); cover playback + floating album disc and a smoothly morphing horizontal playback popover) |
 | `::quote[content]` | `.quote` | Centered quote |
 | `{base}(reading)` | `<ruby>` | Ruby annotation |
 | `!!content!!` | `.spoiler` | Collapsed (hover or click to reveal) |
 | `==content==` | `.rainbow-text` | Rainbow text |
 | `++content++` | `.underline-text` | Underline |
 
-The `/design#custom` page renders the real `::github` / `::music` directives (`src/content/spec/design/{github,music}/`); card data is fetched live by script, exactly as in articles.
+The `/design#custom` page renders the real `::github` / `::music` directives (`src/content/spec/design/{github,music}/`); card data and playback URLs are fetched live by script, exactly as in articles.
 
-> The GitHub / music card graphics (logo, star, fork, NetEase icon) are likewise embedded-color data URIs that do not follow tokens; hover only transitions the border and shadow (`--momo-t-fast` / `--momo-t-base`), never `all`.
+> The GitHub card graphics (logo, star, fork) are embedded-color data URIs that do not follow tokens; the music card shows each platform's mark in its top-right corner (NetEase / QQ Music / Kugou / Kuwo / Qianqian Music (Baidu Music), falling back to a default music note for unknown servers), colored via `mask-image`. Both only transition the border and shadow on hover (`--momo-t-fast` / `--momo-t-base`), never `all`.
 
 ### 10.9 Focus
 

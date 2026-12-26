@@ -14,6 +14,7 @@ interface Window {
     __momoHeaderScroll?: any
     __momoPhotoCover?: any
     __momoReveal?: boolean
+    __momoMusicScan?: () => void
     __momoUmamiUrl?: string
     __dsTocObserver?: IntersectionObserver
     umami?: { track?: () => void }

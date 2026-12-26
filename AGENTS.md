@@ -56,7 +56,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | --- | --- |
 | `:::note{name="..."}`…`:::` | Alert block (note / tip / important / caution / warning) |
 | `:::encrypt{password="..."}`…`:::` | Inline encrypted block |
-| `::github{repo="owner/repo"}` / `::music{id="ID"}` | GitHub repo card / NetEase Cloud Music card |
+| `::github{repo="owner/repo"}` / `::music{server="netease" id="ID"}` | GitHub repo card / multi-platform music card (`server` optional, defaults to NetEase) |
 | `::video{url="..." title="..." ratio="16 / 9"}` | Responsive video embed: lazy iframe for official players, official script embeds for social platforms, native `<video>` for direct files, and a clickable external-link fallback; CMS online-video dialog inserts this directive |
 | `::quote[text]` / `:::quote`…`:::` | Centered quote (both forms are equivalent) |
 | `$...$` / `$$...$$` | KaTeX math |
@@ -70,7 +70,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | ` ```js title="a.js" {3} ins={4} ` | Code block: `title` / line highlight / diff / line numbers / collapse / wrap |
 
 - The preview updates **incrementally** (new body HTML is patched into the live iframe document), so plugin output must be stable: components with random ids need a stable attribute on their root node (`data-repo` / `data-song-id`).
-- Preview styles come from the blog itself (`variables.css` + `markdown.css` + `mermaid-viewer.css` are inlined); `cms/server/prose.css` only holds the preview document's own layout and the drag styles.
+- Preview styles come from the blog itself (`variables.css` + `markdown.css` + `music-player.css` + `mermaid-viewer.css` are inlined); `cms/server/prose.css` only holds the preview document's own layout and the drag styles.
 
 ## Configuration & i18n
 

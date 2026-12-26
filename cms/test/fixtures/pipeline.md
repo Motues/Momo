@@ -12,6 +12,8 @@
 
 ::music{id="123456"}
 
+::music{server="qq" id="0039MnYb0qxYhV"}
+
 ::video{url="https://example.com/demo.mp4" title="演示视频" ratio="16 / 9"}
 
 ::quote[居中引用]

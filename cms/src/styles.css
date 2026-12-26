@@ -3099,6 +3099,13 @@ button.media-thumb {
 .video-dialog-form { display: grid; }
 .video-dialog-form .modal-field { margin-bottom: 8px; }
 .video-dialog-form .input { width: 100%; }
+.music-dialog-form .cms-select-trigger { width: 100%; }
+.music-dialog-form .music-dialog-label { font-size: 13px; color: var(--text-sub); }
+.music-dialog-recognized {
+  margin: 8px 0 0;
+  color: var(--accent);
+  opacity: 1;
+}
 .video-dialog-error,
 .media-dialog-error {
   margin: 10px 0 0;

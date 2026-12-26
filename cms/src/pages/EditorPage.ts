@@ -28,6 +28,7 @@ import { createDatePicker, type DatePickerControl } from '../date-picker'
 import { openMediaPicker } from './media-picker'
 import { openArticlePicker } from './article-picker'
 import { openOnlineVideoDialog } from './video-dialog'
+import { openMusicCardDialog } from './music-card-dialog'
 import { onlineVideoDirective } from '../video-embed'
 import { createPopover, type Popover } from '../popover'
 import { createThemeButton, currentTheme, onThemeChange } from '../theme'
@@ -289,7 +290,7 @@ interface ToolDef extends InsertTool {
   icon: string
   filled?: boolean
   id?: string
-  kind?: 'media' | 'callout' | 'link' | 'video' | 'image'
+  kind?: 'media' | 'callout' | 'link' | 'video' | 'image' | 'music'
 }
 
 // 分组顺序即工具栏里被竖线切开的位置
@@ -327,7 +328,7 @@ function moreTools(): ToolDef[] {
   return [
     { tip: t('editor.toolTypst'), icon: 'typst', wrap: ['```typst\n', '\n```'], hint: '```typst' },
     { tip: t('editor.toolGithub'), icon: 'github', filled: true, template: '::github{repo="{cur}{sel}{ph:owner/repo}"}', hint: '::github' },
-    { tip: t('editor.toolMusic'), icon: 'music', template: t('editor.musicTemplate'), hint: '::music' },
+    { tip: t('editor.toolMusic'), icon: 'music', kind: 'music', hint: '::music' },
     { tip: t('editor.toolRuby'), icon: 'ruby', template: t('editor.rubyTemplate'), hint: t('editor.rubyHint') },
     { tip: t('editor.toolFold'), icon: 'eyeOff', wrap: ['!!', '!!'], hint: t('editor.hintFold') },
     { tip: t('editor.toolRainbow'), icon: 'rainbow', wrap: ['==', '=='], hint: t('editor.hintRainbow') },
@@ -503,6 +504,10 @@ function buildToolbar(root: HTMLElement, state: EditorState, pop: Popover): HTML
         for (const def of moreTools()) {
           box.append(
             popItem(pop, def.tip, def.hint || '', icon(def.icon, { filled: def.filled }), () => {
+              if (def.kind === 'music') {
+                pickMusic(root)
+                return
+              }
               applyTool(getMd(), def)
             }),
           )
@@ -2671,6 +2676,25 @@ function pickOnlineVideo(root: HTMLElement) {
       }
       insertMarkdown(md, directive, start, end)
       toast(video.temporary ? t('editor.onlineVideoInsertedTemp') : t('editor.onlineVideoInserted'))
+    },
+  })
+}
+
+// 音乐卡片：记录打开弹窗前的选区，选好平台并填写 ID 后插入；网易云保持最短写法
+function pickMusic(root: HTMLElement) {
+  const md = document.querySelector('#md-editor') as HTMLTextAreaElement | null
+  if (!md) return
+  const start = md.selectionStart
+  const end = md.selectionEnd
+  openMusicCardDialog({
+    root,
+    onPick: (server, id) => {
+      const directive =
+        server === 'netease'
+          ? `::music{id="${id}"}`
+          : `::music{server="${server}" id="${id}"}`
+      insertMarkdown(md, directive, start, end)
+      toast(t('editor.musicInserted'))
     },
   })
 }

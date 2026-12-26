@@ -465,10 +465,12 @@ Put each card directive on its own line; no closing marker is needed:
 ```markdown
 ::github{repo="Motues/Momo"}
 ::music{id="30431366"}
+::music{server="tencent" id="0039MnYb0qxYhV"}
 ```
 
 - `::github{repo="owner/repo"}`: GitHub repository card; `repo` must be in `owner/repo` format.
-- `::music{id="song ID"}`: NetEase Cloud Music card; `id` is the song ID.
+- `::music{id="song ID"}`: Music card; `server` defaults to NetEase when omitted, and accepts `netease` / `tencent` (alias `qq`) / `kugou` / `kuwo` / `baidu`, with `id` being the song ID on that platform. When inserting a music card in the CMS editor, you can also paste a song link from one of these platforms to detect the platform and ID automatically; unsupported links show a notice.
+- The card fetches song info, cover and a playback URL asynchronously, with the platform icon in the top-right corner (falling back to a default music note when no icon exists). Hovering (or keyboard-focusing) the cover reveals a play button; clicking it plays in the background and shows a spinning floating album disc at the bottom-left. Clicking the disc smoothly expands it into a horizontal playback popover: the cover moves to the left and keeps spinning, while the right side shows the title, artist · album (when available), a seekable progress bar, timestamps, pause / resume, collapse and close-player controls. Some platforms or tracks may have no playable URL; the card still links to the platform's song page. When playback-link requests are rate limited, the card asks you to try again later and stops retrying during the cooldown.
 - Card data is requested in the browser after the page opens; when offline, scripts are disabled, or the API is unavailable, the card stays in a waiting or error state without affecting the rest of the page.
 - These are leaf directives: they cannot contain child content, and you should not add a closing `:::` after them.
 

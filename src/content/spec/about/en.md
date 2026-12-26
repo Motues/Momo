@@ -4,7 +4,7 @@ Momo is taken from the initial nickname of every new user on Xiaohongshu, symbol
 
 * **Minimalist design**: Simple page design, mainly black and white with blue accents, supports dark mode
 * **Mobile adaptation**: Components are optimized for mobile, offering a smooth experience comparable to desktop browsers
-* **Rich Markdown syntax**: KaTeX, Typst (compiled to SVG at build time), Mermaid diagrams, Alert blocks, GitHub / NetEase Cloud Music cards, quote components, ruby annotations, collapsible sections, rainbow text, underline, new-tab links, encrypted blocks within body text, Expressive Code, etc.
+* **Rich Markdown syntax**: KaTeX, Typst (compiled to SVG at build time), Mermaid diagrams, Alert blocks, GitHub / multi-platform music cards, quote components, ruby annotations, collapsible sections, rainbow text, underline, new-tab links, encrypted blocks within body text, Expressive Code, etc.
 * **Local search**: Self-developed index, generated per language at build time, supports Chinese word segmentation, pinyin, and initials search; when there are no results, recommends posts by semantic similarity and jumps directly to the matched body paragraph; no external service required
 * **Internationalization (i18n)**: Supports language switching; currently supports Simplified Chinese and English
 * **Comment feature**: Supports local deployment and Cloudflare deployment; see [Backend](https://github.com/Motues/Momo-Backend) for details; supports seamless verification, custom emojis, etc.
