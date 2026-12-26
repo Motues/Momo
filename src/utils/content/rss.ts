@@ -1,7 +1,7 @@
 /**
- * RSS 订阅源的共用生成逻辑：每个语言一个 feed（`/rss.xml`、`/<lang>/rss.xml`）。
- * 条目用 `content:encoded` 输出全文，站内链接与图片改写成绝对地址。
- * 浏览器里用 XML + CSS 展示（public/rss.css）。
+ * 订阅源共用生成逻辑：每个语言一份 RSS / Atom / JSON Feed（/rss.xml、/atom.xml、/feed.json，
+ * 以及 /<lang>/...）。条目用全文内容，站内链接与图片改写成绝对地址；
+ * 私密文章排除、正文加密块替换在这里统一处理。RSS 在浏览器里用 XML + CSS 展示（public/rss.css）。
  */
 import { getRssString } from '@astrojs/rss';
 import { render } from 'astro:content';
@@ -14,7 +14,7 @@ import { getSiteTitle } from '@utils/site/siteTitle';
 import { absoluteUrl, bcp47, siteDescription } from '@utils/site/seo';
 import { blogPostUrl } from '@utils/site/urlUtils';
 
-/** 单个 feed 最多收录多少篇（只影响 XML 体积，全文很长） */
+/** 单个 feed 最多收录多少篇（只影响体积，全文很长） */
 const MAX_ITEMS = 20;
 
 /**
@@ -71,14 +71,45 @@ function stripSiteStyles(html: string): string {
         .replace(/(<svg\b[\s\S]*?<\/svg>)|(\sstyle\s*=\s*(?:"[^"]*"|'[^']*'))/gi, (_match, svg?: string) => svg ?? '');
 }
 
-export async function buildFeed(context: APIContext, lang: string) {
-    // 私密文章不进 RSS：全文渲染会绕过构建期加密，标题/摘要也不该出现在订阅里
+export interface FeedItem {
+    title: string;
+    pubDate: Date | string;
+    updatedDate?: Date | string;
+    description: string;
+    content: string;
+    categories?: string[];
+    /** 站内相对地址，交给 @astrojs/rss 与 site 拼接 */
+    link: string;
+    /** 绝对地址，Atom / JSON Feed 使用 */
+    url: string;
+}
+
+export interface FeedData {
+    lang: string;
+    site: string | URL;
+    selfUrl: string;
+    homeUrl: string;
+    title: string;
+    description: string;
+    items: FeedItem[];
+    lastBuild: Date;
+}
+
+function resolveDate(value: Date | string | undefined): Date | undefined {
+    if (!value) return undefined;
+    const date = value instanceof Date ? value : parseDateInput(value);
+    return Number.isNaN(date.valueOf()) ? undefined : date;
+}
+
+/** 收集某个语言的全部 feed 条目（正文已经渲染为绝对地址 HTML） */
+export async function collectFeed(context: APIContext, lang: string): Promise<FeedData> {
+    // 私密文章不进任何 feed：全文渲染会绕过构建期加密，标题/摘要也不该出现在订阅里
     const posts = (await getBlogEntrySort(lang))
         .filter((post) => !post.data.password)
         .slice(0, MAX_ITEMS);
     const container = await AstroContainer.create();
 
-    const items = [];
+    const items: FeedItem[] = [];
     for (const post of posts) {
         const link = blogPostUrl(lang, post.id);
         const pageUrl = absoluteUrl(link);
@@ -93,46 +124,146 @@ export async function buildFeed(context: APIContext, lang: string) {
             );
         } catch (error) {
             // 单篇渲染失败不影响整个 feed：退化成摘要（description）
-            console.warn(`[rss] 正文渲染失败，仅输出摘要：${post.id}`, error);
+            console.warn(`[feed] 正文渲染失败，仅输出摘要：${post.id}`, error);
         }
 
         items.push({
             title: post.data.title,
             pubDate: post.data.pubDate,
+            updatedDate: post.data.updatedDate,
             description: post.data.description,
             content,
             categories: post.data.category ? [post.data.category] : undefined,
             link,
+            url: pageUrl,
         });
     }
 
     const site = context.site ?? siteConfig.rootSiteUrl ?? 'https://momo.motues.top';
     const selfUrl = new URL(context.url.pathname, site).href;
+    const homeUrl = new URL(import.meta.env.BASE_URL || '/', site).href;
     // 站点最近一次更新的时间：优先最后修改时间，没有文章时退回构建时间
-    const lastBuild = posts.reduce<Date | undefined>((latest, post) => {
-        for (const value of [post.data.updatedDate, post.data.pubDate]) {
-            if (!value) continue;
-            const time = value instanceof Date ? value : parseDateInput(value);
-            if (!Number.isNaN(time.valueOf()) && (!latest || time > latest)) latest = time;
+    const lastBuild = items.reduce<Date | undefined>((latest, item) => {
+        for (const value of [item.updatedDate, item.pubDate]) {
+            const time = resolveDate(value);
+            if (time && (!latest || time > latest)) latest = time;
         }
         return latest;
     }, undefined) ?? new Date();
 
-    const xml = await getRssString({
+    return {
+        lang,
+        site,
+        selfUrl,
+        homeUrl,
         title: getSiteTitle(),
         description: siteDescription(lang) || profileConfig.description,
-        site,
         items,
+        lastBuild,
+    };
+}
+
+export async function buildFeed(context: APIContext, lang: string) {
+    const data = await collectFeed(context, lang);
+    const xml = await getRssString({
+        title: data.title,
+        description: data.description,
+        site: data.site,
+        items: data.items.map((item) => ({
+            title: item.title,
+            pubDate: resolveDate(item.pubDate) ?? data.lastBuild,
+            description: item.description,
+            content: item.content,
+            categories: item.categories,
+            link: item.link,
+        })),
         xmlns: { atom: 'http://www.w3.org/2005/Atom' },
         customData: [
             `<language>${bcp47(lang)}</language>`,
-            `<lastBuildDate>${new Date(lastBuild).toUTCString()}</lastBuildDate>`,
-            `<atom:link href="${selfUrl}" rel="self" type="application/rss+xml"/>`,
+            `<lastBuildDate>${data.lastBuild.toUTCString()}</lastBuildDate>`,
+            `<atom:link href="${data.selfUrl}" rel="self" type="application/rss+xml"/>`,
         ].join(''),
         trailingSlash: true,
     });
 
     return new Response(withStylesheet(xml), {
         headers: { 'Content-Type': 'application/xml' },
+    });
+}
+
+function escapeXml(value: string): string {
+    return value.replace(/[<>&'"]/g, (ch) =>
+        ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[ch] as string,
+    );
+}
+
+export async function buildAtomFeed(context: APIContext, lang: string) {
+    const data = await collectFeed(context, lang);
+    const entries = data.items.map((item) => {
+        const published = resolveDate(item.pubDate);
+        const updated = resolveDate(item.updatedDate) ?? published ?? data.lastBuild;
+        const categories = (item.categories ?? [])
+            .map((category) => `    <category term="${escapeXml(category)}"/>`) 
+            .join('\n');
+        return [
+            '  <entry>',
+            `    <title>${escapeXml(item.title)}</title>`,
+            `    <link href="${escapeXml(item.url)}" rel="alternate" type="text/html"/>`,
+            `    <id>${escapeXml(item.url)}</id>`,
+            published ? `    <published>${published.toISOString()}</published>` : '',
+            `    <updated>${updated.toISOString()}</updated>`,
+            `    <summary>${escapeXml(item.description)}</summary>`,
+            `    <content type="html">${escapeXml(item.content)}</content>`,
+            categories,
+            '  </entry>',
+        ].filter(Boolean).join('\n');
+    }).join('\n');
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${escapeXml(bcp47(lang))}">
+  <title>${escapeXml(data.title)}</title>
+  <subtitle>${escapeXml(data.description)}</subtitle>
+  <link href="${escapeXml(data.homeUrl)}" rel="alternate" type="text/html"/>
+  <link href="${escapeXml(data.selfUrl)}" rel="self" type="application/atom+xml"/>
+  <id>${escapeXml(data.homeUrl)}</id>
+  <updated>${data.lastBuild.toISOString()}</updated>
+  <author><name>${escapeXml(profileConfig.name)}</name></author>
+${entries}
+</feed>
+`;
+    return new Response(xml, {
+        headers: { 'Content-Type': 'application/atom+xml; charset=utf-8' },
+    });
+}
+
+export async function buildJsonFeed(context: APIContext, lang: string) {
+    const data = await collectFeed(context, lang);
+    const items = data.items.map((item) => {
+        const published = resolveDate(item.pubDate);
+        const updated = resolveDate(item.updatedDate);
+        return {
+            id: item.url,
+            url: item.url,
+            title: item.title,
+            ...(item.description ? { summary: item.description } : {}),
+            ...(item.content
+                ? { content_html: item.content }
+                : { content_text: item.description || item.title }),
+            ...(published ? { date_published: published.toISOString() } : {}),
+            ...(updated ? { date_modified: updated.toISOString() } : {}),
+            ...(item.categories?.length ? { tags: item.categories } : {}),
+        };
+    });
+    const json = {
+        version: 'https://jsonfeed.org/version/1.1',
+        title: data.title,
+        home_page_url: data.homeUrl,
+        feed_url: data.selfUrl,
+        description: data.description,
+        language: bcp47(lang),
+        items,
+    };
+    return new Response(JSON.stringify(json, null, 2), {
+        headers: { 'Content-Type': 'application/feed+json; charset=utf-8' },
     });
 }

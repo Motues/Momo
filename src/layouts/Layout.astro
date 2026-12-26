@@ -14,7 +14,7 @@ import katexCss from 'katex/dist/katex.min.css?url';
 import { i18n } from "astro:config/client";
 import { getSiteTitle } from '@utils/site/siteTitle';
 import { photoCoverEnabled } from '@utils/image/photoCover';
-import { getRelativeLocaleUrl, withTrailingSlash } from '@utils/site/urlUtils';
+import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
 import i18nit from '@i18n/translation';
 import {
   absoluteUrl,
@@ -78,6 +78,10 @@ const {
 
 const pageTitle = title;
 const pageLang = bcp47(lang || i18n?.defaultLocale || 'zh-cn');
+const feedLang = lang || i18n?.defaultLocale || 'zh-cn';
+const rssUrl = absoluteUrl(getRelativeLocaleUrl(feedLang, '/rss.xml'));
+const atomUrl = absoluteUrl(getRelativeLocaleUrl(feedLang, '/atom.xml'));
+const jsonFeedUrl = absoluteUrl(getRelativeLocaleUrl(feedLang, '/feed.json'));
 /** 当前页面语言的界面文案（skip-link 等极少量的布局级文案用） */
 const t = i18nit(lang || i18n?.defaultLocale || 'zh-cn');
 
@@ -213,8 +217,10 @@ const photoCoverOn = photoCoverEnabled();
 
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfbfb">
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">
-    <!-- 订阅源按语言分开：/rss.xml 是默认语言，/<lang>/rss.xml 是其它语言 -->
-    <link rel="alternate" type="application/rss+xml" title={getSiteTitle()} href={absoluteUrl(withTrailingSlash(getRelativeLocaleUrl(lang || i18n?.defaultLocale || 'zh-cn', '/rss.xml')))} >
+    <!-- 订阅源按语言分开：默认语言在根路径，其它语言带 /<lang> 前缀；同时提供 RSS / Atom / JSON Feed 自动发现 -->
+    <link rel="alternate" type="application/rss+xml" title={getSiteTitle()} href={rssUrl}>
+    <link rel="alternate" type="application/atom+xml" title={`${getSiteTitle()} Atom`} href={atomUrl}>
+    <link rel="alternate" type="application/feed+json" title={`${getSiteTitle()} JSON Feed`} href={jsonFeedUrl}>
     <link rel="icon" href={siteConfig.favicon} type="image/svg+xml">
 
     <!-- OverlayScrollbars 样式：必须阻塞，桥接属性要在首屏前藏掉原生滚动条 -->
