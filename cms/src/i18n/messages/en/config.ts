@@ -78,6 +78,8 @@ const en: Record<keyof typeof zh, string> = {
   'config.pageTocDepthHint': '1 - 4; higher values show more heading levels',
   'config.pageBlogNaviLabel': 'Post navigation at bottom',
   'config.pageBlogNaviHint': 'Show previous / next links at the bottom of posts',
+  'config.pageRelatedPostsLabel': 'Related posts',
+  'config.pageRelatedPostsHint': 'List 3 same-language related posts at the bottom of posts (drafts and private posts excluded); off by default',
 
   'config.externalSectionTitle': 'External link notice',
   'config.externalSectionDesc': 'Show a "Continue / Stay" confirmation before following external links',

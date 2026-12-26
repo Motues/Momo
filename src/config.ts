@@ -36,6 +36,9 @@ export const siteConfig: SiteConfig = {
     blogNavi: {
         enable: true // Enable blog navigation in the article footer
     },
+    relatedPosts: {
+        enable: true // Show 3 related posts as a list at the bottom of each article
+    },
     externalLink: {
         // Show a confirmation dialog before leaving the site through an external link.
         // Links to subdomains of this site's own root domain (e.g. www.motues.top for momo.motues.top) are not intercepted.

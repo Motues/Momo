@@ -402,6 +402,12 @@ export function buildSections(values: ConfigValues): SectionDef[] {
           showWhen: { path: ['siteConfig', 'toc', 'enable'], equals: 'true' },
         },
         { path: ['siteConfig', 'blogNavi', 'enable'], label: t('config.pageBlogNaviLabel'), type: 'bool', hint: t('config.pageBlogNaviHint') },
+        {
+          path: ['siteConfig', 'relatedPosts', 'enable'],
+          label: t('config.pageRelatedPostsLabel'),
+          type: 'bool',
+          hint: t('config.pageRelatedPostsHint'),
+        },
       ],
     },
     {

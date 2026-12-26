@@ -65,6 +65,9 @@ export interface Translation {
         next: string;
         prev: string;
     },
+    relatedPosts: {
+        title: string;
+    },
     externalLink: {
         title: string;
         note: string;

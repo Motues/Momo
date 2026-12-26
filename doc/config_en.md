@@ -29,6 +29,8 @@
     * `depth`: Table of contents depth
 * `blogNavi`
     * `enable`: Enable page navigation at the bottom of the blog
+* `relatedPosts`
+    * `enable`: List 3 related posts at the bottom of each post, **off by default**; ranks same-language posts by shared category and title / description words, always excludes drafts, private posts and the current post, and fills the remaining slots with the most recent posts
 * `externalLink`
     * `enable`: Ask for confirmation before following a link to another site ("Continue" / "Stay here", enabled by default); subdomains of the same root domain (e.g. `www.example.com` for `example.com`) are not treated as external, and middle-click / Ctrl-click, `download` links and `mailto:` / `tel:` are never intercepted
 * `comments`

@@ -53,6 +53,9 @@ const translation: Translation = {
         next: "Next Blog",
         prev: "Previous Blog"
     },
+    relatedPosts: {
+        title: "Related Posts"
+    },
     externalLink: {
         title: "Leaving this site",
         note: "This link points to an external site whose content and privacy policy are not controlled by this site. Please protect your personal information.",

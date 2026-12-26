@@ -783,7 +783,7 @@
   });
 </script>
 
-<div class="comment-container mt-4 max-w-3xl mx-auto border-t border-[var(--button-border-color)]" id="comments">
+<div class="comment-container mt-8 max-w-3xl mx-auto" id="comments">
   <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-test="comments-status">{statusMessage}</p>
   <div data-reveal="rise" class="mt-4">
     <!-- novalidate：接管浏览器原生校验气泡，改用内容输入区下方的一条表单级内联错误 -->

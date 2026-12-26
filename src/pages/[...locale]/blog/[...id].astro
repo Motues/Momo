@@ -12,6 +12,7 @@ import LicenseCard from '@components/misc/LicenseCard.astro'
 import Comments from '@components/comment/Comments.svelte'
 import Twikoo from '@components/comment/thirdparty/twikoo.astro'
 import BlogNavi from '@components/control/BlogNavi.astro'
+import RelatedPosts from '@components/RelatedPosts.astro'
 
 import { render } from 'astro:content'
 import { i18n } from "astro:config/client";
@@ -22,6 +23,7 @@ import { blogCoverUrl } from '@utils/site/urlUtils'
 import { categoryFilterUrl } from '@utils/site/categoryFilter'
 import { formatFullDate, toIsoDateTime } from '@/utils/content/time'
 import { getBlogEntrySort } from '@utils/content/contentUtils'
+import { getRelatedPosts } from '@utils/content/relatedPosts'
 import { CONTENT_COVER } from '@utils/image/coverImage'
 import { coverPreload } from '@utils/image/imagePreload'
 import { absoluteUrl, articleBreadcrumbJsonLd, articleJsonLd, coverShareImage, normalizePath } from '@utils/site/seo';
@@ -105,6 +107,10 @@ const quoteFont = remarkPluginFrontmatter.hasQuote === true;
 const privateBlocks = remarkPluginFrontmatter.hasEncrypt === true;
 // 图片灯箱只在正文真有图片时渲染（弹窗 DOM / 样式 / 脚本一起省掉）
 const hasImage = remarkPluginFrontmatter.hasImage === true;
+// 相关文章：默认关闭，只推荐当前语言里真实存在的公开文章（草稿 / 私密 / 当前文章在工具里排除）
+const relatedPosts = siteConfig.relatedPosts?.enable === true
+    ? await getRelatedPosts(entry, currentLang)
+    : [];
 ---
 <MainPageLayout
     title={pageTitle}
@@ -218,6 +224,10 @@ const hasImage = remarkPluginFrontmatter.hasImage === true;
         {
             siteConfig.blogNavi.enable &&
             <BlogNavi prev={prev} next={next}/>
+        }
+        {
+            siteConfig.relatedPosts?.enable === true && relatedPosts.length > 0 &&
+            <RelatedPosts posts={relatedPosts} />
         }
         {
             (siteConfig.comments.enable && siteConfig.comments.platform === "default") &&

@@ -76,6 +76,8 @@ export default {
   'config.pageTocDepthHint': '1 - 4，越大目录越深',
   'config.pageBlogNaviLabel': '底部文章导航 blogNavi',
   'config.pageBlogNaviHint': '文章底部显示上一篇 / 下一篇',
+  'config.pageRelatedPostsLabel': '相关文章 relatedPosts',
+  'config.pageRelatedPostsHint': '文章底部列出 3 篇同语言相关文章（排除草稿与私密文章），默认关闭',
 
   'config.externalSectionTitle': '外链提示',
   'config.externalSectionDesc': '点击站外链接时先弹窗确认「继续前往 / 留在本站」',

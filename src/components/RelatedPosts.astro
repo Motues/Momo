@@ -1,0 +1,37 @@
+---
+import { Icon } from 'astro-icon/components';
+import { i18n } from 'astro:config/client';
+import i18nit from '@i18n/translation';
+import type { RelatedPost } from '@utils/content/relatedPosts';
+
+interface Props {
+    posts: RelatedPost[];
+}
+
+const { posts } = Astro.props;
+const currentLang = Astro.currentLocale || i18n!.defaultLocale;
+const t = i18nit(currentLang);
+---
+
+{posts.length > 0 && (
+    <section data-reveal="rise" class="mx-auto mt-8 max-w-3xl border-b border-[var(--button-border-color)] pb-4" aria-labelledby="related-posts-title">
+        <h2 id="related-posts-title" class="mb-3 text-xl font-bold text-[var(--text-color)]">
+            {t('relatedPosts.title')}
+        </h2>
+        <ul class="m-0 list-none space-y-2 p-0">
+            {posts.map((post) => (
+                <li>
+                    <a href={post.url} class="momo-row group">
+                        <span class="flex-1 text-sm text-[var(--text-color)] transition-colors duration-200 group-hover:text-[var(--link-color)] group-active:text-[var(--link-color)]">
+                            {post.title}
+                        </span>
+                        <span class="hidden items-center font-mono text-xs text-[var(--text-color-70)] md:flex">
+                            <Icon name="fa6-solid:hashtag" class="mr-1" />
+                            {post.category || t('pagecard.uncategorized')}
+                        </span>
+                    </a>
+                </li>
+            ))}
+        </ul>
+    </section>
+)}
