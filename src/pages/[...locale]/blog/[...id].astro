@@ -19,7 +19,7 @@ import i18nit from '@i18n/translation'
 import { Icon } from "astro-icon/components";
 
 import { blogCoverUrl, getRelativeLocaleUrl } from '@utils/site/urlUtils'
-import { formatFullDate } from '@/utils/content/time'
+import { formatFullDate, toIsoDateTime } from '@/utils/content/time'
 import { getBlogEntrySort } from '@utils/content/contentUtils'
 import { CONTENT_COVER } from '@utils/image/coverImage'
 import { coverPreload } from '@utils/image/imagePreload'
@@ -127,7 +127,7 @@ const hasImage = remarkPluginFrontmatter.hasImage === true;
             <h1 data-private-title={isPrivate ? '' : undefined} class="font-bold text-3xl mb-2 pt-10 text-[var(--text-color)]">{ displayTitle }</h1>
             <p class="flex flex-wrap items-center justify-center font-bold text-[var(--text-color-70)] mt-6">
                 <Icon name="fa6-solid:calendar-days" class="mr-2"></Icon>
-                <span> { formatFullDate(entry.data.pubDate, currentLang) }</span>
+                <time datetime={toIsoDateTime(entry.data.pubDate)}> { formatFullDate(entry.data.pubDate, currentLang) }</time>
             </p>
             <div class="flex justify-center">
                 <div class="flex flex-wrap items-center justify-center text-sm text-[var(--text-color-70)] mt-2 gap-2">

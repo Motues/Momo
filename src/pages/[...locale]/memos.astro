@@ -103,7 +103,7 @@ const runtimeLabels = JSON.stringify({
                 data-aos={siteConfig.theme.AOS ? '1' : undefined}
                 data-labels={runtimeLabels}
             >
-                <div class="py-10 text-center text-[var(--text-color-70)]" data-memos-status>
+                <div class="py-10 text-center text-[var(--text-color-70)]" role="status" aria-live="polite" aria-atomic="true" data-memos-status>
                     {t('memoCard.loading')}
                 </div>
                 <div data-memos-list></div>

@@ -2,7 +2,7 @@
 import MainPageLayout from '@layouts/MainPageLayout.astro';
 import { getRelativeLocaleUrl, blogPostUrl } from '@utils/site/urlUtils';
 import { getBlogEntrySort } from '@utils/content/contentUtils';
-import { formatMonthDay } from '@/utils/content/time';
+import { formatMonthDay, toIsoDateTime } from '@/utils/content/time';
 
 import { siteConfig } from '@/config'
 
@@ -104,15 +104,16 @@ const randomHref = randomPool[0] || indexPage;
                     {t("page404.recentPosts")}
                 </h3>
                 <ul class="flex flex-col -mx-[var(--momo-space-2)]">
-                    {recentPosts.map((post) => (
+            {recentPosts.map((post) => (
                         <li>
+                            <h4 class="m-0">
                             <a href={post.url}
                             data-private-list-item={post.private ? '' : undefined}
                             data-private-source={post.source}
                             class="momo-row group">
-                                <span class="min-w-[80px] text-[var(--text-color-70)] md:min-w-[120px]">
+                                <time datetime={toIsoDateTime(post.date)} class="min-w-[80px] text-[var(--text-color-70)] md:min-w-[120px]">
                                     {formatMonthDay(post.date, currentLang)}
-                                </span>
+                                </time>
                                 <span data-private-text="title" class="flex-1 text-base transition-[padding-left,color] duration-200 group-hover:pl-2 group-hover:text-[var(--link-color)] group-active:text-[var(--link-color)]">
                                     {post.title}
                                 </span>
@@ -120,6 +121,7 @@ const randomHref = randomPool[0] || indexPage;
                                     {post.category}
                                 </span>
                             </a>
+                            </h4>
                         </li>
                     ))}
                 </ul>

@@ -1,6 +1,6 @@
 ---
 import i18nit from '@i18n/translation';
-import { formatMonthDay } from '@/utils/content/time';
+import { formatMonthDay, toIsoDateTime } from '@/utils/content/time';
 import { blogPostUrl } from '@utils/site/urlUtils';
 
 interface ArchiveItem {
@@ -47,7 +47,7 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
     <div class="text-center pt-5 pb-10 max-w-[var(--page-width)] mx-auto md:mt-0 mt-28">
         <h1 class="text-[var(--text-color)] text-3xl py-5 font-bold">{t('header.archive')}</h1>
         <p class="text-[var(--text-color-70)] font-bold">
-            <span id="archive-count" data-template={countTemplate}>{countText}</span>
+            <span id="archive-count" role="status" aria-live="polite" aria-atomic="true" data-template={countTemplate}>{countText}</span>
         </p>
     </div>
 
@@ -91,10 +91,11 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
                             data-reveal="pop"
                             data-reveal-delay={String(Math.min(index, 5) * 50)}
                         >
+                            <h3 class="m-0">
                             <a href={blogPostUrl(currentLang, post.id)} class="momo-row group">
-                                <span class="text-[var(--text-color-70)] min-w-[80px] md:min-w-[120px]">
+                                <time datetime={toIsoDateTime(post.data.pubDate)} class="text-[var(--text-color-70)] min-w-[80px] md:min-w-[120px]">
                                     {formatMonthDay(post.data.pubDate, currentLang)}
-                                </span>
+                                </time>
 
                                 <span class="text-lg group-hover:pl-2 group-hover:text-[var(--link-color)] group-hover:font-bold group-active:text-[var(--link-color)] transition-[padding-left,color,font-weight] duration-200 flex-1">
                                     <span data-post-title>
@@ -136,6 +137,7 @@ const countText = t('cover.subTitle.archive', { count: sortedPosts.length });
                                     {post.data.category || t('pagecard.uncategorized')}
                                 </span>
                             </a>
+                            </h3>
                         </div>
                     ))}
                 </div>

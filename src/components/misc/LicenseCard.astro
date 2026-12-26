@@ -5,7 +5,7 @@ import { licenseConfig, profileConfig } from '@/config';
 import { Icon } from "astro-icon/components"
 import { i18n } from "astro:config/client";
 import i18nit from "@i18n/translation";
-import { formatFullDate } from '@/utils/content/time'
+import { formatFullDate, toIsoDateTime } from '@/utils/content/time'
 import { licenseIcon } from '@/utils/site/license'
 
 interface Props {
@@ -46,7 +46,7 @@ const iconName = licenseIcon(postLicense);
         </div>
         <div class="min-w-0">
             <div class="transition text-[var(--text-color-70)]">{t("license.publishon")}</div>
-            <div class="transition text-[var(--text-color)] font-bold">{formatFullDate(pubDate, currentLang)}</div>
+            <time datetime={toIsoDateTime(pubDate)} class="transition text-[var(--text-color)] font-bold">{formatFullDate(pubDate, currentLang)}</time>
         </div>
         <div class="min-w-0">
             <div class="transition text-[var(--text-color-70)]">{t("license.license")}</div>

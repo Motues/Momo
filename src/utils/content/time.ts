@@ -62,3 +62,9 @@ export function formatFullDate(dateInput: string | Date, lang: string = 'zh-CN')
 
   return lang.startsWith('zh') ? addPanguSpace(formatted) : formatted;
 }
+
+/** 生成 <time datetime> 用的 ISO 时间；无效日期返回空串 */
+export function toIsoDateTime(dateInput: string | Date): string {
+  const date = ensureDate(dateInput);
+  return Number.isNaN(date.valueOf()) ? '' : date.toISOString();
+}
