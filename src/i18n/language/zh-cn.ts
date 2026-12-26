@@ -56,6 +56,25 @@ const translation: Translation = {
     relatedPosts: {
         title: "相关文章"
     },
+    readingPrefs: {
+        title: "阅读设置",
+        size: "字号",
+        sizeSmall: "小",
+        sizeMedium: "标准",
+        sizeLarge: "大",
+        sizeExtraLarge: "特大",
+        leading: "行高",
+        leadingCompact: "紧凑",
+        leadingStandard: "标准",
+        leadingRelaxed: "宽松",
+        width: "正文宽度",
+        widthNarrow: "窄",
+        widthStandard: "标准",
+        widthWide: "宽",
+        codeWrapGroup: "代码块",
+        codeWrap: "自动换行",
+        reset: "恢复默认"
+    },
     externalLink: {
         title: "即将离开本站",
         note: "该链接指向站外，外部网站的内容与隐私政策不受本站控制，请注意保护个人信息。",

@@ -68,6 +68,25 @@ export interface Translation {
     relatedPosts: {
         title: string;
     },
+    readingPrefs: {
+        title: string;
+        size: string;
+        sizeSmall: string;
+        sizeMedium: string;
+        sizeLarge: string;
+        sizeExtraLarge: string;
+        leading: string;
+        leadingCompact: string;
+        leadingStandard: string;
+        leadingRelaxed: string;
+        width: string;
+        widthNarrow: string;
+        widthStandard: string;
+        widthWide: string;
+        codeWrapGroup: string;
+        codeWrap: string;
+        reset: string;
+    },
     externalLink: {
         title: string;
         note: string;

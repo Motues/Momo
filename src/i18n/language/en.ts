@@ -56,6 +56,25 @@ const translation: Translation = {
     relatedPosts: {
         title: "Related Posts"
     },
+    readingPrefs: {
+        title: "Reading settings",
+        size: "Font size",
+        sizeSmall: "Small",
+        sizeMedium: "Default",
+        sizeLarge: "Large",
+        sizeExtraLarge: "Extra large",
+        leading: "Line height",
+        leadingCompact: "Compact",
+        leadingStandard: "Default",
+        leadingRelaxed: "Relaxed",
+        width: "Text width",
+        widthNarrow: "Narrow",
+        widthStandard: "Default",
+        widthWide: "Wide",
+        codeWrapGroup: "Code blocks",
+        codeWrap: "Wrap long lines",
+        reset: "Reset to defaults"
+    },
     externalLink: {
         title: "Leaving this site",
         note: "This link points to an external site whose content and privacy policy are not controlled by this site. Please protect your personal information.",

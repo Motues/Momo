@@ -39,6 +39,9 @@ export const siteConfig: SiteConfig = {
     relatedPosts: {
         enable: true // Show 3 related posts as a list at the bottom of each article
     },
+    readingPrefs: {
+        enable: true // Show the reading preferences panel in the floating menu
+    },
     externalLink: {
         // Show a confirmation dialog before leaving the site through an external link.
         // Links to subdomains of this site's own root domain (e.g. www.motues.top for momo.motues.top) are not intercepted.

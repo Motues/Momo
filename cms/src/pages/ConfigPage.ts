@@ -408,6 +408,12 @@ export function buildSections(values: ConfigValues): SectionDef[] {
           type: 'bool',
           hint: t('config.pageRelatedPostsHint'),
         },
+        {
+          path: ['siteConfig', 'readingPrefs', 'enable'],
+          label: t('config.pageReadingPrefsLabel'),
+          type: 'bool',
+          hint: t('config.pageReadingPrefsHint'),
+        },
       ],
     },
     {

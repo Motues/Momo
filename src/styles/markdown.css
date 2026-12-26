@@ -1,5 +1,16 @@
 .markdown-content {
-  line-height: 1.75;
+  font-size: var(--momo-reading-font-size, 1rem);
+  line-height: var(--momo-reading-line-height, 1.75);
+}
+
+/* 阅读偏好：代码块自动换行（Expressive Code 默认横向滚动；开启后强制在可用宽度内折行） */
+html[data-reading-code-wrap="on"] .markdown-content pre,
+html[data-reading-code-wrap="on"] .markdown-content pre code,
+html[data-reading-code-wrap="on"] .markdown-content .expressive-code pre,
+html[data-reading-code-wrap="on"] .markdown-content .expressive-code pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .markdown-content > figure,

@@ -2,6 +2,7 @@
 import { Icon } from "astro-icon/components";
 import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
+import { siteConfig } from '@/config';
 import type { MarkdownHeading } from 'astro';
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
@@ -33,6 +34,7 @@ const tocHeadings = headings.filter(h => h.depth > 1 && h.depth < 5);
 // 解锁后由脚本按正文 DOM 回填（见 syncToc）。公开文章为空时同样不显示。
 const hasToc = tocHeadings.length > 0;
 const hasCategories = showCategories && categories.length > 0;
+const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
 ---
 
 <div 
@@ -85,6 +87,20 @@ const hasCategories = showCategories && categories.length > 0;
         class="fab-item lg:hidden w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100"
       >
         <Icon name="fa6-solid:tags" class="text-lg text-[var(--text-color)]" />
+      </button>
+    )}
+
+    {readingPrefsEnabled && (
+      <button
+        id="readingTrigger"
+        type="button"
+        title={t("readingPrefs.title")}
+        aria-label={t("readingPrefs.title")}
+        aria-expanded="false"
+        aria-controls="readingPanel"
+        class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100"
+      >
+        <Icon name="fa6-solid:sliders" class="text-lg text-[var(--text-color)]" />
       </button>
     )}
 
@@ -169,21 +185,80 @@ const hasCategories = showCategories && categories.length > 0;
       </div>
     </div>
   )}
+
+  {readingPrefsEnabled && (
+    <div
+      id="readingPanel"
+      role="region"
+      aria-label={t("readingPrefs.title")}
+      aria-hidden="true"
+      inert
+      class="absolute bottom-25 right-0 lg:bottom-0 lg:left-14 w-64 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right lg:origin-bottom-left scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:-translate-x-4 [.is-visible.reading-active_&]:scale-100 [.is-visible.reading-active_&]:opacity-100 [.is-visible.reading-active_&]:pointer-events-auto [.is-visible.reading-active_&]:translate-y-0 [.is-visible.reading-active_&]:translate-x-0 z-[var(--momo-z-fab)]"
+    >
+      <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
+        <span>{t("readingPrefs.title")}</span>
+        <button id="closeReading" type="button" aria-label={t("a11y.closeMenu")} class="opacity-50 hover:opacity-100 rounded-[var(--momo-radius-sm)] transition-opacity p-1">
+          <Icon name="fa6-solid:xmark" class="text-sm text-[var(--text-color)]" />
+        </button>
+      </div>
+      <div class="overflow-y-auto p-3 overscroll-contain flex-1 space-y-4 scrollbar-thin scrollbar-thumb-[var(--text-color)]/20 scrollbar-track-transparent">
+        <div>
+          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.size")}</p>
+          <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.size")}>
+            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="sm" aria-pressed="false">{t("readingPrefs.sizeSmall")}</button>
+            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="md" aria-pressed="false">{t("readingPrefs.sizeMedium")}</button>
+            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="lg" aria-pressed="false">{t("readingPrefs.sizeLarge")}</button>
+            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="xl" aria-pressed="false">{t("readingPrefs.sizeExtraLarge")}</button>
+          </div>
+        </div>
+        <div>
+          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.leading")}</p>
+          <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.leading")}>
+            <button type="button" class="momo-chip" data-reading-option="leading" data-reading-value="compact" aria-pressed="false">{t("readingPrefs.leadingCompact")}</button>
+            <button type="button" class="momo-chip" data-reading-option="leading" data-reading-value="standard" aria-pressed="false">{t("readingPrefs.leadingStandard")}</button>
+            <button type="button" class="momo-chip" data-reading-option="leading" data-reading-value="relaxed" aria-pressed="false">{t("readingPrefs.leadingRelaxed")}</button>
+          </div>
+        </div>
+        <div>
+          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.width")}</p>
+          <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.width")}>
+            <button type="button" class="momo-chip" data-reading-option="width" data-reading-value="narrow" aria-pressed="false">{t("readingPrefs.widthNarrow")}</button>
+            <button type="button" class="momo-chip" data-reading-option="width" data-reading-value="standard" aria-pressed="false">{t("readingPrefs.widthStandard")}</button>
+            <button type="button" class="momo-chip" data-reading-option="width" data-reading-value="wide" aria-pressed="false">{t("readingPrefs.widthWide")}</button>
+          </div>
+        </div>
+        <div>
+          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.codeWrapGroup")}</p>
+          <button type="button" class="momo-chip" data-reading-toggle="codeWrap" aria-pressed="false">{t("readingPrefs.codeWrap")}</button>
+        </div>
+        <button type="button" class="momo-btn momo-btn--ghost momo-btn--sm w-full" data-reading-reset>{t("readingPrefs.reset")}</button>
+      </div>
+    </div>
+  )}
 </div>
 
 <script>
 import { registerPageInit } from '@utils/client/pageInit';
 import { subscribeScroll } from '@utils/client/scrollBus';
 import { getFocusable } from '@utils/client/dialogFocus';
-import { collectHeadings } from '@utils/page/headings';
+import { collectHeadings, type CollectedHeading } from '@utils/page/headings';
 import type { TocTracker } from '@utils/page/tocTracker';
+import {
+  DEFAULT_READING_PREFS,
+  applyReadingPrefs,
+  clearReadingPrefs,
+  clearReadingPrefsAttrs,
+  readReadingPrefs,
+  saveReadingPrefs,
+  type ReadingPrefs,
+} from '@utils/client/readingPrefs';
 
 // 本脚本带 src（模块表去重 ⇒ 换页不会重跑），而 FabMenu 在 swup 容器内、每次换页 DOM 全新：
 // 初始化挂在 registerPageInit 上，监听器统一存进全局注册表，每次先解绑再绑定。
 function initFabMenu() {
   window.__momoFabMenu?.cleanup?.();
 
-  const container = document.getElementById('fabMenu');
+  const containerNode = document.getElementById('fabMenu');
   const trigger = document.getElementById('menuTrigger');
   const menuItems = document.getElementById('menuItems');
   const backTop = document.getElementById('backTop');
@@ -197,26 +272,32 @@ function initFabMenu() {
   const categoryTrigger = document.getElementById('categoryTrigger');
   const categoryPanel = document.getElementById('categoryPanel');
   const closeCategory = document.getElementById('closeCategory');
+  const readingTrigger = document.getElementById('readingTrigger');
+  const readingPanel = document.getElementById('readingPanel');
+  const closeReading = document.getElementById('closeReading');
   // 每次 syncToc 重新采集：私密文章解锁后目录项是新建的
-  let tocLinks = [];
+  let tocLinks: HTMLAnchorElement[] = [];
   /** 目录项锚点：定位器只认 slug（见 @utils/page/tocTracker），列表重建后一起换 */
-  let tocEntries = [];
+  let tocEntries: { slug: string }[] = [];
   /** 上一次写入高亮的索引：只动新旧两项，避免每次切换遍历整列 */
   let tocActiveIndex = -1;
   
-  if (!container || !trigger) return;
+  if (!containerNode || !trigger) return;
+  const container: HTMLElement = containerNode;
 
-  const threshold = parseInt(container.dataset.scrollDistance) || 100;
+  const threshold = parseInt(container.dataset.scrollDistance ?? '') || 100;
   let isTocOpen = false;
   let isCategoryOpen = false;
+  let isReadingOpen = false;
   let scrollPosOnTocOpen = 0;
   let scrollPosOnCategoryOpen = 0;
+  let scrollPosOnReadingOpen = 0;
   let suppressScrollClose = false;
   let suppressScrollTimer = 0;
 
   const panelVisible = () => container.classList.contains('is-visible');
 
-  function restoreTrigger(targetTrigger, panel, restoreFocus) {
+  function restoreTrigger(targetTrigger: HTMLElement | null, panel: HTMLElement | null, restoreFocus: boolean) {
     if (!targetTrigger) return;
     if (restoreFocus || (panel?.contains(document.activeElement) && panelVisible())) {
       targetTrigger.focus();
@@ -255,16 +336,34 @@ function initFabMenu() {
     }
   }
 
+  function setReadingOpen(open: boolean, restoreFocus = false) {
+    isReadingOpen = open;
+    container.classList.toggle('reading-active', open);
+    readingTrigger?.setAttribute('aria-expanded', String(open));
+    if (readingPanel) {
+      readingPanel.inert = !open;
+      readingPanel.setAttribute('aria-hidden', String(!open));
+    }
+    if (open) {
+      scrollPosOnReadingOpen = window.scrollY || document.documentElement.scrollTop;
+      requestAnimationFrame(() => closeReading?.focus());
+    } else {
+      restoreTrigger(readingTrigger, readingPanel, restoreFocus);
+    }
+  }
+
   function closePanels(restoreFocus = false) {
     setTocOpen(false, restoreFocus);
     setCategoryOpen(false, restoreFocus);
+    setReadingOpen(false, restoreFocus);
   }
 
   function setMenuOpen(open: boolean, options: { focusMenu?: boolean; restoreFocus?: boolean } = {}) {
     const focusInside = Boolean(
       menuItems?.contains(document.activeElement) ||
       tocPanel?.contains(document.activeElement) ||
-      categoryPanel?.contains(document.activeElement),
+      categoryPanel?.contains(document.activeElement) ||
+      readingPanel?.contains(document.activeElement),
     );
     container.classList.toggle('is-active', open);
     trigger?.setAttribute('aria-expanded', String(open));
@@ -290,13 +389,13 @@ function initFabMenu() {
   let docHeight = 0;
   // 上一次真正写进 DOM 的进度（百分比），变化小于 0.5% 时不再触碰样式
   let lastPercent = -1;
-  let lastVisible = null;
+  let lastVisible: boolean | null = null;
 
   function measure() {
     docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
   }
 
-  function updateScroll(scrollTop) {
+  function updateScroll(scrollTop: number) {
     // FAB 显隐：切 is-visible（CSS 里对应 visibility）而不是 opacity，
     // 否则容器 opacity < 1 会成为 backdrop 根，内部按钮的毛玻璃在动画期间失效。
     // 归档页有分类筛选或浮窗还开着时保持可见：筛选后页面变短、滚动位置被收回，
@@ -306,7 +405,7 @@ function initFabMenu() {
       const value = new URLSearchParams(window.location.search).get('category');
       return Boolean(value && value !== 'null');
     })();
-    const visible = scrollTop > threshold || isTocOpen || isCategoryOpen || categoryFiltered;
+    const visible = scrollTop > threshold || isTocOpen || isCategoryOpen || isReadingOpen || categoryFiltered;
     if (visible !== lastVisible) {
       lastVisible = visible;
       if (visible) {
@@ -319,13 +418,16 @@ function initFabMenu() {
       }
     }
 
-    // 滑动页面时关闭目录 / 分类浮窗（设置 50px 的缓冲阈值，防止误触）
+    // 滑动页面时关闭目录 / 分类 / 阅读设置浮窗（设置 50px 的缓冲阈值，防止误触）
     if (!suppressScrollClose) {
       if (isTocOpen && Math.abs(scrollTop - scrollPosOnTocOpen) > 50) {
         setTocOpen(false);
       }
       if (isCategoryOpen && Math.abs(scrollTop - scrollPosOnCategoryOpen) > 50) {
         setCategoryOpen(false);
+      }
+      if (isReadingOpen && Math.abs(scrollTop - scrollPosOnReadingOpen) > 50) {
+        setReadingOpen(false);
       }
     }
 
@@ -361,6 +463,7 @@ function initFabMenu() {
         setTocOpen(false, true);
       } else {
         setCategoryOpen(false);
+        setReadingOpen(false);
         setTocOpen(true);
       }
     };
@@ -373,7 +476,21 @@ function initFabMenu() {
         setCategoryOpen(false, true);
       } else {
         setTocOpen(false);
+        setReadingOpen(false);
         setCategoryOpen(true);
+      }
+    };
+  }
+
+  if (readingTrigger) {
+    readingTrigger.onclick = (e) => {
+      e.stopPropagation();
+      if (isReadingOpen) {
+        setReadingOpen(false, true);
+      } else {
+        setTocOpen(false);
+        setCategoryOpen(false);
+        setReadingOpen(true);
       }
     };
   }
@@ -392,13 +509,85 @@ function initFabMenu() {
     };
   }
 
+  if (closeReading) {
+    closeReading.onclick = (e) => {
+      e.stopPropagation();
+      setReadingOpen(false, true);
+    };
+  }
+
+  // ---- 阅读偏好：面板按钮与 <html data-reading-*> 属性同步 ----
+  let readingPrefs: ReadingPrefs = { ...DEFAULT_READING_PREFS };
+  const readingOptionButtons = readingPanel
+    ? Array.from(readingPanel.querySelectorAll<HTMLButtonElement>('[data-reading-option]'))
+    : [];
+  const readingToggle = readingPanel?.querySelector<HTMLButtonElement>('[data-reading-toggle="codeWrap"]') ?? null;
+  const readingReset = readingPanel?.querySelector<HTMLButtonElement>('[data-reading-reset]') ?? null;
+
+  function syncReadingPanel() {
+    for (const button of readingOptionButtons) {
+      const key = button.dataset.readingOption;
+      const value = button.dataset.readingValue;
+      if (!key || !value) continue;
+      const active = String(readingPrefs[key as 'size' | 'leading' | 'width']) === value;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    if (readingToggle) {
+      const active = readingPrefs.codeWrap === true;
+      readingToggle.classList.toggle('is-active', active);
+      readingToggle.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function commitReadingPrefs(next: ReadingPrefs) {
+    readingPrefs = next;
+    saveReadingPrefs(readingPrefs);
+    applyReadingPrefs(readingPrefs);
+    syncReadingPanel();
+  }
+
+  if (readingPanel) {
+    readingPrefs = readReadingPrefs();
+    // 首屏内联脚本已经恢复过一次；这里再应用一次，保证关闭键盘 / 恢复 bfcache 后状态一致
+    applyReadingPrefs(readingPrefs);
+    syncReadingPanel();
+
+    for (const button of readingOptionButtons) {
+      button.onclick = (e) => {
+        e.stopPropagation();
+        const key = button.dataset.readingOption;
+        const value = button.dataset.readingValue;
+        if (!key || !value) return;
+        commitReadingPrefs({ ...readingPrefs, [key]: value } as ReadingPrefs);
+      };
+    }
+
+    if (readingToggle) {
+      readingToggle.onclick = (e) => {
+        e.stopPropagation();
+        commitReadingPrefs({ ...readingPrefs, codeWrap: !readingPrefs.codeWrap });
+      };
+    }
+
+    if (readingReset) {
+      readingReset.onclick = (e) => {
+        e.stopPropagation();
+        readingPrefs = { ...DEFAULT_READING_PREFS };
+        clearReadingPrefs();
+        clearReadingPrefsAttrs();
+        syncReadingPanel();
+      };
+    }
+  }
+
   // ---- 目录：构建期列表（公开文章）+ 解锁后回填（私密文章）共用一套绑定 ----
 
   // 类名与上面模板里的目录项保持一致（私密文章解锁后由脚本生成）
   const TOC_LINK_CLASS =
     'toc-link block py-1.5 px-3 rounded-lg hover:bg-[var(--text-color)]/10 active:bg-[var(--text-color)]/10 text-[var(--text-color)]/80 hover:text-[var(--text-color)] active:text-[var(--text-color)] transition-colors duration-200 line-clamp-2';
 
-  function createTocItem(heading) {
+  function createTocItem(heading: CollectedHeading) {
     const item = document.createElement('li');
     const link = document.createElement('a');
     link.href = `#${heading.slug}`;
@@ -410,7 +599,7 @@ function initFabMenu() {
   }
 
   // 当前章节高亮：定位器已经去重，这里只动「上一项 / 这一项」，不遍历整列
-  function setActiveToc(index) {
+  function setActiveToc(index: number) {
     if (index === tocActiveIndex) return;
     const previous = tocActiveIndex;
     tocActiveIndex = index;
@@ -460,17 +649,17 @@ function initFabMenu() {
     if (!tocList) return;
 
     // 构建期已渲染列表时直接用；私密文章是空的，按正文实际标题补出来
-    let links = Array.from(tocList.querySelectorAll('.toc-link'));
+    let links = Array.from(tocList.querySelectorAll<HTMLAnchorElement>('.toc-link'));
     if (links.length === 0) {
       const collected = collectHeadings(document.querySelector('.markdown-content'), 2, 4);
       if (collected.length > 0) {
         tocList.replaceChildren(...collected.map(createTocItem));
-        links = Array.from(tocList.querySelectorAll('.toc-link'));
+        links = Array.from(tocList.querySelectorAll<HTMLAnchorElement>('.toc-link'));
         tocEntries = collected;
       }
     } else {
       // 构建期列表：slug 就在 href 里，文案已在 DOM 上，不必再从 props 取
-      tocEntries = links.map(link => ({ slug: link.getAttribute('href').substring(1) }));
+      tocEntries = links.map(link => ({ slug: (link.getAttribute('href') ?? '').substring(1) }));
     }
     tocLinks = links;
     tocActiveIndex = -1;
@@ -495,8 +684,8 @@ function initFabMenu() {
   }
 
   // 私密文章解锁后正文才注入：目录按新 DOM 重建
-  const onContentInjected = (event) => {
-    if (!event.detail?.container) return;
+  const onContentInjected = (event: Event) => {
+    if (!(event as CustomEvent<{ container?: Element }>).detail?.container) return;
     syncToc();
   };
   document.addEventListener('momo:content-injected', onContentInjected);
@@ -524,15 +713,15 @@ function initFabMenu() {
   }
 
   // 点击外部关闭所有展开项
-  const onDocumentClick = (e) => {
-    if (!container.contains(e.target)) {
+  const onDocumentClick = (e: MouseEvent) => {
+    if (!container.contains(e.target as Node)) {
       setMenuOpen(false);
     }
   };
 
   const onDocumentKeydown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
-    if (isTocOpen || isCategoryOpen) {
+    if (isTocOpen || isCategoryOpen || isReadingOpen) {
       e.preventDefault();
       closePanels(true);
       return;
@@ -551,6 +740,7 @@ function initFabMenu() {
     const scrollTop = window.scrollY || document.documentElement.scrollTop;
     if (isTocOpen) scrollPosOnTocOpen = scrollTop;
     if (isCategoryOpen) scrollPosOnCategoryOpen = scrollTop;
+    if (isReadingOpen) scrollPosOnReadingOpen = scrollTop;
     updateScroll(scrollTop);
     // 列表变短后浏览器会同步收回滚动位置；等这次布局与滚动事件落定后再恢复正常判断
     suppressScrollTimer = window.setTimeout(() => {
@@ -558,6 +748,7 @@ function initFabMenu() {
       const settled = window.scrollY || document.documentElement.scrollTop;
       if (isTocOpen) scrollPosOnTocOpen = settled;
       if (isCategoryOpen) scrollPosOnCategoryOpen = settled;
+      if (isReadingOpen) scrollPosOnReadingOpen = settled;
     }, 200);
   };
 
@@ -631,12 +822,14 @@ registerPageInit(initFabMenu);
   }
 
   #fabMenu #closeToc:hover,
-  #fabMenu #closeCategory:hover {
+  #fabMenu #closeCategory:hover,
+  #fabMenu #closeReading:hover {
     opacity: 1;
   }
 
   #fabMenu #closeToc:active,
-  #fabMenu #closeCategory:active {
+  #fabMenu #closeCategory:active,
+  #fabMenu #closeReading:active {
     background-color: var(--button-hover-color);
     opacity: 1;
   }
@@ -684,7 +877,8 @@ registerPageInit(initFabMenu);
     #menuItems,
     #fabMenu .fab-item,
     #tocPanel,
-    #categoryPanel {
+    #categoryPanel,
+    #readingPanel {
       transition-duration: 1ms !important;
     }
   }

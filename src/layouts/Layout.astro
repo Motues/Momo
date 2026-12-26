@@ -15,6 +15,7 @@ import { i18n } from "astro:config/client";
 import { getSiteTitle } from '@utils/site/siteTitle';
 import { photoCoverEnabled } from '@utils/image/photoCover';
 import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
+import { buildReadingBootScript } from '@utils/client/readingPrefs';
 import i18nit from '@i18n/translation';
 import {
   absoluteUrl,
@@ -145,6 +146,10 @@ const osStyle = osEnabled ? `--os-momo-size: ${osConfig?.size ?? 8}px` : undefin
 
 // 照片封面样式同样用 ?url + 条件 <link>：照片层每页都有，所以这条 <link> 全站生效
 const photoCoverOn = photoCoverEnabled();
+
+// 阅读偏好：首屏用内联脚本尽早恢复 <html data-reading-*>，避免刷新时闪一下默认字号
+const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
+const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
 ---
 
 <!DOCTYPE html>
@@ -172,6 +177,7 @@ const photoCoverOn = photoCoverEnabled();
         }
         })();
     </script>
+    {readingPrefsEnabled && <Fragment set:html={`<script data-swup-ignore-script>${readingBootScript}</script>`} />}
     {siteConfig.theme.AOS && <script is:inline data-swup-ignore-script>
         // 兜底：入场脚本没起来（被拦 / 加载失败 / 初始化抛错）就摘掉闸门，正文绝不能在 opacity: 0
         // 停住；计时从 load 后开始。data-swup-ignore-script：只该跑一次。
@@ -301,7 +307,7 @@ const photoCoverOn = photoCoverEnabled();
         }
 
         // 滚动中节流写；真正离开当前条目之前（点链接）再补一次
-        let scrollWriteTimer;
+        let scrollWriteTimer: ReturnType<typeof setTimeout> | undefined;
         window.addEventListener('scroll', () => {
             clearTimeout(scrollWriteTimer);
             scrollWriteTimer = setTimeout(rememberScrollPosition, 150);
@@ -309,13 +315,14 @@ const photoCoverOn = photoCoverEnabled();
 
         document.addEventListener('swup:visit:start', (event) => {
             // popstate 时位置可能已经被浏览器截断，写了反而会污染目标条目的记录
-            if (event.detail && event.detail.visit && event.detail.visit.history.popstate) return;
+            const detail = (event as CustomEvent<{ visit?: { history?: { popstate?: boolean } } }>).detail;
+            if (detail?.visit?.history?.popstate) return;
             clearTimeout(scrollWriteTimer);
             rememberScrollPosition();
         });
 
         // 待恢复位置：取自 popstate 的 state（不受截断影响）
-        let pendingScrollY = null;
+        let pendingScrollY: number | null = null;
         window.addEventListener('popstate', (event) => {
             const y = event.state && typeof event.state.scrollY === 'number' ? event.state.scrollY : null;
             pendingScrollY = y;
@@ -327,7 +334,7 @@ const photoCoverOn = photoCoverEnabled();
             '.markdown-content > *, .markdown-content > ul > li, .markdown-content > ol > li';
 
         /** 把 #hash 解析成页面里的元素；非法百分号编码时按字面 id 找 */
-        const findHashTarget = (hash) => {
+        const findHashTarget = (hash: string) => {
             if (!hash) return null;
             let id = hash.replace(/^#/, '');
             try {
@@ -338,14 +345,14 @@ const photoCoverOn = photoCoverEnabled();
             return id ? document.getElementById(id) : null;
         };
 
-        const settleRevealForHash = (hash) => {
+        const settleRevealForHash = (hash: string) => {
             const target = findHashTarget(hash);
             if (!target) return null;
 
             // 顶层块自带入场位移；块内目标（脚注 li 等）由外层块带着位移，落位的是外层
             let reveal = target;
             if (!target.matches(REVEAL_TARGET_SELECTOR)) {
-                const block = target.closest('.markdown-content > *');
+                const block = target.closest<HTMLElement>('.markdown-content > *');
                 if (!block) return null;
                 reveal = block;
             }
@@ -360,7 +367,7 @@ const photoCoverOn = photoCoverEnabled();
         };
 
         /** 目标应该在的滚动位置：视口居中；目标高于视口 75% 时退化为「顶栏下方」，从块首开始读 */
-        const targetScrollY = (target) => {
+        const targetScrollY = (target: HTMLElement) => {
             const rect = target.getBoundingClientRect();
             const viewport = window.innerHeight;
             const documentTop = window.scrollY + rect.top;
@@ -381,8 +388,8 @@ const photoCoverOn = photoCoverEnabled();
         };
 
         // swup 用 pushState 改 hash 时浏览器不会重算 :target，闪烁高亮必须由脚本补 class
-        let flashTimer;
-        const flashHashTarget = (target) => {
+        let flashTimer: ReturnType<typeof setTimeout> | undefined;
+        const flashHashTarget = (target: HTMLElement) => {
             document.querySelectorAll('.is-search-target').forEach((el) => {
                 el.classList.remove('is-search-target');
             });
@@ -393,7 +400,7 @@ const photoCoverOn = photoCoverEnabled();
 
         // 锚点跟随：图片 / 卡片 / 字体晚到会改变目标上方高度，跳转后 3 秒内持续对齐，
         // 用户一滚动（滚轮 / 触摸 / 拖滚动条 / 键盘）立刻停
-        let activeHashFollow = null;
+        let activeHashFollow: (() => void) | null = null;
 
         const stopHashFollow = () => {
             if (!activeHashFollow) return;
@@ -410,7 +417,7 @@ const photoCoverOn = photoCoverEnabled();
         const SETTLE_HARD_SNAP = 96;
         const SETTLE_MAX_CORRECTIONS = 3;
 
-        const followHash = (hash, { smooth = false } = {}) => {
+        const followHash = (hash: string, { smooth = false }: { smooth?: boolean } = {}) => {
             stopHashFollow();
 
             // 跳转前先把落点块放到位：这一步会强制一次布局，量到的位置才是最终位置。
@@ -446,7 +453,7 @@ const photoCoverOn = photoCoverEnabled();
                 window.removeEventListener('keydown', onKeyDown);
                 if (activeHashFollow === stop) activeHashFollow = null;
             };
-            const onKeyDown = (event) => {
+            const onKeyDown = (event: KeyboardEvent) => {
                 if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) {
                     stop();
                 }
@@ -560,7 +567,7 @@ const photoCoverOn = photoCoverEnabled();
         document.addEventListener('click', (event) => {
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             const node = event.target instanceof Element ? event.target : null;
-            const link = node?.closest('a[href]');
+            const link = node?.closest<HTMLAnchorElement>('a[href]');
             if (!link) return;
 
             let url;
@@ -596,7 +603,7 @@ const photoCoverOn = photoCoverEnabled();
             window.scrollTo(0, pendingScrollY);
         });
 
-        let loaderTimeout;
+        let loaderTimeout: ReturnType<typeof setTimeout> | undefined;
 
         const hideLoadingOverlay = () => {
             clearTimeout(loaderTimeout);
@@ -623,7 +630,7 @@ const photoCoverOn = photoCoverEnabled();
             if (restored) {
                 const y = pendingScrollY;
                 pendingScrollY = null;
-                if (Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y);
+                if (y !== null && Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y);
             } else {
                 followHash(window.location.hash);
             }
@@ -665,8 +672,11 @@ const photoCoverOn = photoCoverEnabled();
             if (!links.length) return;
             if (window.__dsTocObserver) window.__dsTocObserver.disconnect();
             const sections = links
-                .map((link) => document.querySelector(link.getAttribute('href')))
-                .filter(Boolean);
+                .map((link) => {
+                    const href = link.getAttribute('href');
+                    return href ? document.querySelector(href) : null;
+                })
+                .filter((section): section is Element => section !== null);
             const observer = new IntersectionObserver((entries) => {
                 for (const entry of entries) {
                     if (!entry.isIntersecting) continue;
@@ -801,6 +811,7 @@ const photoCoverOn = photoCoverEnabled();
 
   registerPageInit(() => {
     if (!document.querySelector('[data-stack-gallery]')) return;
+    // @ts-expect-error stackGalleryCore 刻意保持普通脚本（非 ES 模块，CMS 预览直接内联），这里只为副作用加载
     void import('@utils/client/stackGalleryCore').then(() => window.__momoStackGalleryScan?.());
   });
 </script>

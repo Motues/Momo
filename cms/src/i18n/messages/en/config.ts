@@ -71,7 +71,7 @@ const en: Record<keyof typeof zh, string> = {
   'config.sitePageSizeHint': 'Number of posts shown per page on the home and archive pages',
 
   'config.pageSectionTitle': 'Reading and contents',
-  'config.pageSectionDesc': 'Table of contents beside posts and previous / next navigation at the bottom',
+  'config.pageSectionDesc': 'Table of contents beside posts, previous / next navigation, related posts, and the reading preferences panel',
   'config.pageTocEnableLabel': 'Table of contents',
   'config.pageTocEnableHint': 'Show a clickable heading outline on post pages',
   'config.pageTocDepthLabel': 'Max TOC depth',
@@ -80,6 +80,8 @@ const en: Record<keyof typeof zh, string> = {
   'config.pageBlogNaviHint': 'Show previous / next links at the bottom of posts',
   'config.pageRelatedPostsLabel': 'Related posts',
   'config.pageRelatedPostsHint': 'List 3 same-language related posts at the bottom of posts (drafts and private posts excluded); off by default',
+  'config.pageReadingPrefsLabel': 'Reading preferences panel',
+  'config.pageReadingPrefsHint': 'Show reading settings (font size / line height / text width / code wrapping) in the floating menu; off by default',
 
   'config.externalSectionTitle': 'External link notice',
   'config.externalSectionDesc': 'Show a "Continue / Stay" confirmation before following external links',

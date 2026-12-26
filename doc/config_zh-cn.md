@@ -31,6 +31,8 @@
     * `enable`: 是否启用博客底部的页面导航
 * `relatedPosts`
     * `enable`: 是否在文章底部列出 3 篇相关文章，**默认关闭**；按同分类与标题 / 描述词重叠推荐同语言文章，始终排除草稿、私密文章与当前文章，数量不足时用最近发布补齐
+* `readingPrefs`
+    * `enable`: 是否在悬浮菜单显示「阅读设置」面板，**默认关闭**；可调整正文字号、行高、文章页正文宽度与代码块自动换行，偏好保存在浏览器 localStorage，由首屏内联脚本提前恢复
 * `externalLink`
     * `enable`: 点击站外链接时是否先弹出确认框（「继续前往 / 留在本站」，默认开启）；同一根域名下的子域名（如 `www.example.com` 之于 `example.com`）不算站外，中键 / Ctrl 点击、`download` 链接与 `mailto:` / `tel:` 不拦截
 * `comments`

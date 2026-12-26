@@ -32,6 +32,8 @@ interface Props {
   pagination?: { prev?: string; next?: string };
   /** 首页 hero 模式的照片封面；不传就是内页那种淡淡的背景（见 @components/PhotoCover） */
   photoCover?: boolean;
+  /** 文章页：允许阅读偏好里的正文宽度覆盖页面宽度变量（含 TOC / FabMenu 的定位变量） */
+  readingPage?: boolean;
 }
 const {
   title,
@@ -51,6 +53,7 @@ const {
   preloadImage,
   pagination,
   photoCover = false,
+  readingPage = false,
 } = Astro.props;
 
 ---
@@ -88,7 +91,7 @@ const {
          ⚠️ .transition-swup-fade 只包住正文，不能加在 main 上：opacity < 1 会让内部 fixed 后代
          改以它为包含块，TOC 与 FabMenu 在过渡的 200ms 里会跳位。
          这两块走 overlay 插槽：仍在容器内（每页重建），但在淡入淡出元素之外。 -->
-    <main id="swup-container" class="flex-grow" tabindex="-1">
+    <main id="swup-container" class:list={["flex-grow", readingPage && "reading-page"]} tabindex="-1">
       <div class="transition-swup-fade">
         <slot />
       </div>

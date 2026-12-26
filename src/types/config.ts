@@ -19,6 +19,9 @@ export type SiteConfig = {
     relatedPosts?: {
         enable: boolean;
     };
+    readingPrefs?: {
+        enable: boolean;
+    };
     externalLink?: {
         enable: boolean;
     };

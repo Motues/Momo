@@ -69,7 +69,7 @@ export default {
   'config.sitePageSizeHint': '首页与归档页每页显示的文章数量',
 
   'config.pageSectionTitle': '阅读与目录',
-  'config.pageSectionDesc': '文章页右侧的目录，以及文章底部的上下篇导航',
+  'config.pageSectionDesc': '文章页右侧的目录、文章底部的上下篇导航与相关文章，以及阅读偏好面板',
   'config.pageTocEnableLabel': '目录 toc.enable',
   'config.pageTocEnableHint': '文章页显示可跳转的标题目录',
   'config.pageTocDepthLabel': '目录最大层级 toc.depth',
@@ -78,6 +78,8 @@ export default {
   'config.pageBlogNaviHint': '文章底部显示上一篇 / 下一篇',
   'config.pageRelatedPostsLabel': '相关文章 relatedPosts',
   'config.pageRelatedPostsHint': '文章底部列出 3 篇同语言相关文章（排除草稿与私密文章），默认关闭',
+  'config.pageReadingPrefsLabel': '阅读偏好面板 readingPrefs',
+  'config.pageReadingPrefsHint': '在悬浮菜单中显示阅读设置（字号 / 行高 / 正文宽度 / 代码换行），默认关闭',
 
   'config.externalSectionTitle': '外链提示',
   'config.externalSectionDesc': '点击站外链接时先弹窗确认「继续前往 / 留在本站」',
