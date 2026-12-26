@@ -57,6 +57,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | `:::note{name="..."}`…`:::` | Alert block (note / tip / important / caution / warning) |
 | `:::encrypt{password="..."}`…`:::` | Inline encrypted block |
 | `::github{repo="owner/repo"}` / `::music{id="ID"}` | GitHub repo card / NetEase Cloud Music card |
+| `::video{url="..." title="..." ratio="16 / 9"}` | Responsive video embed: lazy iframe for official players, official script embeds for social platforms, native `<video>` for direct files, and a clickable external-link fallback; CMS online-video dialog inserts this directive |
 | `::quote[text]` / `:::quote`…`:::` | Centered quote (both forms are equivalent) |
 | `$...$` / `$$...$$` | KaTeX math |
 | ` ```typst ` | Typst compiled to SVG at build time |
@@ -93,10 +94,10 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 
 | Subsystem | Notes |
 | --- | --- |
-| Local search | `script/build/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed into the index, index and query share `normalizeText`; no result → TF-IDF similarity recommendations; there is no index under `pnpm dev` |
+| Local search | `script/build/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed into the index, index and query share `normalizeText`; no result → TF-IDF similarity recommendations; under `pnpm dev` a middleware serves the same v2 index from /search-index/*.json and rebuilds after source changes |
 | Scrollbars & TOC | OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers keep native styling and code blocks never use OS |
 | Images | Lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); `rehype-image-collage.ts` renders explicit `:::collage` and folds 3+ consecutive images into the configured default (grid collage or stacked carousel), `rehype-stack-gallery.ts` handles explicit `:::stack` and owns the carousel markup, `imageCollage.stack` controls ratio, side counts and card widths; photo cover `PhotoCover.astro` + `photo-cover.css` |
-| External links & RSS | `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/content/rss.ts` serves `/rss.xml` and `/<lang>/rss.xml` with full `content:encoded`, plus `public/rss.css` for the in-browser view (XML + CSS) |
+| External links & feeds | `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (subdomains of the same registrable domain are internal); `utils/content/rss.ts` serves RSS (`/rss.xml`, `/<lang>/rss.xml`), Atom (`/atom.xml`, `/<lang>/atom.xml`) and JSON Feed (`/feed.json`, `/<lang>/feed.json`) with full content from one shared collector, plus `public/rss.css` for the in-browser RSS view |
 
 ## SEO
 

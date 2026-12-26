@@ -154,7 +154,7 @@ memos: {
 * When the page opens, the browser requests `GET {apiUrl}/api/v1/memos` and follows `nextPageToken` until the list ends; this targets the Memos v0.22+ API
 * Auth: `MEMOS_TOKEN` from the environment wins, then `options.token`. **In runtime mode the token is always exposed in the page**, so use a read-only, revocable, dedicated token. Without a token the request is anonymous (the instance must allow public access). Cross-origin requests also require the instance to allow this site's origin
 * Privacy: only `visibility == "PUBLIC"` memos are requested. If the server does not support `filter` (older versions return 400), the request is retried without it and only PUBLIC entries are kept in the browser
-* Remote bodies are rendered in the browser with marked + DOMPurify and support basic Markdown / GFM only (headings, lists, links, images, code blocks, inline code, ...). **KaTeX, Typst, Expressive Code, `::github`, `::music`, ruby, collapsible / rainbow text and the other Momo extensions are not supported** and show up as plain text. Use `local` when you need the full pipeline
+* Remote bodies are rendered in the browser with marked + DOMPurify and support basic Markdown / GFM only (headings, lists, links, images, code blocks, inline code, ...). **KaTeX, Typst, Expressive Code, `::github`, `::music`, `::video`, ruby, collapsible / rainbow text and the other Momo extensions are not supported** and show up as plain text. Use `local` when you need the full pipeline
 * Remote memos are read-only and do not appear in the CMS; add or edit them in your Memos instance
 
 ### Plugging in another platform
