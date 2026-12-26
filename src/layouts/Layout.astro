@@ -147,7 +147,7 @@ const osStyle = osEnabled ? `--os-momo-size: ${osConfig?.size ?? 8}px` : undefin
 // 照片封面样式同样用 ?url + 条件 <link>：照片层每页都有，所以这条 <link> 全站生效
 const photoCoverOn = photoCoverEnabled();
 
-// 阅读偏好：首屏用内联脚本尽早恢复 <html data-reading-*>，避免刷新时闪一下默认字号
+// 阅读偏好：首屏用内联脚本尽早恢复 <html> 行内变量与 data-reading-*，避免刷新时闪一下默认字号
 const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
 const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
 ---

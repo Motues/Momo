@@ -3,6 +3,7 @@ import { Icon } from "astro-icon/components";
 import { i18n } from "astro:config/client";
 import i18nit from '@i18n/translation'
 import { siteConfig } from '@/config';
+import { DEFAULT_READING_PREFS, READING_RANGES } from '@utils/client/readingPrefs';
 import type { MarkdownHeading } from 'astro';
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
@@ -61,6 +62,20 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
       </button>
     )}
 
+    {readingPrefsEnabled && (
+      <button
+        id="readingTrigger"
+        type="button"
+        title={t("readingPrefs.title")}
+        aria-label={t("readingPrefs.title")}
+        aria-expanded="false"
+        aria-controls="readingPanel"
+        class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100"
+      >
+        <Icon name="fa6-solid:sliders" class="text-lg text-[var(--text-color)]" />
+      </button>
+    )}
+
     <button
       id="tocTrigger"
       type="button"
@@ -90,20 +105,6 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
       </button>
     )}
 
-    {readingPrefsEnabled && (
-      <button
-        id="readingTrigger"
-        type="button"
-        title={t("readingPrefs.title")}
-        aria-label={t("readingPrefs.title")}
-        aria-expanded="false"
-        aria-controls="readingPanel"
-        class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100"
-      >
-        <Icon name="fa6-solid:sliders" class="text-lg text-[var(--text-color)]" />
-      </button>
-    )}
-
     {showBackBottom && (
       <button id="backBottom" type="button" aria-label={t("button.backToBottom")} title={t("button.backToBottom")} class="fab-item w-10 h-10 rounded-full border border-[var(--text-color)]/20 cursor-pointer flex items-center justify-center opacity-0 shadow-none backdrop-blur-[var(--momo-glass-blur)] bg-[var(--bg-color)]/20 hover:bg-[var(--button-hover-color)] [.is-active_&]:opacity-100">
         <Icon name="fa6-solid:arrow-down" class="text-lg text-[var(--text-color)]" />
@@ -129,7 +130,7 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
     aria-hidden="true"
     inert
     class:list={[
-      "lg:hidden absolute bottom-25 right-0 lg:bottom-0 lg:left-14 w-60 lg:w-72 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right lg:origin-bottom-left scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:-translate-x-4 [.is-visible.toc-active_&]:scale-100 [.is-visible.toc-active_&]:opacity-100 [.is-visible.toc-active_&]:pointer-events-auto [.is-visible.toc-active_&]:translate-y-0 [.is-visible.toc-active_&]:translate-x-0 z-[var(--momo-z-fab)]",
+      "fab-panel lg:hidden absolute right-0 lg:bottom-0 lg:left-14 w-60 lg:w-72 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right lg:origin-bottom-left scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:-translate-x-4 [.is-visible.toc-active_&]:scale-100 [.is-visible.toc-active_&]:opacity-100 [.is-visible.toc-active_&]:pointer-events-auto [.is-visible.toc-active_&]:translate-y-0 [.is-visible.toc-active_&]:translate-x-0 z-[var(--momo-z-fab)]",
       { 'is-empty': !hasToc },
     ]}
   >
@@ -163,7 +164,7 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
       aria-label={t("category")}
       aria-hidden="true"
       inert
-      class="lg:hidden absolute bottom-25 right-0 w-60 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right scale-50 opacity-0 pointer-events-none translate-y-4 [.is-visible.category-active_&]:scale-100 [.is-visible.category-active_&]:opacity-100 [.is-visible.category-active_&]:pointer-events-auto [.is-visible.category-active_&]:translate-y-0 z-[var(--momo-z-fab)]"
+      class="fab-panel lg:hidden absolute right-0 w-60 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right scale-50 opacity-0 pointer-events-none translate-y-4 [.is-visible.category-active_&]:scale-100 [.is-visible.category-active_&]:opacity-100 [.is-visible.category-active_&]:pointer-events-auto [.is-visible.category-active_&]:translate-y-0 z-[var(--momo-z-fab)]"
     >
       <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
         <span>{t("category")}</span>
@@ -193,7 +194,7 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
       aria-label={t("readingPrefs.title")}
       aria-hidden="true"
       inert
-      class="absolute bottom-25 right-0 lg:bottom-0 lg:left-14 w-64 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right lg:origin-bottom-left scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:-translate-x-4 [.is-visible.reading-active_&]:scale-100 [.is-visible.reading-active_&]:opacity-100 [.is-visible.reading-active_&]:pointer-events-auto [.is-visible.reading-active_&]:translate-y-0 [.is-visible.reading-active_&]:translate-x-0 z-[var(--momo-z-fab)]"
+      class="fab-panel absolute right-0 lg:bottom-0 lg:right-14 w-72 max-h-[60vh] flex flex-col bg-[var(--bg-color)]/95 backdrop-blur-[var(--momo-glass-blur)] border border-[var(--border-color)] rounded-[var(--momo-radius-xl)] shadow-[var(--momo-shadow-xl)] transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom-right scale-50 opacity-0 pointer-events-none translate-y-4 lg:translate-y-0 lg:translate-x-4 [.is-visible.reading-active_&]:scale-100 [.is-visible.reading-active_&]:opacity-100 [.is-visible.reading-active_&]:pointer-events-auto [.is-visible.reading-active_&]:translate-y-0 [.is-visible.reading-active_&]:translate-x-0 z-[var(--momo-z-fab)]"
     >
       <div class="px-4 py-3 border-b border-[var(--text-color)]/10 font-bold text-sm text-[var(--text-color)] flex justify-between items-center bg-[var(--button-hover-color)] rounded-t-2xl">
         <span>{t("readingPrefs.title")}</span>
@@ -201,37 +202,92 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
           <Icon name="fa6-solid:xmark" class="text-sm text-[var(--text-color)]" />
         </button>
       </div>
-      <div class="overflow-y-auto p-3 overscroll-contain flex-1 space-y-4 scrollbar-thin scrollbar-thumb-[var(--text-color)]/20 scrollbar-track-transparent">
-        <div>
-          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.size")}</p>
-          <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.size")}>
-            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="sm" aria-pressed="false">{t("readingPrefs.sizeSmall")}</button>
-            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="md" aria-pressed="false">{t("readingPrefs.sizeMedium")}</button>
-            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="lg" aria-pressed="false">{t("readingPrefs.sizeLarge")}</button>
-            <button type="button" class="momo-chip" data-reading-option="size" data-reading-value="xl" aria-pressed="false">{t("readingPrefs.sizeExtraLarge")}</button>
+      <div class="overflow-y-auto px-4 pb-3 overscroll-contain flex-1 scrollbar-thin scrollbar-thumb-[var(--text-color)]/20 scrollbar-track-transparent">
+        <div class="reading-row">
+          <span class="reading-label">{t("readingPrefs.size")}</span>
+          <div class="reading-stepper" role="group" aria-label={t("readingPrefs.size")}>
+            <button type="button" class="reading-step" data-reading-step="size" data-reading-direction="-1" aria-label={t("readingPrefs.decrease", { name: t("readingPrefs.size") })}>
+              <Icon name="fa6-solid:minus" class="text-[10px]" />
+            </button>
+            <label class="reading-value reading-value--unit">
+              <span class="sr-only">{t("readingPrefs.size")}</span>
+              <input
+                type="number"
+                inputmode="decimal"
+                step="any"
+                min={READING_RANGES.size.min}
+                max={READING_RANGES.size.max}
+                class="reading-input"
+                data-reading-input="size"
+                value={DEFAULT_READING_PREFS.size}
+                autocomplete="off"
+              />
+              <span class="reading-unit" aria-hidden="true">px</span>
+            </label>
+            <button type="button" class="reading-step" data-reading-step="size" data-reading-direction="1" aria-label={t("readingPrefs.increase", { name: t("readingPrefs.size") })}>
+              <Icon name="fa6-solid:plus" class="text-[10px]" />
+            </button>
           </div>
         </div>
-        <div>
-          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.leading")}</p>
-          <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.leading")}>
-            <button type="button" class="momo-chip" data-reading-option="leading" data-reading-value="compact" aria-pressed="false">{t("readingPrefs.leadingCompact")}</button>
-            <button type="button" class="momo-chip" data-reading-option="leading" data-reading-value="standard" aria-pressed="false">{t("readingPrefs.leadingStandard")}</button>
-            <button type="button" class="momo-chip" data-reading-option="leading" data-reading-value="relaxed" aria-pressed="false">{t("readingPrefs.leadingRelaxed")}</button>
+        <div class="reading-row">
+          <span class="reading-label">{t("readingPrefs.leading")}</span>
+          <div class="reading-stepper" role="group" aria-label={t("readingPrefs.leading")}>
+            <button type="button" class="reading-step" data-reading-step="leading" data-reading-direction="-1" aria-label={t("readingPrefs.decrease", { name: t("readingPrefs.leading") })}>
+              <Icon name="fa6-solid:minus" class="text-[10px]" />
+            </button>
+            <label class="reading-value">
+              <span class="sr-only">{t("readingPrefs.leading")}</span>
+              <input
+                type="number"
+                inputmode="decimal"
+                step="any"
+                min={READING_RANGES.leading.min}
+                max={READING_RANGES.leading.max}
+                class="reading-input"
+                data-reading-input="leading"
+                value={DEFAULT_READING_PREFS.leading}
+                autocomplete="off"
+              />
+            </label>
+            <button type="button" class="reading-step" data-reading-step="leading" data-reading-direction="1" aria-label={t("readingPrefs.increase", { name: t("readingPrefs.leading") })}>
+              <Icon name="fa6-solid:plus" class="text-[10px]" />
+            </button>
           </div>
         </div>
-        <div>
-          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.width")}</p>
-          <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.width")}>
-            <button type="button" class="momo-chip" data-reading-option="width" data-reading-value="narrow" aria-pressed="false">{t("readingPrefs.widthNarrow")}</button>
-            <button type="button" class="momo-chip" data-reading-option="width" data-reading-value="standard" aria-pressed="false">{t("readingPrefs.widthStandard")}</button>
-            <button type="button" class="momo-chip" data-reading-option="width" data-reading-value="wide" aria-pressed="false">{t("readingPrefs.widthWide")}</button>
+        <div class="reading-row">
+          <span class="reading-label">{t("readingPrefs.width")}</span>
+          <div class="reading-stepper" role="group" aria-label={t("readingPrefs.width")}>
+            <button type="button" class="reading-step" data-reading-step="width" data-reading-direction="-1" aria-label={t("readingPrefs.decrease", { name: t("readingPrefs.width") })}>
+              <Icon name="fa6-solid:minus" class="text-[10px]" />
+            </button>
+            <label class="reading-value reading-value--unit">
+              <span class="sr-only">{t("readingPrefs.width")}</span>
+              <input
+                type="number"
+                inputmode="decimal"
+                step="any"
+                min={READING_RANGES.width.min}
+                max={READING_RANGES.width.max}
+                class="reading-input"
+                data-reading-input="width"
+                placeholder={t("readingPrefs.auto")}
+                autocomplete="off"
+              />
+              <span class="reading-unit" aria-hidden="true">px</span>
+            </label>
+            <button type="button" class="reading-step" data-reading-step="width" data-reading-direction="1" aria-label={t("readingPrefs.increase", { name: t("readingPrefs.width") })}>
+              <Icon name="fa6-solid:plus" class="text-[10px]" />
+            </button>
           </div>
         </div>
-        <div>
-          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.codeWrapGroup")}</p>
-          <button type="button" class="momo-chip" data-reading-toggle="codeWrap" aria-pressed="false">{t("readingPrefs.codeWrap")}</button>
+        <div class="pt-3">
+          <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.otherGroup")}</p>
+          <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.otherGroup")}>
+            <button type="button" class="momo-chip" data-reading-toggle="codeWrap" aria-pressed="false">{t("readingPrefs.codeWrap")}</button>
+            <button type="button" class="momo-chip" data-reading-toggle="justify" aria-pressed="false">{t("readingPrefs.justify")}</button>
+          </div>
         </div>
-        <button type="button" class="momo-btn momo-btn--ghost momo-btn--sm w-full" data-reading-reset>{t("readingPrefs.reset")}</button>
+        <button type="button" class="momo-btn momo-btn--ghost momo-btn--sm w-full mt-3" data-reading-reset>{t("readingPrefs.reset")}</button>
       </div>
     </div>
   )}
@@ -245,11 +301,16 @@ import { collectHeadings, type CollectedHeading } from '@utils/page/headings';
 import type { TocTracker } from '@utils/page/tocTracker';
 import {
   DEFAULT_READING_PREFS,
+  READING_RANGES,
   applyReadingPrefs,
+  clampReadingValue,
   clearReadingPrefs,
   clearReadingPrefsAttrs,
+  getReadingNumericValue,
   readReadingPrefs,
   saveReadingPrefs,
+  stepReadingValue,
+  type ReadingNumericKey,
   type ReadingPrefs,
 } from '@utils/client/readingPrefs';
 
@@ -297,6 +358,25 @@ function initFabMenu() {
 
   const panelVisible = () => container.classList.contains('is-visible');
 
+  // 移动端浮窗底边贴住触发按钮底边（保留 4px 视觉间距），从按钮右下角放大展开。
+  // 用布局偏移量而非 getBoundingClientRect：不受 #menuItems 入场 translate 影响。
+  function positionPanel(trigger: HTMLElement | null, panel: HTMLElement | null) {
+    if (!trigger || !panel) return;
+    if (!window.matchMedia('(max-width: 1023.98px)').matches) {
+      panel.style.removeProperty('--fab-panel-bottom');
+      return;
+    }
+    const buttonBottom = (menuItems?.offsetTop ?? 0) + trigger.offsetTop + trigger.offsetHeight;
+    const bottom = Math.max(0, container.clientHeight - buttonBottom - 4);
+    panel.style.setProperty('--fab-panel-bottom', `${bottom}px`);
+  }
+
+  function repositionOpenPanels() {
+    if (isTocOpen) positionPanel(tocTrigger, tocPanel);
+    if (isCategoryOpen) positionPanel(categoryTrigger, categoryPanel);
+    if (isReadingOpen) positionPanel(readingTrigger, readingPanel);
+  }
+
   function restoreTrigger(targetTrigger: HTMLElement | null, panel: HTMLElement | null, restoreFocus: boolean) {
     if (!targetTrigger) return;
     if (restoreFocus || (panel?.contains(document.activeElement) && panelVisible())) {
@@ -313,6 +393,7 @@ function initFabMenu() {
       tocPanel.setAttribute('aria-hidden', String(!open));
     }
     if (open) {
+      positionPanel(tocTrigger, tocPanel);
       scrollPosOnTocOpen = window.scrollY || document.documentElement.scrollTop;
       requestAnimationFrame(() => closeToc?.focus());
     } else {
@@ -329,6 +410,7 @@ function initFabMenu() {
       categoryPanel.setAttribute('aria-hidden', String(!open));
     }
     if (open) {
+      positionPanel(categoryTrigger, categoryPanel);
       scrollPosOnCategoryOpen = window.scrollY || document.documentElement.scrollTop;
       requestAnimationFrame(() => closeCategory?.focus());
     } else {
@@ -345,6 +427,7 @@ function initFabMenu() {
       readingPanel.setAttribute('aria-hidden', String(!open));
     }
     if (open) {
+      positionPanel(readingTrigger, readingPanel);
       scrollPosOnReadingOpen = window.scrollY || document.documentElement.scrollTop;
       requestAnimationFrame(() => closeReading?.focus());
     } else {
@@ -448,6 +531,7 @@ function initFabMenu() {
   function handleResize() {
     measure();
     updateScroll(window.scrollY);
+    repositionOpenPanels();
   }
 
   trigger.onclick = (e) => {
@@ -516,35 +600,45 @@ function initFabMenu() {
     };
   }
 
-  // ---- 阅读偏好：面板按钮与 <html data-reading-*> 属性同步 ----
+  // ---- 阅读偏好：步进输入 / 开关与 <html> 行内变量、属性同步 ----
   let readingPrefs: ReadingPrefs = { ...DEFAULT_READING_PREFS };
-  const readingOptionButtons = readingPanel
-    ? Array.from(readingPanel.querySelectorAll<HTMLButtonElement>('[data-reading-option]'))
+  const readingInputs = readingPanel
+    ? Array.from(readingPanel.querySelectorAll<HTMLInputElement>('[data-reading-input]'))
     : [];
-  const readingToggle = readingPanel?.querySelector<HTMLButtonElement>('[data-reading-toggle="codeWrap"]') ?? null;
+  const readingStepButtons = readingPanel
+    ? Array.from(readingPanel.querySelectorAll<HTMLButtonElement>('[data-reading-step]'))
+    : [];
+  const readingToggles = readingPanel
+    ? Array.from(readingPanel.querySelectorAll<HTMLButtonElement>('[data-reading-toggle]'))
+    : [];
   const readingReset = readingPanel?.querySelector<HTMLButtonElement>('[data-reading-reset]') ?? null;
 
+  function readingInputKey(input: HTMLInputElement): ReadingNumericKey | null {
+    const key = input.dataset.readingInput;
+    return key === 'size' || key === 'leading' || key === 'width' ? key : null;
+  }
+
   function syncReadingPanel() {
-    for (const button of readingOptionButtons) {
-      const key = button.dataset.readingOption;
-      const value = button.dataset.readingValue;
-      if (!key || !value) continue;
-      const active = String(readingPrefs[key as 'size' | 'leading' | 'width']) === value;
-      button.classList.toggle('is-active', active);
-      button.setAttribute('aria-pressed', String(active));
+    for (const input of readingInputs) {
+      const key = readingInputKey(input);
+      if (!key) continue;
+      const value = readingPrefs[key];
+      input.value = value === null ? '' : String(value);
     }
-    if (readingToggle) {
-      const active = readingPrefs.codeWrap === true;
-      readingToggle.classList.toggle('is-active', active);
-      readingToggle.setAttribute('aria-pressed', String(active));
+    for (const toggle of readingToggles) {
+      const key = toggle.dataset.readingToggle;
+      if (key !== 'codeWrap' && key !== 'justify') continue;
+      const active = readingPrefs[key] === true;
+      toggle.classList.toggle('is-active', active);
+      toggle.setAttribute('aria-pressed', String(active));
     }
   }
 
-  function commitReadingPrefs(next: ReadingPrefs) {
+  function commitReadingPrefs(next: ReadingPrefs, sync = true) {
     readingPrefs = next;
     saveReadingPrefs(readingPrefs);
     applyReadingPrefs(readingPrefs);
-    syncReadingPanel();
+    if (sync) syncReadingPanel();
   }
 
   if (readingPanel) {
@@ -553,20 +647,70 @@ function initFabMenu() {
     applyReadingPrefs(readingPrefs);
     syncReadingPanel();
 
-    for (const button of readingOptionButtons) {
-      button.onclick = (e) => {
-        e.stopPropagation();
-        const key = button.dataset.readingOption;
-        const value = button.dataset.readingValue;
-        if (!key || !value) return;
-        commitReadingPrefs({ ...readingPrefs, [key]: value } as ReadingPrefs);
+    for (const input of readingInputs) {
+      const key = readingInputKey(input);
+      if (!key) continue;
+
+      // 输入过程中即时生效；范围外的中间状态先不动，失焦 / 回车时统一夹取并格式化
+      input.oninput = () => {
+        const raw = input.value.trim();
+        if (raw === '') {
+          if (key === 'width' && readingPrefs.width !== null) {
+            commitReadingPrefs({ ...readingPrefs, width: null }, false);
+          }
+          return;
+        }
+        const parsed = Number(raw);
+        const range = READING_RANGES[key];
+        if (!Number.isFinite(parsed) || parsed < range.min || parsed > range.max) return;
+        const normalized = clampReadingValue(key, parsed);
+        if (normalized !== parsed || readingPrefs[key] === normalized) return;
+        commitReadingPrefs({ ...readingPrefs, [key]: normalized } as ReadingPrefs, false);
+      };
+
+      input.onchange = () => {
+        const raw = input.value.trim();
+        const parsed = raw === '' ? NaN : Number(raw);
+        if (!Number.isFinite(parsed)) {
+          if (key === 'width') {
+            commitReadingPrefs({ ...readingPrefs, width: null });
+          } else {
+            syncReadingPanel();
+          }
+          return;
+        }
+        commitReadingPrefs({ ...readingPrefs, [key]: clampReadingValue(key, parsed) } as ReadingPrefs);
+      };
+
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          input.blur();
+        } else if (e.key === 'Escape') {
+          e.stopPropagation();
+          syncReadingPanel();
+          input.blur();
+        }
       };
     }
 
-    if (readingToggle) {
-      readingToggle.onclick = (e) => {
+    for (const button of readingStepButtons) {
+      button.onclick = (e) => {
         e.stopPropagation();
-        commitReadingPrefs({ ...readingPrefs, codeWrap: !readingPrefs.codeWrap });
+        const key = button.dataset.readingStep;
+        if (key !== 'size' && key !== 'leading' && key !== 'width') return;
+        const direction: 1 | -1 = button.dataset.readingDirection === '1' ? 1 : -1;
+        const next = stepReadingValue(key, getReadingNumericValue(readingPrefs, key), direction);
+        commitReadingPrefs({ ...readingPrefs, [key]: next } as ReadingPrefs);
+      };
+    }
+
+    for (const toggle of readingToggles) {
+      toggle.onclick = (e) => {
+        e.stopPropagation();
+        const key = toggle.dataset.readingToggle;
+        if (key !== 'codeWrap' && key !== 'justify') return;
+        commitReadingPrefs({ ...readingPrefs, [key]: !readingPrefs[key] });
       };
     }
 
@@ -681,6 +825,8 @@ function initFabMenu() {
 
     // 目录条目就绪后才按需加载定位器；已有实例则只重新测量
     syncTocTracker();
+    // 私密文章解锁后菜单项可能增减，已打开的浮窗需要跟随按钮位置重新锚定
+    repositionOpenPanels();
   }
 
   // 私密文章解锁后正文才注入：目录按新 DOM 重建
@@ -802,6 +948,13 @@ registerPageInit(initFabMenu);
     display: none;
   }
 
+  /* 移动端浮窗：由脚本按触发按钮写入 --fab-panel-bottom；缺省回退到原槽位，桌面端仍用 lg:* 定位 */
+  @media (max-width: 1023.98px) {
+    #fabMenu .fab-panel {
+      bottom: var(--fab-panel-bottom, 6.25rem);
+    }
+  }
+
   /* 菜单项：淡入沿用 #menuItems 的 300ms ease-out，按压缩放保持 200ms + 默认缓动。
      ⚠️ 弹入 / 弹出由 #menuItems 的 transition 驱动（过渡 translate），这里只负责 opacity 与 scale。 */
   #fabMenu .fab-item {
@@ -848,6 +1001,120 @@ registerPageInit(initFabMenu);
   #tocPanel .toc-link.is-active:active {
     background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color)) !important;
     color: var(--link-color) !important;
+  }
+
+  /* 阅读设置：数值步进行（左侧标签，右侧 − 数值单位 +） */
+  #readingPanel .reading-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--momo-space-3);
+    padding: var(--momo-space-3) 0;
+  }
+
+  #readingPanel .reading-row + .reading-row {
+    border-top: 1px solid color-mix(in srgb, var(--text-color) 10%, transparent);
+  }
+
+  #readingPanel .reading-label {
+    flex-shrink: 0;
+    font-size: var(--momo-font-size-md);
+    color: var(--text-color);
+  }
+
+  #readingPanel .reading-stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--momo-space-1);
+  }
+
+  #readingPanel .reading-step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: var(--momo-radius-pill);
+    color: var(--text-color-70);
+    cursor: pointer;
+    transition:
+      color var(--momo-t-fast) var(--momo-ease-out),
+      background-color var(--momo-t-fast) var(--momo-ease-out);
+  }
+
+  #readingPanel .reading-step:hover {
+    background-color: var(--button-hover-color);
+    color: var(--text-color);
+  }
+
+  #readingPanel .reading-step:active {
+    background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+    transition-duration: var(--momo-t-press);
+  }
+
+  #readingPanel .reading-value {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 5.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--momo-radius-md);
+    background-color: transparent;
+    cursor: text;
+    transition: border-color var(--momo-t-fast) var(--momo-ease-out);
+  }
+
+  #readingPanel .reading-value:hover {
+    border-color: var(--border-color-strong);
+  }
+
+  #readingPanel .reading-value:focus-within {
+    border-color: var(--link-color);
+  }
+
+  #readingPanel .reading-input {
+    width: 100%;
+    height: 100%;
+    padding: 0 var(--momo-space-2);
+    border: 0;
+    background-color: transparent;
+    color: var(--text-color);
+    font: inherit;
+    font-size: var(--momo-font-size-sm);
+    font-weight: var(--momo-font-weight-medium);
+    text-align: center;
+    outline: none;
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  #readingPanel .reading-input:focus-visible {
+    outline: none;
+  }
+
+  #readingPanel .reading-input::-webkit-outer-spin-button,
+  #readingPanel .reading-input::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+  }
+
+  #readingPanel .reading-input::placeholder {
+    color: var(--text-color-30);
+    font-weight: var(--momo-font-weight-regular);
+  }
+
+  #readingPanel .reading-value--unit .reading-input {
+    padding-right: 1.5rem;
+    padding-left: var(--momo-space-1);
+  }
+
+  #readingPanel .reading-unit {
+    position: absolute;
+    right: var(--momo-space-2);
+    color: var(--text-color-70);
+    font-size: var(--momo-font-size-xs);
+    pointer-events: none;
   }
 
   #progress-circle {

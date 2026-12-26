@@ -1,47 +1,107 @@
 /**
- * 阅读偏好（字号 / 行高 / 正文宽度 / 代码块换行）。
+ * 阅读偏好（字号 / 行高 / 正文宽度 / 代码块换行 / 两端对齐）。
  *
- * 偏好写在 localStorage，通过 <html data-reading-*> 属性驱动 CSS；
- * 首屏由 Layout 的内联脚本尽早恢复，避免刷新时先闪默认样式。
+ * 偏好写在 localStorage，首屏由 Layout 的内联脚本还原为 <html> 的行内 CSS 变量
+ * （--momo-reading-font-size / --momo-reading-line-height / --momo-reading-width）
+ * 与 data-reading-* 属性；数值字段都带范围与步进，非法值逐项回退默认值。
  * 本模块顶层不访问 window / document，构建期与 Node 单测都能直接 import。
  */
 
 export const READING_PREFS_KEY = 'momo:reading-prefs';
 
-export const READING_SIZE_OPTIONS = ['sm', 'md', 'lg', 'xl'] as const;
-export const READING_LEADING_OPTIONS = ['compact', 'standard', 'relaxed'] as const;
-export const READING_WIDTH_OPTIONS = ['narrow', 'standard', 'wide'] as const;
+/** 行宽为自动时的基准宽度，与 variables.css 的 --momo-reading-width 默认值一致 */
+export const DEFAULT_READING_WIDTH = 776;
 
-export type ReadingSize = (typeof READING_SIZE_OPTIONS)[number];
-export type ReadingLeading = (typeof READING_LEADING_OPTIONS)[number];
-export type ReadingWidth = (typeof READING_WIDTH_OPTIONS)[number];
+export const READING_RANGES = {
+  size: { min: 12, max: 24, step: 1, precision: 0 },
+  leading: { min: 1.4, max: 2.4, step: 0.1, precision: 2 },
+  width: { min: 480, max: 1000, step: 20, precision: 0 },
+} as const;
+
+export type ReadingNumericKey = keyof typeof READING_RANGES;
+
+/** 旧版档位值与数值的对应关系，读取旧缓存时自动迁移 */
+export const LEGACY_READING_SIZE = { sm: 15, md: 16, lg: 18, xl: 20 } as const;
+export const LEGACY_READING_LEADING = { compact: 1.6, standard: 1.75, relaxed: 1.9 } as const;
+export const LEGACY_READING_WIDTH = { narrow: 640, standard: null, wide: 900 } as const;
 
 export interface ReadingPrefs {
-  size: ReadingSize;
-  leading: ReadingLeading;
-  width: ReadingWidth;
+  /** 正文字号，单位 px */
+  size: number;
+  /** 行高倍数，无单位 */
+  leading: number;
+  /** 文章页正文宽度，单位 px；null 表示自动（沿用默认布局宽度） */
+  width: number | null;
   codeWrap: boolean;
+  justify: boolean;
 }
 
 export const DEFAULT_READING_PREFS: ReadingPrefs = {
-  size: 'md',
-  leading: 'standard',
-  width: 'standard',
+  size: 16,
+  leading: 1.75,
+  width: null,
   codeWrap: false,
+  justify: false,
 };
 
 export const READING_ATTRS = {
-  size: 'data-reading-size',
-  leading: 'data-reading-leading',
-  width: 'data-reading-width',
   codeWrap: 'data-reading-code-wrap',
+  justify: 'data-reading-justify',
 } as const;
 
-function pickOption<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
-  return typeof value === 'string' && (options as readonly string[]).includes(value) ? (value as T) : fallback;
+export const READING_STYLE_VARS = {
+  size: '--momo-reading-font-size',
+  leading: '--momo-reading-line-height',
+  width: '--momo-reading-width',
+} as const;
+
+function roundTo(value: number, precision: number): number {
+  const factor = 10 ** precision;
+  return Math.round(value * factor) / factor;
 }
 
-/** 解析 localStorage 里的 JSON；非法字段逐项退回默认值 */
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function hasOwn(record: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+
+function legacyValue<T>(raw: unknown, map: Record<string, T>): T | undefined {
+  return typeof raw === 'string' && hasOwn(map, raw) ? map[raw] : undefined;
+}
+
+/** 把数值夹到范围内并按字段精度取整 */
+export function clampReadingValue(key: ReadingNumericKey, value: number): number {
+  const range = READING_RANGES[key];
+  const clamped = Math.min(range.max, Math.max(range.min, value));
+  return roundTo(clamped, range.precision);
+}
+
+/** 按步进取下一个 / 上一个对齐值；不要求在步进网格上的初始值（如 1.75）先对齐再移动 */
+export function stepReadingValue(key: ReadingNumericKey, value: number, direction: 1 | -1): number {
+  const range = READING_RANGES[key];
+  const stepsFromMin = (value - range.min) / range.step;
+  const eps = 1e-9;
+  const index = direction > 0
+    ? Math.floor(stepsFromMin + eps) + 1
+    : Math.ceil(stepsFromMin - eps) - 1;
+  return clampReadingValue(key, range.min + index * range.step);
+}
+
+/** 面板 / 步进使用的当前数值：行宽为自动时以默认宽度为起点 */
+export function getReadingNumericValue(prefs: ReadingPrefs, key: ReadingNumericKey): number {
+  if (key === 'width') return prefs.width ?? DEFAULT_READING_WIDTH;
+  return prefs[key];
+}
+
+/** 解析 localStorage 里的 JSON；数值越界时夹到范围内，旧版档位字符串自动映射，非法字段逐项回退默认值 */
 export function parseReadingPrefs(raw: string | null | undefined): ReadingPrefs {
   const fallback = { ...DEFAULT_READING_PREFS };
   if (!raw) return fallback;
@@ -49,11 +109,42 @@ export function parseReadingPrefs(raw: string | null | undefined): ReadingPrefs 
     const value = JSON.parse(raw) as unknown;
     if (!value || typeof value !== 'object') return fallback;
     const record = value as Record<string, unknown>;
+
+    let size = fallback.size;
+    const legacySize = legacyValue(record.size, LEGACY_READING_SIZE);
+    if (legacySize !== undefined) {
+      size = legacySize;
+    } else {
+      const parsed = toFiniteNumber(record.size);
+      if (parsed !== null) size = clampReadingValue('size', parsed);
+    }
+
+    let leading = fallback.leading;
+    const legacyLeading = legacyValue(record.leading, LEGACY_READING_LEADING);
+    if (legacyLeading !== undefined) {
+      leading = legacyLeading;
+    } else {
+      const parsed = toFiniteNumber(record.leading);
+      if (parsed !== null) leading = clampReadingValue('leading', parsed);
+    }
+
+    let width = fallback.width;
+    const legacyWidth = legacyValue(record.width, LEGACY_READING_WIDTH);
+    if (legacyWidth !== undefined) {
+      width = legacyWidth;
+    } else if (record.width === null || record.width === undefined || record.width === '' || record.width === 'auto') {
+      width = null;
+    } else {
+      const parsed = toFiniteNumber(record.width);
+      if (parsed !== null) width = clampReadingValue('width', parsed);
+    }
+
     return {
-      size: pickOption(record.size, READING_SIZE_OPTIONS, fallback.size),
-      leading: pickOption(record.leading, READING_LEADING_OPTIONS, fallback.leading),
-      width: pickOption(record.width, READING_WIDTH_OPTIONS, fallback.width),
+      size,
+      leading,
+      width,
       codeWrap: record.codeWrap === true,
+      justify: record.justify === true,
     };
   } catch {
     return fallback;
@@ -62,10 +153,11 @@ export function parseReadingPrefs(raw: string | null | undefined): ReadingPrefs 
 
 export function serializeReadingPrefs(prefs: ReadingPrefs): string {
   return JSON.stringify({
-    size: prefs.size,
-    leading: prefs.leading,
-    width: prefs.width,
+    size: clampReadingValue('size', prefs.size),
+    leading: clampReadingValue('leading', prefs.leading),
+    width: prefs.width === null ? null : clampReadingValue('width', prefs.width),
     codeWrap: prefs.codeWrap === true,
+    justify: prefs.justify === true,
   });
 }
 
@@ -110,59 +202,78 @@ export function isDefaultReadingPrefs(prefs: ReadingPrefs): boolean {
     prefs.size === DEFAULT_READING_PREFS.size &&
     prefs.leading === DEFAULT_READING_PREFS.leading &&
     prefs.width === DEFAULT_READING_PREFS.width &&
-    prefs.codeWrap === DEFAULT_READING_PREFS.codeWrap
+    prefs.codeWrap === DEFAULT_READING_PREFS.codeWrap &&
+    prefs.justify === DEFAULT_READING_PREFS.justify
   );
 }
 
+type StyleTarget = Pick<CSSStyleDeclaration, 'setProperty' | 'removeProperty'>;
 type AttrTarget = Pick<HTMLElement, 'setAttribute' | 'removeAttribute'>;
+export type ReadingRoot = AttrTarget & { style: StyleTarget };
 
 export function applyReadingPrefs(
   prefs: ReadingPrefs,
-  root: AttrTarget = document.documentElement,
+  root: ReadingRoot = document.documentElement,
 ): void {
-  root.setAttribute(READING_ATTRS.size, prefs.size);
-  root.setAttribute(READING_ATTRS.leading, prefs.leading);
-  root.setAttribute(READING_ATTRS.width, prefs.width);
+  const size = clampReadingValue('size', prefs.size);
+  const leading = clampReadingValue('leading', prefs.leading);
+  const width = prefs.width === null ? null : clampReadingValue('width', prefs.width);
+  root.style.setProperty(READING_STYLE_VARS.size, `${size}px`);
+  root.style.setProperty(READING_STYLE_VARS.leading, String(leading));
+  if (width === null) {
+    root.style.removeProperty(READING_STYLE_VARS.width);
+  } else {
+    root.style.setProperty(READING_STYLE_VARS.width, `${width}px`);
+  }
   root.setAttribute(READING_ATTRS.codeWrap, prefs.codeWrap ? 'on' : 'off');
+  root.setAttribute(READING_ATTRS.justify, prefs.justify ? 'on' : 'off');
 }
 
-export function clearReadingPrefsAttrs(root: AttrTarget = document.documentElement): void {
-  root.removeAttribute(READING_ATTRS.size);
-  root.removeAttribute(READING_ATTRS.leading);
-  root.removeAttribute(READING_ATTRS.width);
+export function clearReadingPrefsAttrs(root: ReadingRoot = document.documentElement): void {
+  root.style.removeProperty(READING_STYLE_VARS.size);
+  root.style.removeProperty(READING_STYLE_VARS.leading);
+  root.style.removeProperty(READING_STYLE_VARS.width);
   root.removeAttribute(READING_ATTRS.codeWrap);
+  root.removeAttribute(READING_ATTRS.justify);
 }
 
 /**
- * 生成首屏内联脚本：构建期把 key / 允许的档位写进去，页面 <head> 里立刻执行，
- * 避免刷新时先按默认字号渲染一帧再跳变。
+ * 生成首屏内联脚本：构建期把 key / 范围 / 旧档位映射写进去，页面 <head> 里立刻执行，
+ * 脚本里的解析逻辑与 parseReadingPrefs 保持一致，避免刷新时先按默认字号渲染一帧再跳变。
  */
 export function buildReadingBootScript(): string {
-  const options = JSON.stringify({
-    size: READING_SIZE_OPTIONS,
-    leading: READING_LEADING_OPTIONS,
-    width: READING_WIDTH_OPTIONS,
+  const config = JSON.stringify({
+    key: READING_PREFS_KEY,
+    defaults: DEFAULT_READING_PREFS,
+    ranges: READING_RANGES,
+    legacy: {
+      size: LEGACY_READING_SIZE,
+      leading: LEGACY_READING_LEADING,
+      width: LEGACY_READING_WIDTH,
+    },
+    attrs: READING_ATTRS,
+    vars: READING_STYLE_VARS,
   });
-  const defaults = JSON.stringify(DEFAULT_READING_PREFS);
-  const attrs = JSON.stringify(READING_ATTRS);
   return (
     '(function(){try{' +
-    'var raw=localStorage.getItem(' +
-    JSON.stringify(READING_PREFS_KEY) +
-    ');if(!raw)return;' +
-    'var p=JSON.parse(raw)||{};' +
-    'var o=' +
-    options +
-    ';var d=' +
-    defaults +
-    ';var a=' +
-    attrs +
-    ';var r=document.documentElement;' +
-    'function pick(v,l,f){return l.indexOf(v)>=0?v:f}' +
-    'r.setAttribute(a.size,pick(p.size,o.size,d.size));' +
-    'r.setAttribute(a.leading,pick(p.leading,o.leading,d.leading));' +
-    'r.setAttribute(a.width,pick(p.width,o.width,d.width));' +
-    "r.setAttribute(a.codeWrap,p.codeWrap===true?'on':'off');" +
+    'var c=' + config + ';' +
+    'var raw=localStorage.getItem(c.key);if(!raw)return;' +
+    'var src=JSON.parse(raw)||{};' +
+    'var d=c.defaults;' +
+    'var own=function(o,k){return Object.prototype.hasOwnProperty.call(o,k)};' +
+    'var round=function(n,p){var f=Math.pow(10,p);return Math.round(n*f)/f};' +
+    'var clamp=function(k,n){var r=c.ranges[k];return round(Math.min(r.max,Math.max(r.min,n)),r.precision)};' +
+    'var num=function(k,v){if(typeof v==="number"){return isFinite(v)?clamp(k,v):d[k]}if(typeof v==="string"&&v.trim()!==""){var n=Number(v);if(isFinite(n))return clamp(k,n)}return d[k]};' +
+    'var legacy=function(v,map){return typeof v==="string"&&own(map,v)?map[v]:undefined};' +
+    'var s0=legacy(src.size,c.legacy.size),s=s0===undefined?num("size",src.size):s0;' +
+    'var l0=legacy(src.leading,c.legacy.leading),l=l0===undefined?num("leading",src.leading):l0;' +
+    'var w0=legacy(src.width,c.legacy.width),w=w0===undefined?num("width",src.width):w0;' +
+    'var el=document.documentElement,st=el.style;' +
+    'st.setProperty(c.vars.size,s+"px");' +
+    'st.setProperty(c.vars.leading,String(l));' +
+    'if(w==null){st.removeProperty(c.vars.width)}else{st.setProperty(c.vars.width,w+"px")}' +
+    'el.setAttribute(c.attrs.codeWrap,src.codeWrap===true?"on":"off");' +
+    'el.setAttribute(c.attrs.justify,src.justify===true?"on":"off");' +
     '}catch(e){}})();'
   );
 }

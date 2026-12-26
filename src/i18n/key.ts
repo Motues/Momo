@@ -71,20 +71,14 @@ export interface Translation {
     readingPrefs: {
         title: string;
         size: string;
-        sizeSmall: string;
-        sizeMedium: string;
-        sizeLarge: string;
-        sizeExtraLarge: string;
         leading: string;
-        leadingCompact: string;
-        leadingStandard: string;
-        leadingRelaxed: string;
         width: string;
-        widthNarrow: string;
-        widthStandard: string;
-        widthWide: string;
-        codeWrapGroup: string;
+        auto: string;
+        decrease: string;
+        increase: string;
+        otherGroup: string;
         codeWrap: string;
+        justify: string;
         reset: string;
     },
     externalLink: {

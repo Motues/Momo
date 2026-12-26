@@ -40,7 +40,7 @@ export const siteConfig: SiteConfig = {
         enable: false // Show 3 related posts as a list at the bottom of each article
     },
     readingPrefs: {
-        enable: false // Show the reading preferences panel in the floating menu
+        enable: true // Show the reading preferences panel in the floating menu
     },
     externalLink: {
         // Show a confirmation dialog before leaving the site through an external link.

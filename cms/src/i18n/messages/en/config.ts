@@ -81,7 +81,7 @@ const en: Record<keyof typeof zh, string> = {
   'config.pageRelatedPostsLabel': 'Related posts',
   'config.pageRelatedPostsHint': 'List 3 same-language related posts at the bottom of posts (drafts and private posts excluded); off by default',
   'config.pageReadingPrefsLabel': 'Reading preferences panel',
-  'config.pageReadingPrefsHint': 'Show reading settings (font size / line height / text width / code wrapping) in the floating menu; off by default',
+  'config.pageReadingPrefsHint': 'Show reading settings (font size / line spacing / line width / justify / code wrap) in the floating menu; off by default',
 
   'config.externalSectionTitle': 'External link notice',
   'config.externalSectionDesc': 'Show a "Continue / Stay" confirmation before following external links',

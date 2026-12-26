@@ -32,7 +32,7 @@
 * `relatedPosts`
     * `enable`: List 3 related posts at the bottom of each post, **off by default**; ranks same-language posts by shared category and title / description words, always excludes drafts, private posts and the current post, and fills the remaining slots with the most recent posts
 * `readingPrefs`
-    * `enable`: Show the "Reading settings" panel in the floating menu, **off by default**; adjusts body font size, line height, article text width and code-block wrapping; preferences are stored in localStorage and restored before first paint by an inline script
+    * `enable`: Show the "Reading settings" panel in the floating menu, **off by default**; adjust body font size (12–24px), line spacing (1.4–2.4) and article text width (480–1000px, empty for auto) with ± steps or direct input, and toggle justified text and code-block wrapping; preferences are stored in localStorage and restored before first paint by an inline script
 * `externalLink`
     * `enable`: Ask for confirmation before following a link to another site ("Continue" / "Stay here", enabled by default); subdomains of the same root domain (e.g. `www.example.com` for `example.com`) are not treated as external, and middle-click / Ctrl-click, `download` links and `mailto:` / `tel:` are never intercepted
 * `comments`

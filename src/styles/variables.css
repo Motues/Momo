@@ -108,9 +108,10 @@
   /* 展示级：只给规范页 hero 这类整页大标题。值是 clamp，不是单一字号 */
   --momo-font-size-display: clamp(2.25rem, 5vw, 3.5rem);
 
-  /* 阅读偏好（见 <html data-reading-*> 规则）：默认值与正文现状一致 */
+  /* 阅读偏好（见下方规则与 <html> 行内自定义属性）：默认值与正文现状一致 */
   --momo-reading-font-size: 1rem;
   --momo-reading-line-height: 1.75;
+  --momo-reading-width: 776px;
 
   /* 字重 */
   --momo-font-weight-regular: 400;
@@ -274,42 +275,22 @@
 }
 
 /* ============================================================================
- * 阅读偏好：Layout 首屏内联脚本按 localStorage 把档位写到 <html data-reading-*>
- * 默认档位不写规则，直接沿用上面的 :root 值；只有非默认档位才覆盖变量
+ * 阅读偏好：Layout 首屏内联脚本按 localStorage 把数值写到 <html> 的行内自定义属性
+ * （--momo-reading-font-size / --momo-reading-line-height / --momo-reading-width）与
+ * data-reading-* 属性；未设置时沿用上面的 :root 默认值。
  * ========================================================================== */
 
-html[data-reading-size="sm"] {
-  --momo-reading-font-size: 0.9375rem;
-}
-
-html[data-reading-size="lg"] {
-  --momo-reading-font-size: 1.125rem;
-}
-
-html[data-reading-size="xl"] {
-  --momo-reading-font-size: 1.25rem;
-}
-
-html[data-reading-leading="compact"] {
-  --momo-reading-line-height: 1.6;
-}
-
-html[data-reading-leading="relaxed"] {
-  --momo-reading-line-height: 1.9;
-}
-
 /* 正文宽度只改文章页的布局变量（main.reading-page），首页卡片 / 封面保持默认宽度 */
-html[data-reading-width="narrow"] .reading-page {
-  --page-width: min(640px, 90vw);
+.reading-page {
+  --page-width: min(var(--momo-reading-width), 90vw);
   --toc-offset-left: calc(50vw + var(--page-width) / 2 + 3rem);
   --toc-width: calc((100vw - var(--page-width)) / 2 - 3rem);
   --category-width: min(calc((100vw - var(--page-width)) / 3), 200px);
 }
 
-html[data-reading-width="wide"] .reading-page {
-  /* 先保证侧边至少留出 12rem（3rem 间距 + 目录本身），视口不够宽时自动退回默认宽度 */
-  --page-width: max(min(776px, 90vw), min(900px, calc(100vw - 24rem)));
-  --toc-offset-left: calc(50vw + var(--page-width) / 2 + 3rem);
-  --toc-width: calc((100vw - var(--page-width)) / 2 - 3rem);
-  --category-width: min(calc((100vw - var(--page-width)) / 3), 200px);
+/* 宽屏下手动行宽给右侧留出悬浮按钮与目录的空间，避免把悬浮菜单挤出视口 */
+@media (min-width: 1024px) {
+  .reading-page {
+    --page-width: min(var(--momo-reading-width), 90vw, calc(100vw - 14rem));
+  }
 }

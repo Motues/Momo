@@ -13,6 +13,11 @@ html[data-reading-code-wrap="on"] .markdown-content .expressive-code pre code {
   word-break: break-word;
 }
 
+/* 阅读偏好：两端对齐只作用于正文段落 / 列表 / 引用，标题与图注等保持原样 */
+html[data-reading-justify="on"] .markdown-content :where(p, li, blockquote) {
+  text-align: justify;
+}
+
 .markdown-content > figure,
 .markdown-content > .image-collage,
 .markdown-content > pre,
