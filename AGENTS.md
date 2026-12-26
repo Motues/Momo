@@ -70,7 +70,7 @@ Plugins live in `src/plugins/`; **their order is defined by `markdown.processor`
 | ` ```js title="a.js" {3} ins={4} ` | Code block: `title` / line highlight / diff / line numbers / collapse / wrap |
 
 - The preview updates **incrementally** (new body HTML is patched into the live iframe document), so plugin output must be stable: components with random ids need a stable attribute on their root node (`data-repo` / `data-song-id`).
-- Preview styles come from the blog itself (`variables.css` + `markdown.css` + `music-player.css` + `mermaid-viewer.css` are inlined); `cms/server/prose.css` only holds the preview document's own layout and the drag styles.
+- Preview styles come from the blog itself (`variables.css` + `markdown.css` + `components.css` + `music-player.css` + `mermaid-viewer.css` are inlined); `cms/server/prose.css` only holds the preview document's own layout, the drag styles and equivalent responsive rules for footer components.
 
 ## Configuration & i18n
 

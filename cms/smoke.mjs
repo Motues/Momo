@@ -372,6 +372,42 @@ const bodyPreview = await waitFor(
 if (!bodyPreview) throw new Error('FAIL: 切回正文预览失败')
 console.log('PASS: 预览支持正文 / 完整文章切换')
 
+// ---------- 5.2 预览视口切换：桌面 / 手机 390px（只改显示宽度，不重发预览） ----------
+await sleep(120)
+const previewStage = document.getElementById('preview-stage')
+const previewDevice = document.getElementById('preview-device')
+const phoneViewBtn = app.querySelector('.preview-view-btn[data-view="phone"]')
+const desktopViewBtn = app.querySelector('.preview-view-btn[data-view="desktop"]')
+if (!previewStage || !previewDevice || !phoneViewBtn || !desktopViewBtn) {
+  throw new Error('FAIL: 预览栏缺少桌面 / 手机视口切换')
+}
+const srcdocBeforeView = frame.srcdoc
+phoneViewBtn.click()
+await sleep(60)
+if (!previewStage.classList.contains('is-phone')) throw new Error('FAIL: 手机视口未启用')
+if (previewDevice.style.width !== '390px') {
+  throw new Error('FAIL: 手机视口宽度应为 390px，实际 ' + JSON.stringify(previewDevice.style.width))
+}
+if (!previewDevice.style.transform.startsWith('scale(')) {
+  throw new Error('FAIL: 手机视口未按窗格缩放')
+}
+if (window.localStorage.getItem('cms-preview-view') !== 'phone') {
+  throw new Error('FAIL: 视口选择未写入 localStorage')
+}
+if (frame.srcdoc !== srcdocBeforeView) {
+  throw new Error('FAIL: 切换预览视口不应重新生成预览文档')
+}
+desktopViewBtn.click()
+await sleep(60)
+if (previewStage.classList.contains('is-phone')) throw new Error('FAIL: 切回桌面视口失败')
+if (previewDevice.style.transform || previewDevice.style.width) {
+  throw new Error('FAIL: 切回桌面视口后仍残留手机视口尺寸')
+}
+if (window.localStorage.getItem('cms-preview-view') !== 'desktop') {
+  throw new Error('FAIL: 桌面视口选择未写入 localStorage')
+}
+console.log('PASS: 预览支持桌面 / 手机 390px 视口切换')
+
 // ---------- 6. 保存 ----------
 const saveBtn = document.getElementById('btn-save')
 saveBtn.click()
@@ -1017,6 +1053,27 @@ if (!fullPreviewData.doc.includes('data-cms-preview-root')) {
 }
 if (fullPreviewData.style === preview.style) {
   throw new Error('FAIL: 正文与完整文章模式的 style 指纹应不同')
+}
+if (!fullPreviewData.doc.includes('.momo-card')) {
+  throw new Error('FAIL: 完整文章预览文档未内联博客 components.css')
+}
+// 页脚组件严格遵循 /api/config 里的当前快照
+const cfgRes = await fetch('/api/config')
+if (!cfgRes.ok) throw new Error('FAIL: 读取配置失败 (' + cfgRes.status + ')')
+const cfgValues = (await cfgRes.json()).values || {}
+const licenseEnabled = cfgValues.licenseConfig?.enable === true
+const footerHtml = fullPreviewData.html
+if (footerHtml.includes('data-cms-footer="license"') !== licenseEnabled) {
+  throw new Error('FAIL: 许可卡片显隐与 licenseConfig.enable 不一致')
+}
+const comments = cfgValues.siteConfig?.comments || {}
+const commentsEnabled =
+  comments.enable === true && (comments.platform === 'default' || comments.platform === 'twikoo')
+if (footerHtml.includes('data-cms-footer="comments"') !== commentsEnabled) {
+  throw new Error('FAIL: 评论区外壳显隐与 comments 配置不一致')
+}
+if (cfgValues.siteConfig?.relatedPosts?.enable !== true && footerHtml.includes('data-cms-footer="relatedPosts"')) {
+  throw new Error('FAIL: 相关文章关闭时预览仍渲染了相关文章')
 }
 console.log('PASS: 完整文章预览按博客文章页结构与样式渲染')
 

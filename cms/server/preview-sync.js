@@ -24,6 +24,20 @@
   var patchRoot = document.querySelector('[data-cms-preview-root]')
   var root = document.documentElement
 
+  // ---------------- 页脚组件里的链接 ----------------
+  // 博客文章页的上下篇 / 相关文章是站内相对链接，预览里点击不应让 iframe 离开当前文档；
+  // 许可卡片里的 http(s) 链接交给父窗口新标签打开（srcdoc 沙箱没有 allow-popups）。
+  document.addEventListener('click', function (event) {
+    var target = event.target
+    var link = target && target.closest ? target.closest('[data-cms-footer] a[href]') : null
+    if (!link) return
+    event.preventDefault()
+    var href = link.getAttribute('href') || ''
+    if (/^https?:\/\//i.test(href)) {
+      parent.postMessage({ type: 'cms-open-link', url: href }, '*')
+    }
+  }, true)
+
   // ---------------- 滚动同步 ----------------
   var lastRatio = -1
   var suppressUntil = 0

@@ -45,7 +45,11 @@ import { createOverlay } from '../media-shared'
 import { writeTextUndoable } from '../text-write'
 
 type PreviewMode = 'body' | 'full'
+type PreviewView = 'desktop' | 'phone'
 const PREVIEW_MODE_KEY = 'cms-preview-mode'
+const PREVIEW_VIEW_KEY = 'cms-preview-view'
+const PHONE_PREVIEW_WIDTH = 390
+const PREVIEW_STAGE_PADDING = 16
 
 interface EditorState {
   path: string
@@ -72,6 +76,8 @@ interface EditorState {
   previewDirty: boolean
   // 实时预览模式：正文 / 完整文章（标题、日期、封面等），选择记在 localStorage
   previewMode: PreviewMode
+  // 预览视口：桌面 / 手机（固定 390px CSS 视口，窗格放不下时整块缩放），只影响显示，不重新渲染正文
+  previewView: PreviewView
   // 提示块当前类型（工具栏「提示块」按钮用它插入，拆分的箭头换类型）
   noteType: string
   // 链接是否带 target="_blank"（拆分的箭头切换）
@@ -133,6 +139,7 @@ export async function renderEditor(root: HTMLElement, path: string) {
     previewHold: false,
     previewDirty: false,
     previewMode: readPreviewMode(),
+    previewView: readPreviewView(),
     noteType: 'note',
     linkBlank: false,
     imageLayout: 'auto',
@@ -955,14 +962,36 @@ function buildShell(root: HTMLElement, state: EditorState) {
               previewModeButton(state, 'body', t('editor.previewModeBody')),
               previewModeButton(state, 'full', t('editor.previewModeFull')),
             ]),
+            el('div', {
+              class: 'preview-views',
+              role: 'group',
+              'aria-label': t('editor.previewViewLabel'),
+            }, [
+              previewViewButton(
+                state,
+                'desktop',
+                t('editor.previewViewDesktop'),
+                t('editor.previewViewDesktopTip'),
+              ),
+              previewViewButton(
+                state,
+                'phone',
+                t('editor.previewViewPhone'),
+                t('editor.previewViewPhoneTip'),
+              ),
+            ]),
           ]),
         ]),
-        el('iframe', {
-          class: 'preview-frame',
-          id: 'preview-frame',
-          sandbox: 'allow-scripts',
-          title: t('editor.previewTitle'),
-        }),
+        el('div', { class: 'preview-stage', id: 'preview-stage' }, [
+          el('div', { class: 'preview-device', id: 'preview-device' }, [
+            el('iframe', {
+              class: 'preview-frame',
+              id: 'preview-frame',
+              sandbox: 'allow-scripts',
+              title: t('editor.previewTitle'),
+            }),
+          ]),
+        ]),
       ]),
     ]),
   ])
@@ -976,6 +1005,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
 
   const offScrollSync = setupScrollSync(state)
   const offPreviewTheme = setupPreviewTheme()
+  const offPreviewViewport = setupPreviewViewport(state)
+  const offPreviewLinks = setupPreviewLinks()
   const offImageReorder = setupImageReorder(state)
   const offTrap = setupInfoFocusTrap()
   const offPasteDrop = setupImagePasteDrop(state, root)
@@ -1052,6 +1083,8 @@ function buildShell(root: HTMLElement, state: EditorState) {
     infoDate = null
     offScrollSync()
     offPreviewTheme()
+    offPreviewViewport()
+    offPreviewLinks()
     offImageReorder()
     offTrap()
     offLocaleGuard()
@@ -1110,6 +1143,117 @@ function setPreviewMode(state: EditorState, mode: PreviewMode) {
     btn.setAttribute('aria-pressed', String(active))
   })
   schedulePreview(state, true)
+}
+
+// ---------------- 预览视口（桌面 / 手机 390px） ----------------
+
+function readPreviewView(): PreviewView {
+  try {
+    return localStorage.getItem(PREVIEW_VIEW_KEY) === 'phone' ? 'phone' : 'desktop'
+  } catch {
+    return 'desktop'
+  }
+}
+
+function previewViewButton(
+  state: EditorState,
+  view: PreviewView,
+  label: string,
+  tip: string,
+): HTMLButtonElement {
+  const active = state.previewView === view
+  return el('button', {
+    type: 'button',
+    class: 'preview-view-btn' + (active ? ' is-active' : ''),
+    'data-view': view,
+    'aria-pressed': String(active),
+    title: tip,
+    'aria-label': tip,
+    onclick: () => setPreviewView(state, view),
+  }, [label]) as HTMLButtonElement
+}
+
+function setPreviewView(state: EditorState, view: PreviewView) {
+  if (state.previewView === view) return
+  state.previewView = view
+  try {
+    localStorage.setItem(PREVIEW_VIEW_KEY, view)
+  } catch {
+    // 存不了就只在本次会话生效
+  }
+  document.querySelectorAll<HTMLButtonElement>('.preview-view-btn').forEach((btn) => {
+    const active = btn.dataset.view === view
+    btn.classList.toggle('is-active', active)
+    btn.setAttribute('aria-pressed', String(active))
+  })
+  // 只改 iframe 的显示宽度，让它按手机视口重新排版；不重新请求预览内容
+  layoutPreviewViewport(state)
+}
+
+// 手机模式保留 390px 的真实 CSS 视口：窗格不够宽时整体 scale，而不是把 iframe 压得更窄。
+// 这样文章里的 640 / 776 / 1024 媒体查询与真机一致，高度则随预览窗格缩放填满。
+function layoutPreviewViewport(state: EditorState) {
+  const stage = document.querySelector('#preview-stage') as HTMLElement | null
+  const device = document.querySelector('#preview-device') as HTMLElement | null
+  if (!stage || !device) return
+  const isPhone = state.previewView === 'phone'
+  stage.classList.toggle('is-phone', isPhone)
+  if (!isPhone) {
+    for (const key of ['width', 'height', 'left', 'top', 'transform', 'transform-origin']) {
+      device.style.removeProperty(key)
+    }
+    return
+  }
+  const pad = PREVIEW_STAGE_PADDING
+  const availableWidth = Math.max(0, stage.clientWidth - pad * 2)
+  const availableHeight = Math.max(0, stage.clientHeight - pad * 2)
+  const scale = Math.min(1, availableWidth / PHONE_PREVIEW_WIDTH)
+  const deviceHeight = scale > 0 ? availableHeight / scale : 0
+  const left = Math.max(0, (stage.clientWidth - PHONE_PREVIEW_WIDTH * scale) / 2)
+  device.style.width = `${PHONE_PREVIEW_WIDTH}px`
+  device.style.height = `${deviceHeight}px`
+  device.style.left = `${left}px`
+  device.style.top = `${pad}px`
+  device.style.transformOrigin = 'top left'
+  device.style.transform = `scale(${scale})`
+}
+
+function setupPreviewViewport(state: EditorState): () => void {
+  const stage = document.querySelector('#preview-stage')
+  if (!stage) return () => {}
+  let rafId = 0
+  const schedule = () => {
+    if (rafId) return
+    rafId = requestAnimationFrame(() => {
+      rafId = 0
+      layoutPreviewViewport(state)
+    })
+  }
+  const observer =
+    typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+  observer?.observe(stage)
+  window.addEventListener('resize', schedule)
+  layoutPreviewViewport(state)
+  return () => {
+    if (rafId) cancelAnimationFrame(rafId)
+    observer?.disconnect()
+    window.removeEventListener('resize', schedule)
+  }
+}
+
+// 预览页脚里的 http(s) 链接（如许可卡片）由父窗口在新标签打开；沙箱 iframe 自身不弹窗。
+function setupPreviewLinks(): () => void {
+  const frame = document.querySelector('#preview-frame') as HTMLIFrameElement | null
+  if (!frame) return () => {}
+  const onMessage = (e: MessageEvent) => {
+    if (e.source !== frame.contentWindow) return
+    const d = e.data as { type?: string; url?: string } | null
+    if (!d || d.type !== 'cms-open-link' || typeof d.url !== 'string') return
+    if (!/^https?:\/\//i.test(d.url)) return
+    window.open(d.url, '_blank', 'noopener,noreferrer')
+  }
+  window.addEventListener('message', onMessage)
+  return () => window.removeEventListener('message', onMessage)
 }
 
 // ---------------- 文章信息弹窗 ----------------

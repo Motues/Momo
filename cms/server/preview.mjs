@@ -19,10 +19,11 @@ import ts from 'typescript'
 
 import ecConfig, { ecThemeOptions } from '../../ec.config.mjs'
 import { formatFullDate } from '../../src/utils/content/time.ts'
-import { normalizeData, BLOG_DIR } from './store.mjs'
+import { normalizeData, scanArticles, BLOG_DIR } from './store.mjs'
 import { CONFIG_PATH, readConfig } from './config-file.mjs'
 import { MEMO_DIR } from './memos.mjs'
 import { createPreviewProcessor } from './preview-pipeline.mjs'
+import { renderPreviewArticleExtras } from './preview-article.mjs'
 
 // ---------- 代码高亮：Expressive Code（官方实现，与博客共用根目录 ec.config.mjs） ----------
 // 开关类配置（EC 开关与主题、图片拼图）取自 src/config.ts 的 siteConfig，按文件 mtime 缓存
@@ -165,7 +166,7 @@ function readingStats(content) {
   }
 }
 
-function renderFullArticle({ data, base, lang, content, bodyHtml, articleStyle }) {
+function renderFullArticle({ data, base, lang, content, bodyHtml, articleStyle, footerHtml }) {
   const isZh = lang.startsWith('zh')
   const labels = isZh ? ARTICLE_LABELS.zh : ARTICLE_LABELS.en
   const draftText = isZh ? DRAFT_TEXT.zh : DRAFT_TEXT.en
@@ -197,6 +198,7 @@ function renderFullArticle({ data, base, lang, content, bodyHtml, articleStyle }
     coverHtml +
     draftHtml +
     `<article class="markdown-content" style="${articleStyle}">${bodyHtml}</article>` +
+    (footerHtml || '') +
     '</div>'
   )
 }
@@ -333,6 +335,23 @@ preview.post('/', async (c) => {
   // CMS 界面语言（用于预览里的本地化文案，例如图片拖拽提示）
   const uiLang = typeof body.uiLang === 'string' ? body.uiLang.toLowerCase() : ''
 
+  // 完整文章模式：页脚的许可 / 上下篇 / 相关文章 / 评论区外壳按当前 config.ts 与真实文章数据组装。
+  // 正文模式不读取文章列表，保持编辑时的增量预览开销最小。
+  let footerHtml = ''
+  if (mode === 'full' && !isMemo) {
+    const [config, articles] = await Promise.all([
+      readConfig().catch(() => null),
+      scanArticles().catch(() => []),
+    ])
+    footerHtml = renderPreviewArticleExtras({
+      data,
+      base,
+      lang,
+      articles,
+      config: config?.values || {},
+    })
+  }
+
   let bodyHtml
   const imageGroups = []
   try {
@@ -364,12 +383,13 @@ preview.post('/', async (c) => {
   const articleStyle = escapeAttr(`--cms-drag-label: '${escapeCssString(dragLabel)}'`)
   const html =
     mode === 'full'
-      ? renderFullArticle({ data, base, lang, content, bodyHtml, articleStyle })
+      ? renderFullArticle({ data, base, lang, content, bodyHtml, articleStyle, footerHtml })
       : `<article class="markdown-content" style="${articleStyle}">${bodyHtml}</article>`
 
-  const [tokensCss, markdownCss, musicCss, viewerCss] = await Promise.all([
+  const [tokensCss, markdownCss, componentsCss, musicCss, viewerCss] = await Promise.all([
     readBlogStyle('variables.css'),
     readBlogStyle('markdown.css'),
+    readBlogStyle('components.css'),
     readBlogStyle('music-player.css'),
     readBlogStyle('mermaid-viewer.css'),
   ])
@@ -382,6 +402,7 @@ preview.post('/', async (c) => {
     .update(katexCss)
     .update(tokensCss)
     .update(markdownCss)
+    .update(componentsCss)
     .update(musicCss)
     .update(viewerCss)
     .update(proseCss)
@@ -403,7 +424,7 @@ preview.post('/', async (c) => {
       PREVIEW_THEME_SCRIPT +
       PREVIEW_FONT_LINKS +
       `<style>${katexCss}</style>` +
-      `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${musicCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
+      `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${componentsCss}\n${musicCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
       `<body><div data-cms-preview-root>${html}</div>` +
       // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
       `<script>${previewDragScript}</script>` +

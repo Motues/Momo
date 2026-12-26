@@ -33,6 +33,15 @@ body {
   margin: 0 auto;
 }
 
+/* 手机视口：与博客 --page-width（min(776px, 90vw)）一致，窄屏左右各留 5vw。
+   桌面预览仍保持 24px 内边距，避免 iframe 窗格本身较窄时版面过宽。 */
+@media (max-width: 776px) {
+  body {
+    padding-left: 5vw;
+    padding-right: 5vw;
+  }
+}
+
 /* ---------- 完整文章模式（full）：对齐博客文章页头部（见 [...id].astro） ---------- */
 .cms-article {
   max-width: 776px;
@@ -288,6 +297,372 @@ html.cms-dragging .markdown-content {
 
 @media (prefers-reduced-motion: reduce) {
   .markdown-content .image-collage[data-cms-gid] .collage-item {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+ * 完整文章页脚：许可卡片 / 上交篇导航 / 相关文章 / 评论区外壳
+ * 样式与 src/pages/[...locale]/blog/[...id].astro 的文章页尾部对齐。
+ * .momo-card / .momo-row 来自博客的 components.css（由 preview.mjs 内联）。
+ * ========================================================================== */
+
+.cms-license-card {
+  padding: var(--momo-space-5) var(--momo-space-6);
+}
+
+.cms-license-title,
+.cms-license-url,
+.cms-license-meta {
+  position: relative;
+  z-index: 1;
+}
+
+.cms-license-title {
+  font-weight: var(--momo-font-weight-bold);
+}
+
+.cms-license-url {
+  display: block;
+  min-width: 0;
+  padding: var(--momo-space-1) 0;
+  color: var(--text-color-70);
+  font-size: var(--momo-font-size-md);
+  font-weight: var(--momo-font-weight-bold);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  transition: color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.cms-license-url:hover,
+.cms-license-url:active {
+  color: var(--link-color);
+}
+
+.cms-license-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--momo-space-3) var(--momo-space-6);
+  margin-top: var(--momo-space-3);
+  font-size: var(--momo-font-size-md);
+}
+
+.cms-license-field {
+  min-width: 0;
+}
+
+.cms-license-label {
+  color: var(--text-color-70);
+}
+
+.cms-license-value {
+  color: var(--text-color);
+  font-weight: var(--momo-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.cms-license-value a,
+.cms-license-value span {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.cms-license-value a:hover,
+.cms-license-value a:active {
+  color: var(--link-color);
+}
+
+.cms-license-mark {
+  position: absolute;
+  top: 50%;
+  right: var(--momo-space-6);
+  width: 15rem;
+  height: 15rem;
+  color: var(--text-color);
+  opacity: 0.05;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.cms-blog-navi,
+.cms-related,
+.cms-comments {
+  margin-top: var(--momo-space-7);
+}
+
+.cms-blog-navi {
+  padding: var(--momo-space-4) 0;
+  border-top: 1px solid var(--button-border-color);
+  border-bottom: 1px solid var(--button-border-color);
+}
+
+.cms-blog-navi-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--momo-space-4);
+}
+
+.cms-blog-navi-cell {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cms-blog-navi-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--momo-space-1);
+  width: 100%;
+  padding: var(--momo-space-4);
+  border-radius: var(--momo-radius-md);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.cms-blog-navi-link:hover {
+  background-color: var(--button-hover-color);
+}
+
+.cms-blog-navi-link:active {
+  background-color: color-mix(in srgb, var(--button-hover-color) 94%, var(--text-color));
+  transition-duration: var(--momo-t-press);
+}
+
+.cms-blog-navi-next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.cms-blog-navi-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-color-70);
+  font-size: var(--momo-font-size-md);
+  transition: color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.cms-blog-navi-arrow {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  transition: transform var(--momo-t-base) var(--momo-ease-out);
+}
+
+.cms-blog-navi-link:hover .cms-blog-navi-label,
+.cms-blog-navi-link:active .cms-blog-navi-label {
+  color: var(--text-color);
+}
+
+.cms-blog-navi-prev:hover .cms-blog-navi-arrow {
+  transform: translateX(-4px);
+}
+
+.cms-blog-navi-next:hover .cms-blog-navi-arrow {
+  transform: translateX(4px);
+}
+
+.cms-blog-navi-title {
+  color: var(--text-color);
+  font-size: var(--momo-font-size-lg);
+  font-weight: var(--momo-font-weight-bold);
+  line-height: var(--momo-leading-normal);
+  overflow-wrap: anywhere;
+  transition: color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.cms-blog-navi-link:hover .cms-blog-navi-title,
+.cms-blog-navi-link:active .cms-blog-navi-title {
+  color: var(--link-color);
+}
+
+.cms-related {
+  max-width: 768px;
+  margin-right: auto;
+  margin-left: auto;
+  padding-bottom: var(--momo-space-4);
+  border-bottom: 1px solid var(--button-border-color);
+}
+
+.cms-footer-title {
+  margin: 0;
+  color: var(--text-color);
+  font-size: var(--momo-font-size-xl);
+  font-weight: var(--momo-font-weight-bold);
+  line-height: var(--momo-leading-normal);
+}
+
+.cms-related .cms-footer-title {
+  margin-bottom: var(--momo-space-3);
+}
+
+.cms-related-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--momo-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cms-related-link {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cms-related-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-color);
+  font-size: var(--momo-font-size-md);
+  overflow-wrap: anywhere;
+  transition: color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.cms-related-link:hover .cms-related-name,
+.cms-related-link:active .cms-related-name {
+  color: var(--link-color);
+}
+
+.cms-related-category {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--momo-space-1);
+  color: var(--text-color-70);
+  font-family: var(--momo-font-mono);
+  font-size: var(--momo-font-size-xs);
+  white-space: nowrap;
+}
+
+.cms-related-hash {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.cms-comments {
+  max-width: 768px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.cms-comments-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--momo-space-3);
+  margin-bottom: var(--momo-space-3);
+}
+
+.cms-comments-platform {
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-pill);
+  color: var(--text-color-70);
+  font-size: var(--momo-font-size-xs);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.cms-comments-shell {
+  padding: var(--momo-space-5) var(--momo-space-6);
+}
+
+.cms-comments-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--momo-space-3);
+  margin: 0;
+  color: var(--text-color-70);
+  font-size: var(--momo-font-size-md);
+  line-height: var(--momo-leading-relaxed);
+}
+
+.cms-comments-note-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.cms-comments-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--momo-space-4);
+  margin-top: var(--momo-space-5);
+  padding-top: var(--momo-space-4);
+  border-top: 1px solid var(--border-color);
+}
+
+.cms-comment-skeleton-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--momo-space-3);
+}
+
+.cms-comment-skeleton-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-color-hover);
+}
+
+.cms-comment-skeleton-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--momo-space-2);
+  padding-top: 4px;
+}
+
+.cms-comment-skeleton-lines > span {
+  display: block;
+  height: 10px;
+  border-radius: var(--momo-radius-pill);
+  background: var(--surface-color-hover);
+}
+
+.cms-comment-skeleton-lines > span:first-child {
+  width: 32%;
+}
+
+.cms-comment-skeleton-lines > span:last-child {
+  width: 86%;
+}
+
+@media (max-width: 640px) {
+  .cms-blog-navi-row {
+    gap: var(--momo-space-2);
+  }
+
+  .cms-blog-navi-link {
+    padding: var(--momo-space-3);
+  }
+
+  .cms-comments-shell {
+    padding: var(--momo-space-4);
+  }
+}
+
+@media (max-width: 776px) {
+  .cms-related-category {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cms-blog-navi-arrow,
+  .cms-blog-navi-label,
+  .cms-blog-navi-title,
+  .cms-related-name,
+  .cms-license-url,
+  .cms-license-value a {
     transition: none;
   }
 }
