@@ -11,7 +11,9 @@
     "preview": "astro preview",
     "astro": "astro",
     "momo": "node script/momo/index.js",
-    "cms": "node script/cms.mjs"
+    "cms": "node script/cms.mjs",
+    "test": "node --test test/ && pnpm --filter cms test",
+    "check": "astro check && tsc -p cms/tsconfig.json --noEmit && node script/check-syntax.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",
@@ -50,6 +52,7 @@
     "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@iconify-json/fa6-brands": "^1.2.6",
     "@iconify-json/fa6-solid": "^1.2.4",
     "@iconify-json/fluent": "^1.2.62",

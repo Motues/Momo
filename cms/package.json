@@ -11,7 +11,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "smoke": "tsx smoke.mjs",
-    "test": "tsx --test test/*.test.mjs"
+    "test": "tsx --test test/*.test.mjs",
+    "check": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@hono/vite-dev-server": "^0.26.1",
