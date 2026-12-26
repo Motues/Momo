@@ -22,13 +22,13 @@ interface Props {
     image: string;
     pubDate: Date;
     url: string;
-    fallback: boolean;
+    fallback?: boolean;
     priority?: boolean;
     delay?: number;
     headingLevel?: 2 | 3 | 4 | 5 | 6;
 }
 
-const { entry, title, description, image, pubDate, url, fallback, priority = false, delay = 0, headingLevel = 2 } = Astro.props;
+const { entry, title, description, image, pubDate, url, fallback = false, priority = false, delay = 0, headingLevel = 2 } = Astro.props;
 const Heading = `h${headingLevel}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
 const currentLang = Astro.currentLocale || i18n!.defaultLocale;
@@ -63,11 +63,11 @@ const revealAttrs = siteConfig.theme.AOS
         {isBgMode ? (
             <div class="bg-image">
                 {/* ⚠️ width 必须与 widths 最大档一致，否则 Astro 会多生成一张全尺寸 src 兜底图；档位与文章页封面共用 */}
-                <ImageModule src={image} alt={displayTitle} class="w-full h-full" priority={priority} width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
+                <ImageModule src={image} alt={displayTitle} class="w-full h-full" priority={priority} width={1080} widths={[...CONTENT_COVER.widths]} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
             </div>
         ) : (
             <a href={pageUrl} class="cover h-60 overflow-hidden hover-scale block">
-                <ImageModule src={image} alt={displayTitle} class="w-full h-full object-cover" priority={priority} width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
+                <ImageModule src={image} alt={displayTitle} class="w-full h-full object-cover" priority={priority} width={1080} widths={[...CONTENT_COVER.widths]} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
             </a>
         )}
         </>

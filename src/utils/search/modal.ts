@@ -607,7 +607,7 @@ function bindResultClicks() {
 export function prefetchIndex() {
   const lang = currentLangFromUrl();
   const flag = `__momoSearchPrefetch_${lang}`;
-  const scope = window as Window & Record<string, unknown>;
+  const scope = window as unknown as Window & Record<string, unknown>;
   if (scope[flag]) return;
 
   const connection = (navigator as Navigator & {

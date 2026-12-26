@@ -438,23 +438,24 @@ import { categoryFilterUrl, readCategoryFilter } from '@utils/site/categoryFilte
 function initMobileNav() {
   const menuButton = document.getElementById('mobile-menu-button');
   const closeButton = document.getElementById('mobile-menu-close');
-  const container = document.getElementById('mobile-menu-container');
+  const containerNode = document.getElementById('mobile-menu-container');
   const overlay = document.getElementById('mobile-menu-overlay');
   const drawer = document.getElementById('mobile-menu-drawer');
   const navBar = document.getElementById('nav-bar');
   const navBarList = document.getElementById('nav-bar-list');
 
-  if (!menuButton || !container) return;
+  if (!menuButton || !containerNode) return;
+  const container: HTMLElement = containerNode;
 
   window.__momoMobileNav?.cleanup?.();
 
-  let closeTimer = null;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
   // 抽屉的滚动锁是计数式的（@utils/client/scrollLock），只在「状态真的翻转」时加减，
   // 否则连续点两次会多锁一层、解不开
   let menuScrollLocked = false;
 
   // 焦点陷阱：抽屉打开时 Tab 不能跑到背后的页面；Esc 关闭并把焦点还给汉堡按钮
-  const onDrawerKeydown = (event) => {
+  const onDrawerKeydown = (event: KeyboardEvent) => {
     if (!container || container.classList.contains('hidden')) return;
 
     if (event.key === 'Escape') {
@@ -517,7 +518,7 @@ function initMobileNav() {
   // 顶部导航条吸顶：class 由滚动位置推导（滚动走 @utils/client/scrollBus）
   let lastScrollY = -1;
 
-  function updateNavBar(y) {
+  function updateNavBar(y: number) {
     if (y === lastScrollY) return;
     lastScrollY = y;
     if (!navBar || !navBarList) return;
@@ -583,7 +584,7 @@ function syncMobileCategoryFilter() {
   // 归档页地址按当前地址的语言重算：data-archives 是落地页语言下服务端渲染的
   const archives = getRelativeLocaleUrl(currentLangFromUrl(), '/archives/');
   list.dataset.archives = archives;
-  const categoryLinks = Array.from(list.querySelectorAll('a[data-category]'));
+  const categoryLinks = Array.from(list.querySelectorAll<HTMLAnchorElement>('a[data-category]'));
   const known = new Set(categoryLinks.map((chip) => chip.dataset.category ?? ''));
   const selected = readCategoryFilter(window.location.search, known);
 
@@ -617,7 +618,7 @@ function initMobileCategoryFilter() {
 registerPageInit(initMobileCategoryFilter);
 
 /** 去掉语言前缀，得到与语言无关的路径（/en/friends/ -> /friends/） */
-function withoutLocalePrefix(pathname) {
+function withoutLocalePrefix(pathname: string) {
   const matched = LOCALES
     .filter((code) => code !== DEFAULT_LOCALE)
     .find((code) => pathname === `/${code}` || pathname.startsWith(`/${code}/`));
@@ -627,7 +628,7 @@ function withoutLocalePrefix(pathname) {
 }
 
 /** 比较路径时忽略末尾斜杠：/archives 与 /archives/ 视为同一页 */
-const normalizePath = (path) => {
+const normalizePath = (path: string) => {
   const value = String(path || '/');
   return value.length > 1 ? value.replace(/\/+$/, '') : value;
 };
@@ -648,7 +649,7 @@ function activeNavLink() {
  * 把色块移到指定链接上（不传则隐藏）。尺寸由两次 getBoundingClientRect 相减得到，
  * 再减去导航条自身边框宽度（绝对定位的包含块是 padding box，rect 量的是 border box）。
  */
-function moveNavIndicator(link) {
+function moveNavIndicator(link: Element | null) {
   const indicator = document.getElementById('nav-indicator');
   const list = document.getElementById('nav-bar-list');
   if (!indicator || !list) return;
@@ -691,11 +692,11 @@ function initNavIndicator() {
   window.__momoNavIndicator?.cleanup?.();
 
   // 点击先乐观滑过去（换页后由 syncPersistedHeader 校正）；只响应普通左键，中键 / Ctrl 会开新标签页
-  const onClick = (event) => {
+  const onClick = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element
-      ? event.target.closest('#nav-bar-list a[data-i18n-path]')
+      ? event.target.closest<HTMLAnchorElement>('#nav-bar-list a[data-i18n-path]')
       : null;
     if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
     moveNavIndicator(link);
@@ -703,16 +704,16 @@ function initNavIndicator() {
   list.addEventListener('click', onClick);
 
   // 鼠标悬停：色块跟随悬停的标签；移到标签间隙时保持不动，离开整条导航再回到当前页
-  const onPointerOver = (event) => {
+  const onPointerOver = (event: PointerEvent) => {
     if (event.pointerType && event.pointerType !== 'mouse') return;
     const link = event.target instanceof Element
-      ? event.target.closest('#nav-bar-list a[data-i18n-path]')
+      ? event.target.closest<HTMLAnchorElement>('#nav-bar-list a[data-i18n-path]')
       : null;
     if (!link || link === hoveredNavLink) return;
     hoveredNavLink = link;
     moveNavIndicator(link);
   };
-  const onPointerLeave = (event) => {
+  const onPointerLeave = (event: PointerEvent) => {
     if (event.pointerType && event.pointerType !== 'mouse') return;
     if (!hoveredNavLink) return;
     hoveredNavLink = null;
@@ -763,8 +764,8 @@ function syncPersistedHeader() {
   const menu = document.getElementById('language-menu');
   if (menu) {
     const basePath = withoutLocalePrefix(pathname);
-    menu.querySelectorAll('.lang-option').forEach((link) => {
-      const lang = link.dataset.lang;
+    menu.querySelectorAll<HTMLElement>('.lang-option').forEach((link) => {
+      const lang = link.dataset.lang ?? '';
       link.setAttribute('href', getRelativeLocaleUrl(lang, basePath));
       const isActive = lang === currentLang;
       if (isActive) link.setAttribute('aria-current', 'true');
@@ -779,10 +780,10 @@ function syncPersistedHeader() {
 
   // 导航链接 / 文案 / 选中态一次遍历解决：先写 href 与文案，再判选中（选中态依赖写好的 href）
   const here = normalizePath(pathname);
-  const isActiveHref = (href) =>
-    normalizePath(new URL(href, window.location.origin).pathname) === here;
+  const isActiveHref = (href: string | null) =>
+    normalizePath(new URL(href as string, window.location.origin).pathname) === here;
 
-  const applyLabel = (el) => {
+  const applyLabel = (el: Element) => {
     const raw = el.getAttribute('data-i18n-labels');
     if (!raw) return;
     let labels;
@@ -855,7 +856,7 @@ function activeLanguageLink() {
 }
 
 /** 把语言菜单底色块移到指定菜单项上（不传则隐藏） */
-function moveLanguageIndicator(link) {
+function moveLanguageIndicator(link: Element | null) {
   const indicator = document.getElementById('language-indicator');
   const list = document.getElementById('language-menu-list');
   if (!indicator || !list) return;
@@ -907,7 +908,7 @@ function initLanguageMenu() {
     if (indicator) indicator.style.opacity = '0';
   };
 
-  const onPointerOver = (event) => {
+  const onPointerOver = (event: PointerEvent) => {
     if (event.pointerType && event.pointerType !== 'mouse') return;
     const link = event.target instanceof Element
       ? event.target.closest('.lang-option')
@@ -916,7 +917,7 @@ function initLanguageMenu() {
     hoveredLanguageLink = link;
     moveLanguageIndicator(link);
   };
-  const onPointerLeave = (event) => {
+  const onPointerLeave = (event: PointerEvent) => {
     if (event.pointerType && event.pointerType !== 'mouse') return;
     if (!hoveredLanguageLink) return;
     hoveredLanguageLink = null;
@@ -948,7 +949,7 @@ function initLanguageMenu() {
     (target ?? languageMenu.querySelector<HTMLElement>('.lang-option'))?.focus();
   };
 
-  const onDocumentClick = (event) => {
+  const onDocumentClick = (event: MouseEvent) => {
     const target = event.target;
     if (target instanceof Node && !languageButton.contains(target) && !languageMenu.contains(target)) {
       closeLanguageMenu();
@@ -1014,7 +1015,7 @@ function initHeaderScroll() {
 
   let lastScrollY = window.scrollY;
 
-  function updateHeader(currentScrollY) {
+  function updateHeader(currentScrollY: number) {
     const scrollDelta = currentScrollY - lastScrollY;
 
     if (window.innerWidth < 776) {

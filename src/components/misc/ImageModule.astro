@@ -50,7 +50,7 @@ if (isLocal) {
   if (!imageLoad) {
     console.error(`\n[ERROR] Image file not found: ${src}`);
   } else if (enableLQIP) {
-    lqipGradient = await getLqipGradient(imageLoad.fsPath);
+    lqipGradient = await getLqipGradient((imageLoad as typeof imageLoad & { fsPath: string }).fsPath);
   }
 }
 

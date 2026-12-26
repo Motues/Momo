@@ -328,9 +328,10 @@ const t = i18nit(currentLang);
   function initLightbox() {
     imagesCache = null
 
-    const root = document.getElementById('momo-lightbox') as HTMLElement | null
-    if (!root || root.dataset.ready === '1') return
-    root.dataset.ready = '1'
+    const found = document.getElementById('momo-lightbox') as HTMLElement | null
+    if (!found || found.dataset.ready === '1') return
+    found.dataset.ready = '1'
+    const root: HTMLElement = found
 
     const stage = root.querySelector('#lb-stage') as HTMLElement
     const img = root.querySelector('#lb-img') as HTMLImageElement

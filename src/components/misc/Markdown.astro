@@ -25,16 +25,16 @@ const images = Astro.props.images ?? true
   import { registerPageInit } from '@utils/client/pageInit';
 
   function setupSpoilers(scope: ParentNode = document) {
-    const spoilers = scope.querySelectorAll('.spoiler');
+    const spoilers = scope.querySelectorAll<HTMLElement>('.spoiler');
     
     spoilers.forEach(el => {
       // 幂等守卫：同一个元素只绑定一次
       if (el.dataset.spoilerBound === '1') return;
       el.dataset.spoilerBound = '1';
 
-      let timeoutId = null;
+      let timeoutId: ReturnType<typeof setTimeout> | null = null;
       let clickTime = 0;
-      let scrollHandler = null;
+      let scrollHandler: (() => void) | null = null;
 
       const removeScrollHandler = () => {
         if (scrollHandler) {
@@ -135,7 +135,7 @@ const images = Astro.props.images ?? true
 
   // LQIP 图片淡入：关闭 LQIP 时没有 .lqip-markdown-img，这里是空操作
   function handleLqipImages(scope: ParentNode = document) {
-    const lqipImages = scope.querySelectorAll('.lqip-markdown-img');
+    const lqipImages = scope.querySelectorAll<HTMLImageElement>('.lqip-markdown-img');
     lqipImages.forEach(img => {
       if (img.complete) {
         img.classList.add('lqip-loaded');

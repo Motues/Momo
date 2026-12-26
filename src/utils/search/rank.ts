@@ -4,7 +4,8 @@
  */
 
 import type { SearchHit, SearchIndexFile, SnippetPart } from '@/types/search';
-import { analyzeQuery, isCjkChar, normalizeText, type QueryAnalysis } from './normalize';
+import type { QueryAnalysis } from './normalize.ts';
+import { analyzeQuery, isCjkChar, normalizeText } from './normalize.ts';
 
 /** tf 饱和系数：出现 1 次约得 0.45，3 次约得 0.71 */
 const K1 = 1.2;

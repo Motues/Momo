@@ -27,7 +27,7 @@
     const root = document.getElementById('reading-progress');
     if (!root) return;
 
-    const bar = root.querySelector('.reading-progress-bar');
+    const bar = root.querySelector<HTMLElement>('.reading-progress-bar');
 
     let maxScroll = 0;
     let lastPercent = -1;
@@ -36,7 +36,7 @@
       maxScroll = Math.max(0, document.documentElement.scrollHeight - document.documentElement.clientHeight);
     }
 
-    function update(y) {
+    function update(y: number) {
       const percent = maxScroll > 0 ? Math.min(1, Math.max(0, y / maxScroll)) : 0;
       // 变化小于 0.2% 不写样式，避免滚动到底部时逐帧触碰 DOM
       if (Math.abs(percent - lastPercent) >= 0.002 || (percent === 1 && lastPercent !== 1)) {

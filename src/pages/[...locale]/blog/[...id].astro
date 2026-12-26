@@ -39,7 +39,8 @@ export async function getStaticPaths() {
     const paths = [];
     
     for (const locale of locales) {
-        const blogEntries = await getBlogEntrySort(locale);
+        const localeCode = typeof locale === 'string' ? locale : locale?.path ?? '';
+        const blogEntries = await getBlogEntrySort(localeCode);
 
         for (let i = 0; i < blogEntries.length; i++) {
             const entry = blogEntries[i];
@@ -48,7 +49,7 @@ export async function getStaticPaths() {
 
             paths.push({
                 params: {
-                    locale: locale === i18n?.defaultLocale ? undefined : locale,
+                    locale: localeCode === i18n?.defaultLocale ? undefined : localeCode,
                     id: entry.id
                 },
                 props: { 
@@ -157,7 +158,7 @@ const relatedPosts = siteConfig.relatedPosts?.enable === true
         </div>
         {image && (
             <div class="cover overflow-hidden">
-                <ImageModule src={image} alt={displayTitle} class="w-full h-full object-cover" priority width={1080} widths={CONTENT_COVER.widths} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
+                <ImageModule src={image} alt={displayTitle} class="w-full h-full object-cover" priority width={1080} widths={[...CONTENT_COVER.widths]} sizes={CONTENT_COVER.sizes} quality={CONTENT_COVER.quality} formats={['avif', 'webp']} />
             </div>
         )}
         {/* 页面级状态条：圆角 8px 比提示块的 6px 大一档，是规范里的有意例外 */}

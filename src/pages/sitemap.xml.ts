@@ -31,10 +31,10 @@ function isoDate(value: Date | string | undefined): string {
 }
 
 export async function GET(_context: APIContext) {
-  const locales = (i18n?.locales || [i18n?.defaultLocale]).map((l) =>
-    typeof l === 'string' ? l : l.path,
+  const locales = (i18n?.locales || [i18n?.defaultLocale ?? '']).map((l) =>
+    typeof l === 'string' ? l : (l?.path ?? ''),
   );
-  const defaultLocale = i18n.defaultLocale;
+  const defaultLocale = i18n?.defaultLocale ?? '';
   const entries = new Map<string, Entry>();
 
   const push = (rest: string, lastmod?: string) => {

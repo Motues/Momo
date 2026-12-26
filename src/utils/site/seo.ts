@@ -15,6 +15,12 @@ const contentImages = import.meta.glob<ImageMetadata>(
     { import: 'default', eager: true, caseSensitive: false },
 )
 
+/** Astro 的 i18n.routing 允许 'manual' 字符串；未启用 i18n 配置时按不前缀默认语言处理 */
+function prefixDefaultLocale(): boolean {
+    const routing = i18n?.routing
+    return typeof routing === 'object' && routing !== null ? Boolean(routing.prefixDefaultLocale) : false
+}
+
 /** 站内路径 -> 绝对 URL（已带 base 的路径不会重复拼接） */
 export function absoluteUrl(path = '/'): string {
     const p = String(path || '/')
@@ -57,9 +63,9 @@ export function stripLocale(pathname: string): string {
     const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '')
     if (base && p.startsWith(`${base}/`)) p = p.slice(base.length)
 
-    const prefixDefault = !!i18n?.routing?.prefixDefaultLocale
+    const prefixDefault = prefixDefaultLocale()
     const segment = p.replace(/^\/+/, '').split('/')[0]
-    if (segment && localeCodes().includes(segment) && (segment !== i18n.defaultLocale || prefixDefault)) {
+    if (segment && localeCodes().includes(segment) && (segment !== i18n!.defaultLocale || prefixDefault)) {
         p = `/${p.replace(/^\/+/, '').split('/').slice(1).join('/')}`
     }
     return p.startsWith('/') ? p : `/${p}`
@@ -68,19 +74,19 @@ export function stripLocale(pathname: string): string {
 /** 同一页面在各语言下的 URL（hreflang 用） */
 export function localeAlternates(pathname: string): { lang: string; url: string }[] {
     const rest = stripLocale(pathname)
-    const prefixDefault = !!i18n?.routing?.prefixDefaultLocale
+    const prefixDefault = prefixDefaultLocale()
     const codes = localeCodes()
-    return (codes.length ? codes : [i18n.defaultLocale]).map((code) => ({
+    return (codes.length ? codes : [i18n!.defaultLocale]).map((code) => ({
         lang: code,
-        url: absoluteUrl(code === i18n.defaultLocale && !prefixDefault ? rest : `/${code}${rest}`),
+        url: absoluteUrl(code === i18n!.defaultLocale && !prefixDefault ? rest : `/${code}${rest}`),
     }))
 }
 
 /** x-default 指向默认语言版本 */
 export function defaultLocaleUrl(pathname: string): string {
     const rest = stripLocale(pathname)
-    const prefixDefault = !!i18n?.routing?.prefixDefaultLocale
-    return absoluteUrl(prefixDefault ? `/${i18n.defaultLocale}${rest}` : rest)
+    const prefixDefault = prefixDefaultLocale()
+    return absoluteUrl(prefixDefault ? `/${i18n!.defaultLocale}${rest}` : rest)
 }
 
 /** 压缩空白并截断过长的文本（meta description 建议 150-160 字符） */
@@ -99,8 +105,8 @@ export function siteDescription(lang?: string): string {
     if (!value) return profileConfig.description || ''
     if (typeof value === 'string') return value
 
-    const code = lang || i18n.defaultLocale
-    return value[code] || value[i18n.defaultLocale] || Object.values(value)[0] || profileConfig.description || ''
+    const code = lang || i18n!.defaultLocale
+    return value[code] || value[i18n!.defaultLocale] || Object.values(value)[0] || profileConfig.description || ''
 }
 
 /** 页面描述：本页描述 → 站点描述 → 个人信息简介 */
@@ -128,8 +134,8 @@ export function websiteJsonLd(lang?: string): Record<string, unknown> {
         name: siteConfig.title,
         ...(siteConfig.subTitle ? { alternateName: siteConfig.subTitle } : {}),
         url: absoluteUrl('/'),
-        description: siteDescription(lang || i18n.defaultLocale),
-        inLanguage: bcp47(lang || i18n.defaultLocale),
+        description: siteDescription(lang || i18n!.defaultLocale),
+        inLanguage: bcp47(lang || i18n!.defaultLocale),
         author: owner,
         publisher: owner,
         // 站内搜索支持 `?q=` 深链接，引擎可据此给出搜索框

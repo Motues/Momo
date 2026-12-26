@@ -24,7 +24,7 @@ const SKIP_CLASSES = new Set([
 ]);
 
 function classList(node: Element): string[] {
-    const value = node.properties?.className;
+    const value: unknown = node.properties?.className;
     if (Array.isArray(value)) return value.map(String);
     if (typeof value === 'string') return value.split(/\s+/).filter(Boolean);
     return [];

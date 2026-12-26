@@ -14,7 +14,9 @@ export function remarkHasMath() {
     let found = false;
 
     visit(tree, (node) => {
-      if (node.type === 'math' || node.type === 'inlineMath') {
+      // remark-math 的 math / inlineMath 节点未合并进默认 mdast 类型，按字符串判断
+      const type: string = node.type;
+      if (type === 'math' || type === 'inlineMath') {
         found = true;
         return false; // 命中一个就够，不再往下走
       }

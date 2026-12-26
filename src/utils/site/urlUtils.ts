@@ -28,11 +28,12 @@ export function blogCoverUrl(contentPath: string, blogName: string): string {
 }
 
 export function getRelativeLocaleUrl(lang: string, path: string) : string { 
-    const prefixDefaultLocale = i18n.routing.prefixDefaultLocale;
+    const routing = i18n?.routing;
+    const prefixDefaultLocale = typeof routing === 'object' && routing !== null ? routing.prefixDefaultLocale : false;
     if(prefixDefaultLocale) {
         return joinUrl("/", lang, path);
     }else {
-        if(lang === i18n.defaultLocale) return joinUrl("/", path);
+        if(lang === i18n!.defaultLocale) return joinUrl("/", path);
         return joinUrl("/", lang, path);
     }
 }

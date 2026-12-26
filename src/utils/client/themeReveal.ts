@@ -106,7 +106,10 @@ export function runThemeReveal(apply: () => void, origin: RevealOrigin): Promise
                     pseudoElement: '::view-transition-new(root)',
                 },
             );
-            revealAnimation = animation.finished.catch(() => {});
+            revealAnimation = animation.finished.then(
+                () => {},
+                () => {},
+            );
         })
         // 过渡被浏览器跳过（例如上一次还没结束）时 ready 会 reject：不播动画即可
         .catch(() => {});

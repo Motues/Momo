@@ -280,6 +280,7 @@ export function removeCaptchaWidget(
   }
   const api = getApi(provider);
   if (!api || typeof api.remove !== 'function') return;
+  if (typeof widgetId !== 'string' && typeof widgetId !== 'number') return;
   try {
     api.remove(widgetId);
   } catch (error) {

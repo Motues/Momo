@@ -45,10 +45,10 @@ export const getStaticPaths = (async ({ paginate }) => {
 
   // 每个语言环境各生成一套分页路径
   const paths = [];
-  for (const locale of i18n.locales) {
+  for (const locale of i18n!.locales) {
     const localeCode = typeof locale === 'string' ? locale : locale.path;
-    const localeParam = localeCode === i18n.defaultLocale ? undefined : localeCode;
-    const blogEntries = await getBlogEntrySort(localeParam, undefined, createPinTopSort());
+    const localeParam = localeCode === i18n!.defaultLocale ? undefined : localeCode;
+    const blogEntries = await getBlogEntrySort(localeParam ?? i18n!.defaultLocale, undefined, createPinTopSort());
     const paginatedPaths = paginate(blogEntries, { 
       pageSize: siteConfig.pageSize,
       params: { locale: localeParam }

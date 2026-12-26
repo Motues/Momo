@@ -86,7 +86,7 @@ if (typeof window !== 'undefined') {
       });
     };
 
-    function showThemeToast(themeName) {
+    function showThemeToast(themeName: string) {
       let toast = document.getElementById('theme-toast') || (() => {
         const t = document.createElement('div');
         t.id = 'theme-toast';
@@ -100,7 +100,7 @@ if (typeof window !== 'undefined') {
       toast.setAttribute('role', 'status');
       toast.setAttribute('aria-live', 'polite');
       toast.setAttribute('aria-atomic', 'true');
-      toast.textContent = labels[themeName] || labels.system || '';
+      toast.textContent = labels[themeName as 'light' | 'dark' | 'system'] || labels.system || '';
       
       clearTimeout(window.__momoTheme.toastTimer);
       toast.classList.remove('show');
@@ -110,7 +110,7 @@ if (typeof window !== 'undefined') {
       window.__momoTheme.toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
     }
 
-    const setTheme = (themeSet) => {
+    const setTheme = (themeSet: string) => {
       if (themeSet === 'dark') {
         htmlRoot.setAttribute('data-theme', 'dark');
         htmlRoot.classList.remove('system-theme');
@@ -130,7 +130,7 @@ if (typeof window !== 'undefined') {
       syncThemeLabel(themeSet);
     };
 
-    const handleSystemThemeChange = (e) => {
+    const handleSystemThemeChange = (e: MediaQueryListEvent) => {
       if (htmlRoot.classList.contains('system-theme')) {
         if (e.matches) {
           htmlRoot.setAttribute('data-theme', 'dark');

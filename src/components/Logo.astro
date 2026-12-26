@@ -76,7 +76,7 @@ const labelAttrs = showText || !inlineSvg
     ? {}
     : href
       ? { 'aria-label': title }
-      : { role: 'img', 'aria-label': title };
+      : { role: 'img' as const, 'aria-label': title };
 // 动态标签：传了 href 是链接，否则是纯展示。href 用展开传，避免 span 上出现无效的 href 属性
 const Tag = href ? 'a' : 'span';
 const tagAttrs = href ? { href, ...labelAttrs } : labelAttrs;
