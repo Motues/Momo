@@ -912,11 +912,11 @@ if (!directInput) throw new Error('FAIL: 在线视频弹窗缺少链接输入框
 directInput.value = 'https://example.com/clip.mp4'
 document.getElementById('video-resolve-submit').click()
 const insertedDirect = await waitFor(
-  () => editorMd.value.includes('<video controls playsinline preload="metadata"') ? editorMd.value : null,
+  () => editorMd.value.includes('::video{url="https://example.com/clip.mp4"') ? editorMd.value : null,
   5000,
 )
-if (!insertedDirect || !insertedDirect.includes('<source src="https://example.com/clip.mp4" type="video/mp4">')) {
-  throw new Error('FAIL: 在线直链视频未插入: ' + editorMd.value)
+if (!insertedDirect) {
+  throw new Error('FAIL: 在线直链视频未按指令插入: ' + editorMd.value)
 }
 if (app.querySelector('.video-dialog-box')) throw new Error('FAIL: 插入在线视频后弹窗未关闭')
 
@@ -929,11 +929,11 @@ await waitFor(() => document.getElementById('video-url-input'), 3000)
 document.getElementById('video-url-input').value = 'https://www.bilibili.com/video/BV1n281ePEd9/'
 document.getElementById('video-resolve-submit').click()
 const insertedEmbed = await waitFor(
-  () => editorMd.value.includes('bvid=BV1n281ePEd9') ? editorMd.value : null,
+  () => editorMd.value.includes('::video{url="https://www.bilibili.com/video/BV1n281ePEd9/"') ? editorMd.value : null,
   5000,
 )
-if (!insertedEmbed || !insertedEmbed.includes('class="video-embed"') || !insertedEmbed.includes('<iframe ')) {
-  throw new Error('FAIL: B站视频未按 iframe 插入: ' + editorMd.value)
+if (!insertedEmbed) {
+  throw new Error('FAIL: B站视频未按视频指令插入: ' + editorMd.value)
 }
 console.log('PASS: 视频拆分按钮可从在线弹窗插入直链视频与 B站嵌入')
 console.log('PASS: 图片 / 链接 / 提示块下拉选择后立即应用并切换')
@@ -1079,7 +1079,7 @@ if (
 ) {
   throw new Error('FAIL: B站 BV 号嵌入地址错误: ' + buildEmbedUrl('BV1n281ePEd9'))
 }
-if (buildEmbedUrl('https://youtu.be/dQw4w9WgXcQ') !== 'https://www.youtube.com/embed/dQw4w9WgXcQ') {
+if (buildEmbedUrl('https://youtu.be/dQw4w9WgXcQ') !== 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ') {
   throw new Error('FAIL: YouTube 嵌入地址错误')
 }
 if (

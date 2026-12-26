@@ -472,6 +472,19 @@ Put each card directive on its own line; no closing marker is needed:
 - Card data is requested in the browser after the page opens; when offline, scripts are disabled, or the API is unavailable, the card stays in a waiting or error state without affecting the rest of the page.
 - These are leaf directives: they cannot contain child content, and you should not add a closing `:::` after them.
 
+### Videos
+
+Put a leaf directive on its own line to embed an external video without writing an iframe by hand:
+
+```markdown
+::video{url="https://www.bilibili.com/video/BV1n281ePEd9/" title="Demo video" ratio="16 / 9"}
+```
+
+- `url` is required; `title` is used as the iframe title and the no-JS fallback link text, and `ratio` sets the aspect ratio (default `16 / 9`).
+- Supported providers include Bilibili, YouTube (privacy-enhanced `youtube-nocookie.com`), Vimeo, TikTok, Instagram, X and direct video URLs; iframes load lazily, while social platforms use their official script embeds.
+- Short links or platforms that need a network lookup fall back to a clickable external link; the CMS online-video dialog inserts this directive after resolving a link.
+- This is a leaf directive: it cannot contain child content, and you should not add a closing `:::` after it.
+
 ### Encrypted Blocks
 
 Wrap the content to protect with `:::encrypt{password="password"}`; the rest of the post stays public:

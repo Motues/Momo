@@ -29,6 +29,7 @@ import { rehypePageFeatures } from './src/plugins/rehype-page-features.ts';
 import { rehypeMermaid } from './src/plugins/rehype-mermaid.ts';
 import { remarkHasMath } from './src/plugins/remark-has-math.ts';
 import { rehypePrivateEncrypt } from './src/plugins/rehype-private-encrypt.ts';
+import { rehypeVideoEmbed } from './src/plugins/rehype-video-embed.ts';
 
 import zhCN from './src/i18n/language/zh-cn.ts';
 import en from './src/i18n/language/en.ts';
@@ -123,6 +124,7 @@ export default defineConfig({
         customFigurePlugin,
         rehypeMermaid,
         rehypeLinkTarget,
+        rehypeVideoEmbed,
         [rehypeStackGallery, {
           ...stackSettings,
         }],

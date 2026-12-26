@@ -28,6 +28,7 @@ import { parseDirectiveNode } from '../../src/plugins/remark-directive-rehype.ts
 import { remarkCombined } from '../../src/plugins/remark-combined.ts'
 import { customFigurePlugin } from '../../src/plugins/rehype-figure-plugin.ts'
 import { rehypeLinkTarget } from '../../src/plugins/rehype-link-target.ts'
+import { rehypeVideoEmbed } from '../../src/plugins/rehype-video-embed.ts'
 import { rehypeImageCollage } from '../../src/plugins/rehype-image-collage.ts'
 import { rehypeStackGallery } from '../../src/plugins/rehype-stack-gallery.ts'
 import { annotatePreviewImages, tagPreviewCollage } from './preview-images.mjs'
@@ -360,6 +361,8 @@ function createProcessor(base, locale, ec, collage, imageMeta, layout = {}) {
     .use(rehypeMermaid)
     // [文字](url){target="_blank"}：新标签页打开 + 右上箭头图标（与博客同一插件）
     .use(rehypeLinkTarget)
+    // ::video{url="..."}：在线视频嵌入（与博客同一插件）
+    .use(rehypeVideoEmbed)
     // :::stack 指定语法堆叠轮播：必须在拼图之前收走图片（与博客同一插件；显式语法始终生效）
     .use(rehypeStackGallery, { ...(collage.stack ?? {}), locale })
     // 连续放置的多张图片自动拼图（与博客同一插件与配置）；预览没有真实文件路径，

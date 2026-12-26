@@ -9,8 +9,9 @@ slugId: momo/test/video
 ---
 
 ## Video Cards
-You can use the `<iframe>` tag to embed videos. The code and effect are shown below.
-```html
-<iframe src="//player.bilibili.com/player.html?isOutside=true&aid=112823891921963&bvid=BV1n281ePEd9&cid=500001622491427&p=1" scrolling="no" frameborder="no" framespacing="0" allowfullscreen=“true” width="100%" height="468"></iframe>
-```
-<iframe src="//player.bilibili.com/player.html?isOutside=true&aid=112823891921963&bvid=BV1n281ePEd9&cid=500001622491427&p=1" scrolling="no" frameborder="no" framespacing="0" allowfullscreen=“true” width="100%" height="468"></iframe>
+
+Use the `::video{url="..." title="..." ratio="16 / 9"}` directive to embed a video without writing raw iframe HTML. Links that cannot be resolved statically, or need a network lookup, fall back to a clickable external link.
+
+::video{url="https://www.bilibili.com/video/BV1n281ePEd9/" title="Bilibili demo video" ratio="16 / 9"}
+
+::video{url="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="YouTube demo video"}

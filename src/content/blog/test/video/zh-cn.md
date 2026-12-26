@@ -9,8 +9,9 @@ slugId: momo/test/video
 ---
 
 ## 视频卡片
-可以使用`<iframe>`标签插入视频，代码和效果如下所示。
-```html
-<iframe src="//player.bilibili.com/player.html?isOutside=true&aid=112823891921963&bvid=BV1n281ePEd9&cid=500001622491427&p=1" scrolling="no" frameborder="no" framespacing="0" allowfullscreen="true" width="100%" height="468"></iframe>
-```
-<iframe src="//player.bilibili.com/player.html?isOutside=true&aid=112823891921963&bvid=BV1n281ePEd9&cid=500001622491427&p=1" scrolling="no" frameborder="no" framespacing="0" allowfullscreen="true" width="100%" height="468"></iframe>
+
+使用 `::video{url="..." title="..." ratio="16 / 9"}` 指令插入视频，无需手写 iframe。无法静态识别或需要联网解析的链接会保留可点击的外链兜底。
+
+::video{url="https://www.bilibili.com/video/BV1n281ePEd9/" title="Bilibili 示例视频" ratio="16 / 9"}
+
+::video{url="https://www.youtube.com/watch?v=dQw4w9WgXcQ" title="YouTube 示例视频"}

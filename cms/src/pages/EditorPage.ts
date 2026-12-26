@@ -28,7 +28,7 @@ import { createDatePicker, type DatePickerControl } from '../date-picker'
 import { openMediaPicker } from './media-picker'
 import { openArticlePicker } from './article-picker'
 import { openOnlineVideoDialog } from './video-dialog'
-import { onlineVideoSnippet } from '../video-embed'
+import { onlineVideoDirective } from '../video-embed'
 import { createPopover, type Popover } from '../popover'
 import { createThemeButton, currentTheme, onThemeChange } from '../theme'
 import { cmsSwitch } from '../switch'
@@ -2665,14 +2665,11 @@ function pickOnlineVideo(root: HTMLElement) {
   openOnlineVideoDialog({
     root,
     onPick: (video) => {
-      const snippet = onlineVideoSnippet(video, {
-        fallback: t('common.videoFallback'),
-        title: t('editor.onlineVideoEmbedTitle'),
-      })
-      if (!snippet) {
+      const directive = onlineVideoDirective(video)
+      if (!directive) {
         throw new Error(t('editor.onlineVideoFailed'))
       }
-      insertMarkdown(md, snippet, start, end)
+      insertMarkdown(md, directive, start, end)
       toast(video.temporary ? t('editor.onlineVideoInsertedTemp') : t('editor.onlineVideoInserted'))
     },
   })

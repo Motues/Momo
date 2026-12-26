@@ -9,7 +9,7 @@ import {
   normalizeOnlineVideoUrl,
   selectAnyFetcherVideo,
   videoMimeFromUrl,
-} from '../src/video-embed.ts'
+} from '../../src/utils/content/videoEmbed.ts'
 
 const ANYFETCHER_URL = 'https://anyfetcher.com/api/video/parse'
 const USER_AGENT =

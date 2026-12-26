@@ -424,6 +424,7 @@
 }
 
 .markdown-content .video-embed {
+  --video-ratio: 16 / 9;
   margin: 1.5rem 0;
 }
 
@@ -439,7 +440,7 @@
 .markdown-content .video-embed:not(.is-instagram):not(.is-tiktok):not(.is-twitter) iframe {
   width: 100%;
   height: auto;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--video-ratio, 16 / 9);
 }
 
 .markdown-content .video-embed video {
@@ -480,6 +481,25 @@
   color: inherit;
   font-family: inherit;
   max-width: 100%;
+}
+
+/* 视频外链兜底：成功嵌入时由 <noscript> 包住，只在禁用脚本时显示；无法识别的链接直接显示 */
+.markdown-content .video-embed .video-embed-fallback {
+  display: inline-block;
+  margin-top: var(--momo-space-2);
+  font-size: var(--momo-font-size-sm);
+  color: var(--link-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* 社交平台脚本嵌入里的兜底链接沿用 blockquote 内部链接样式 */
+ .markdown-content .video-embed.is-twitter blockquote a,
+ .markdown-content .video-embed.is-tiktok blockquote a,
+ .markdown-content .video-embed.is-instagram blockquote a {
+  color: var(--link-color);
+  text-decoration: underline;
 }
 
 /* 连续图片自动拼图（开关见 siteConfig.theme.imageCollage）：--cols 每行张数，--span 让末行补满整行 */
