@@ -16,6 +16,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import matter from 'gray-matter';
 import { c, log } from '../momo/lib.js';
 import { msg } from '../momo/i18n.js';
@@ -62,7 +63,7 @@ function fail(message) {
 }
 
 /** 与浏览器解析 HTML 文本节点时一致的转义，用来比对「真实的标题」 */
-function escapeHtml(value) {
+export function escapeHtml(value) {
     return value
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
@@ -82,7 +83,7 @@ const TITLE_SLOTS = [
 ];
 
 /** 标题是否仍以明文留在产物里（太短的标题不做判定，避免误伤站点名） */
-function titleLeaked(html, title) {
+export function titleLeaked(html, title) {
     if (title.trim().length < 4) return false;
     const escaped = escapeHtml(title);
     return TITLE_SLOTS.some((pattern) => {
@@ -91,12 +92,12 @@ function titleLeaked(html, title) {
     });
 }
 
-function escapeJsonForScript(json) {
+export function escapeJsonForScript(json) {
     // 只有 `</script>` 能提前闭合标签；JSON 里再转义一遍 `<` 最省心
     return json.replace(/</g, '\\u003c');
 }
 
-function encrypt(plain, password) {
+export function encrypt(plain, password) {
     const salt = randomBytes(16);
     const iv = randomBytes(12);
     const key = pbkdf2Sync(password.normalize('NFC'), salt, ITERATIONS, 32, 'sha256');
@@ -150,7 +151,7 @@ function resolveSource(source) {
 }
 
 /** 读取 root 上的真实字数 / 阅读时间（页面显示的是 xx） */
-function readStats(tag) {
+export function readStats(tag) {
     const stats = {};
     for (const match of tag.matchAll(STATS_ATTR)) {
         const value = Number(match[2]);
@@ -177,7 +178,7 @@ function assertNoPlainBlocks(html, page) {
  * 再用 JSON payload 替换占位元素；密码与明文都不会留在产物里。
  * ⚠️ 必须在私密文章的外层加密之前跑：私密文章里的块会先变成密文，随后整段再进外层密文。
  */
-function encryptBlocks(html, page) {
+export function encryptBlocks(html, page) {
     const re = new RegExp(BLOCK_TAG.source, 'gi');
     const output = [];
     let cursor = 0;
@@ -351,4 +352,5 @@ async function main() {
     }
 }
 
-await main();
+const entry = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : '';
+if (import.meta.url === entry) await main();

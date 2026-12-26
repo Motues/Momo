@@ -48,14 +48,14 @@ const BUILD_SKIP = ['node_modules', 'dist', '.astro', '.backup', '.git']
 // 用户自己的仓库配置：永远不参与更新（需要新模板内容时请手动对比）
 const REPO_SKIP = ['.github', '.vscode', '.idea']
 
-const ALWAYS_SKIP = [...BUILD_SKIP, ...REPO_SKIP, '.momo']
+export const ALWAYS_SKIP = [...BUILD_SKIP, ...REPO_SKIP, '.momo']
 
 // 模板文件清单：记录一次更新后源码包里的文件列表，用于下次判断哪些文件已被删除
 // （用户自己新增的文件不在清单里，不会被误删）。属于本机状态，已加入 .gitignore。
 const MANIFEST_FILE = '.momo/manifest.json'
 
 // 默认保留的用户内容：文章与图片、用户自己的配置、本地 AI 工具说明与环境变量
-const DEFAULT_KEEP = [
+export const DEFAULT_KEEP = [
   ...CONTENT_PATHS, // src/content、src/assets、public
   ...USER_CONFIG_PATHS, // src/config.ts
   'AGENTS.md',
