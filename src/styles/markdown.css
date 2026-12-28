@@ -1,8 +1,32 @@
 .markdown-content {
+  font-family: var(--momo-font-serif);
   font-size: var(--momo-reading-font-size, 1rem);
-  line-height: var(--momo-reading-line-height, 1.75);
+  line-height: var(--momo-reading-line-height, 1.75em);
+  letter-spacing: var(--momo-reading-letter-spacing, 0em);
   /* 长串行内代码 / 链接（如连续的 `:::note`、`:::tip`）在窄屏下允许任意断行，避免撑宽页面 */
   overflow-wrap: anywhere;
+}
+
+/* 阅读偏好：字体选项；代码、公式等保留各自字体 */
+html[data-reading-font="sans"] .markdown-content {
+  font-family: var(--momo-font-system-sans);
+}
+
+html[data-reading-font="kai"] .markdown-content {
+  font-family: var(--momo-font-system-kai);
+}
+
+/* 行高用 em 后会在 .markdown-content 上按正文字号算成固定值，标题需要按自身字号重新计算，
+   保持与原先无单位倍数一致的 1.75 倍行距 */
+.markdown-content :where(h1, h2, h3, h4, h5, h6) {
+  line-height: var(--momo-reading-line-height, 1.75em);
+}
+
+/* 字间距只作用于正文；代码、公式维持原本的字形间距。
+   Expressive Code 的 `pre > code { all: unset }` 会重置继承，需用更高特异性压住。 */
+html .markdown-content :where(pre, code, kbd, samp, .katex, .katex-display),
+html .markdown-content .expressive-code pre > code {
+  letter-spacing: normal;
 }
 
 /* 阅读偏好：代码块自动换行（Expressive Code 默认横向滚动；开启后强制在可用宽度内折行） */
@@ -18,6 +42,16 @@ html[data-reading-code-wrap="on"] .markdown-content .expressive-code pre code {
 /* 阅读偏好：两端对齐只作用于正文段落 / 列表 / 引用，标题与图注等保持原样 */
 html[data-reading-justify="on"] .markdown-content :where(p, li, blockquote) {
   text-align: justify;
+}
+
+html[data-reading-justify="off"] .markdown-content :where(p, li, blockquote) {
+  text-align: left;
+}
+
+/* 阅读偏好：首行缩进只作用于正文段落与引用内段落，脚注、表格和卡片保持原样 */
+html[data-reading-indent="on"] .markdown-content > p,
+html[data-reading-indent="on"] .markdown-content blockquote p {
+  text-indent: 2em;
 }
 
 .markdown-content > figure,
@@ -70,7 +104,7 @@ html[data-reading-justify="on"] .markdown-content :where(p, li, blockquote) {
 }
 
 .markdown-content p {
-  margin: 0.8rem 0;
+  margin: var(--momo-reading-paragraph-spacing, 0.8em) 0;
   text-align: justify;
 }
 

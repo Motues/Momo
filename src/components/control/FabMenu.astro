@@ -235,7 +235,7 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
             <button type="button" class="reading-step" data-reading-step="leading" data-reading-direction="-1" aria-label={t("readingPrefs.decrease", { name: t("readingPrefs.leading") })}>
               <Icon name="fa6-solid:minus" class="text-[10px]" />
             </button>
-            <label class="reading-value">
+            <label class="reading-value reading-value--unit">
               <span class="sr-only">{t("readingPrefs.leading")}</span>
               <input
                 type="number"
@@ -248,6 +248,7 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
                 value={DEFAULT_READING_PREFS.leading}
                 autocomplete="off"
               />
+              <span class="reading-unit" aria-hidden="true">em</span>
             </label>
             <button type="button" class="reading-step" data-reading-step="leading" data-reading-direction="1" aria-label={t("readingPrefs.increase", { name: t("readingPrefs.leading") })}>
               <Icon name="fa6-solid:plus" class="text-[10px]" />
@@ -270,8 +271,8 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
                 max={READING_RANGES.width.max}
                 class="reading-input"
                 data-reading-input="width"
-                placeholder={t("readingPrefs.auto")}
                 autocomplete="off"
+                value={DEFAULT_READING_PREFS.width}
               />
               <span class="reading-unit" aria-hidden="true">px</span>
             </label>
@@ -280,11 +281,72 @@ const readingPrefsEnabled = siteConfig.readingPrefs?.enable === true;
             </button>
           </div>
         </div>
+        <div class="reading-row">
+          <span class="reading-label">{t("readingPrefs.letterSpacing")}</span>
+          <div class="reading-stepper" role="group" aria-label={t("readingPrefs.letterSpacing")}>
+            <button type="button" class="reading-step" data-reading-step="letterSpacing" data-reading-direction="-1" aria-label={t("readingPrefs.decrease", { name: t("readingPrefs.letterSpacing") })}>
+              <Icon name="fa6-solid:minus" class="text-[10px]" />
+            </button>
+            <label class="reading-value reading-value--unit">
+              <span class="sr-only">{t("readingPrefs.letterSpacing")}</span>
+              <input
+                type="number"
+                inputmode="decimal"
+                step="any"
+                min={READING_RANGES.letterSpacing.min}
+                max={READING_RANGES.letterSpacing.max}
+                class="reading-input"
+                data-reading-input="letterSpacing"
+                value={DEFAULT_READING_PREFS.letterSpacing}
+                autocomplete="off"
+              />
+              <span class="reading-unit" aria-hidden="true">em</span>
+            </label>
+            <button type="button" class="reading-step" data-reading-step="letterSpacing" data-reading-direction="1" aria-label={t("readingPrefs.increase", { name: t("readingPrefs.letterSpacing") })}>
+              <Icon name="fa6-solid:plus" class="text-[10px]" />
+            </button>
+          </div>
+        </div>
+        <div class="reading-row">
+          <span class="reading-label">{t("readingPrefs.paragraphSpacing")}</span>
+          <div class="reading-stepper" role="group" aria-label={t("readingPrefs.paragraphSpacing")}>
+            <button type="button" class="reading-step" data-reading-step="paragraphSpacing" data-reading-direction="-1" aria-label={t("readingPrefs.decrease", { name: t("readingPrefs.paragraphSpacing") })}>
+              <Icon name="fa6-solid:minus" class="text-[10px]" />
+            </button>
+            <label class="reading-value reading-value--unit">
+              <span class="sr-only">{t("readingPrefs.paragraphSpacing")}</span>
+              <input
+                type="number"
+                inputmode="decimal"
+                step="any"
+                min={READING_RANGES.paragraphSpacing.min}
+                max={READING_RANGES.paragraphSpacing.max}
+                class="reading-input"
+                data-reading-input="paragraphSpacing"
+                value={DEFAULT_READING_PREFS.paragraphSpacing}
+                autocomplete="off"
+              />
+              <span class="reading-unit" aria-hidden="true">em</span>
+            </label>
+            <button type="button" class="reading-step" data-reading-step="paragraphSpacing" data-reading-direction="1" aria-label={t("readingPrefs.increase", { name: t("readingPrefs.paragraphSpacing") })}>
+              <Icon name="fa6-solid:plus" class="text-[10px]" />
+            </button>
+          </div>
+        </div>
+        <div class="reading-row">
+          <span class="reading-label">{t("readingPrefs.font")}</span>
+          <div class="reading-fonts" role="group" aria-label={t("readingPrefs.font")}>
+            <button type="button" class="momo-chip" data-reading-font="serif" aria-pressed="true">{t("readingPrefs.fontSerif")}</button>
+            <button type="button" class="momo-chip" data-reading-font="sans" aria-pressed="false">{t("readingPrefs.fontSans")}</button>
+            <button type="button" class="momo-chip" data-reading-font="kai" aria-pressed="false">{t("readingPrefs.fontKai")}</button>
+          </div>
+        </div>
         <div class="pt-3">
           <p class="mb-2 text-xs font-semibold text-[var(--text-color-70)]">{t("readingPrefs.otherGroup")}</p>
           <div class="flex flex-wrap gap-2" role="group" aria-label={t("readingPrefs.otherGroup")}>
+            <button type="button" class="momo-chip" data-reading-toggle="indent" aria-pressed="false">{t("readingPrefs.indent")}</button>
             <button type="button" class="momo-chip" data-reading-toggle="codeWrap" aria-pressed="false">{t("readingPrefs.codeWrap")}</button>
-            <button type="button" class="momo-chip" data-reading-toggle="justify" aria-pressed="false">{t("readingPrefs.justify")}</button>
+            <button type="button" class="momo-chip" data-reading-toggle="justify" aria-pressed="true">{t("readingPrefs.justify")}</button>
           </div>
         </div>
         <button type="button" class="momo-btn momo-btn--ghost momo-btn--sm w-full mt-3" data-reading-reset>{t("readingPrefs.reset")}</button>
@@ -311,6 +373,7 @@ import {
   saveReadingPrefs,
   stepReadingValue,
   type ReadingNumericKey,
+  type ReadingFont,
   type ReadingPrefs,
 } from '@utils/client/readingPrefs';
 
@@ -611,26 +674,50 @@ function initFabMenu() {
   const readingToggles = readingPanel
     ? Array.from(readingPanel.querySelectorAll<HTMLButtonElement>('[data-reading-toggle]'))
     : [];
+  const readingFontButtons = readingPanel
+    ? Array.from(readingPanel.querySelectorAll<HTMLButtonElement>('[data-reading-font]'))
+    : [];
   const readingReset = readingPanel?.querySelector<HTMLButtonElement>('[data-reading-reset]') ?? null;
 
+  function readingNumericKey(value: string | undefined): ReadingNumericKey | null {
+    return value === 'size' || value === 'leading' || value === 'width' ||
+      value === 'letterSpacing' || value === 'paragraphSpacing'
+      ? value
+      : null;
+  }
+
   function readingInputKey(input: HTMLInputElement): ReadingNumericKey | null {
-    const key = input.dataset.readingInput;
-    return key === 'size' || key === 'leading' || key === 'width' ? key : null;
+    return readingNumericKey(input.dataset.readingInput);
+  }
+
+  function readingToggleKey(value: string | undefined): 'codeWrap' | 'justify' | 'indent' | null {
+    return value === 'codeWrap' || value === 'justify' || value === 'indent' ? value : null;
+  }
+
+  function readingFontKey(button: HTMLButtonElement): ReadingFont | null {
+    const key = button.dataset.readingFont;
+    return key === 'serif' || key === 'sans' || key === 'kai' ? key : null;
   }
 
   function syncReadingPanel() {
     for (const input of readingInputs) {
       const key = readingInputKey(input);
       if (!key) continue;
-      const value = readingPrefs[key];
-      input.value = value === null ? '' : String(value);
+      input.value = String(readingPrefs[key]);
     }
     for (const toggle of readingToggles) {
-      const key = toggle.dataset.readingToggle;
-      if (key !== 'codeWrap' && key !== 'justify') continue;
+      const key = readingToggleKey(toggle.dataset.readingToggle);
+      if (!key) continue;
       const active = readingPrefs[key] === true;
       toggle.classList.toggle('is-active', active);
       toggle.setAttribute('aria-pressed', String(active));
+    }
+    for (const button of readingFontButtons) {
+      const key = readingFontKey(button);
+      if (!key) continue;
+      const active = readingPrefs.font === key;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
     }
   }
 
@@ -654,12 +741,7 @@ function initFabMenu() {
       // 输入过程中即时生效；范围外的中间状态先不动，失焦 / 回车时统一夹取并格式化
       input.oninput = () => {
         const raw = input.value.trim();
-        if (raw === '') {
-          if (key === 'width' && readingPrefs.width !== null) {
-            commitReadingPrefs({ ...readingPrefs, width: null }, false);
-          }
-          return;
-        }
+        if (raw === '') return;
         const parsed = Number(raw);
         const range = READING_RANGES[key];
         if (!Number.isFinite(parsed) || parsed < range.min || parsed > range.max) return;
@@ -672,11 +754,7 @@ function initFabMenu() {
         const raw = input.value.trim();
         const parsed = raw === '' ? NaN : Number(raw);
         if (!Number.isFinite(parsed)) {
-          if (key === 'width') {
-            commitReadingPrefs({ ...readingPrefs, width: null });
-          } else {
-            syncReadingPanel();
-          }
+          syncReadingPanel();
           return;
         }
         commitReadingPrefs({ ...readingPrefs, [key]: clampReadingValue(key, parsed) } as ReadingPrefs);
@@ -697,8 +775,8 @@ function initFabMenu() {
     for (const button of readingStepButtons) {
       button.onclick = (e) => {
         e.stopPropagation();
-        const key = button.dataset.readingStep;
-        if (key !== 'size' && key !== 'leading' && key !== 'width') return;
+        const key = readingNumericKey(button.dataset.readingStep);
+        if (!key) return;
         const direction: 1 | -1 = button.dataset.readingDirection === '1' ? 1 : -1;
         const next = stepReadingValue(key, getReadingNumericValue(readingPrefs, key), direction);
         commitReadingPrefs({ ...readingPrefs, [key]: next } as ReadingPrefs);
@@ -708,9 +786,18 @@ function initFabMenu() {
     for (const toggle of readingToggles) {
       toggle.onclick = (e) => {
         e.stopPropagation();
-        const key = toggle.dataset.readingToggle;
-        if (key !== 'codeWrap' && key !== 'justify') return;
+        const key = readingToggleKey(toggle.dataset.readingToggle);
+        if (!key) return;
         commitReadingPrefs({ ...readingPrefs, [key]: !readingPrefs[key] });
+      };
+    }
+
+    for (const button of readingFontButtons) {
+      button.onclick = (e) => {
+        e.stopPropagation();
+        const font = readingFontKey(button);
+        if (!font || readingPrefs.font === font) return;
+        commitReadingPrefs({ ...readingPrefs, font });
       };
     }
 
@@ -720,6 +807,7 @@ function initFabMenu() {
         readingPrefs = { ...DEFAULT_READING_PREFS };
         clearReadingPrefs();
         clearReadingPrefsAttrs();
+        applyReadingPrefs(readingPrefs);
         syncReadingPanel();
       };
     }
@@ -1025,6 +1113,13 @@ registerPageInit(initFabMenu);
   #readingPanel .reading-stepper {
     display: flex;
     align-items: center;
+    gap: var(--momo-space-1);
+  }
+
+  #readingPanel .reading-fonts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--momo-space-1);
   }
 

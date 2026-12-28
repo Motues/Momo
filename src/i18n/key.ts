@@ -73,10 +73,16 @@ export interface Translation {
         size: string;
         leading: string;
         width: string;
-        auto: string;
+        letterSpacing: string;
+        paragraphSpacing: string;
+        font: string;
+        fontSerif: string;
+        fontSans: string;
+        fontKai: string;
         decrease: string;
         increase: string;
         otherGroup: string;
+        indent: string;
         codeWrap: string;
         justify: string;
         reset: string;

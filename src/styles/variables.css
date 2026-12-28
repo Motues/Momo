@@ -92,6 +92,11 @@
     "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
   --momo-font-mono: "JetBrains Mono Variable", "Fira Code", "Cascadia Code",
     Consolas, monospace;
+  /* 阅读设置里的系统字体选项：不额外下载字体文件，按平台已有字体回退 */
+  --momo-font-system-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --momo-font-system-kai: "Kaiti SC", "STKaiti", "KaiTi", "LXGW Bright Medium",
+    "Noto Serif SC", serif;
 
   /* 字号标尺（正文默认 16px） */
   --momo-font-size-2xs: 11px;
@@ -110,8 +115,10 @@
 
   /* 阅读偏好（见下方规则与 <html> 行内自定义属性）：默认值与正文现状一致 */
   --momo-reading-font-size: 1rem;
-  --momo-reading-line-height: 1.75;
+  --momo-reading-line-height: 1.75em;
   --momo-reading-width: 776px;
+  --momo-reading-letter-spacing: 0em;
+  --momo-reading-paragraph-spacing: 0.8em;
 
   /* 字重 */
   --momo-font-weight-regular: 400;
@@ -276,8 +283,7 @@
 
 /* ============================================================================
  * 阅读偏好：Layout 首屏内联脚本按 localStorage 把数值写到 <html> 的行内自定义属性
- * （--momo-reading-font-size / --momo-reading-line-height / --momo-reading-width）与
- * data-reading-* 属性；未设置时沿用上面的 :root 默认值。
+ * （字号 / 行高 / 行宽 / 字间距 / 段间距）与 data-reading-* 属性；未设置时沿用上面的 :root 默认值。
  * ========================================================================== */
 
 /* 正文宽度只改文章页的布局变量（main.reading-page），首页卡片 / 封面保持默认宽度 */

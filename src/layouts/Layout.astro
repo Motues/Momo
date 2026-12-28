@@ -609,16 +609,17 @@ const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
         const hideLoadingOverlay = () => {
             clearTimeout(loaderTimeout);
             const overlay = document.getElementById('loading-overlay');
-            if (overlay) overlay.style.display = 'none';
+            if (overlay) overlay.classList.remove('is-visible');
         };
 
         // 加载遮罩：visit:start 后 500ms 才显示；换页完成（astro:after-swap = content:replace）
-        // 或 page-load 时收起
+        // 或 page-load 时收起。显隐交给 CSS 的 opacity / visibility 过渡，避免瞬间硬切。
         document.addEventListener('swup:visit:start', () => {
             stopHashFollow();
+            clearTimeout(loaderTimeout);
             loaderTimeout = setTimeout(() => {
                 const overlay = document.getElementById('loading-overlay');
-                if (overlay) overlay.style.display = 'flex';
+                if (overlay) overlay.classList.add('is-visible');
             }, 500);
         });
 
@@ -706,7 +707,10 @@ const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
     {osEnabled && <OverlayScrollbars />}
 
     <div id="loading-overlay" aria-hidden="true">
-      <div class="spinner"></div>
+      <div class="page-loader">
+        <span class="page-loader__ring"></span>
+        <span class="page-loader__core"></span>
+      </div>
     </div>
 
     <slot />
@@ -743,35 +747,85 @@ const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
   #loading-overlay {
     position: fixed;
     inset: 0;
-    display: none;
+    display: flex;
     align-items: center;
     justify-content: center;
-    background-color: rgba(255, 255, 255, 0.7);
-    z-index: 9999;
-    animation: fadeIn 0.3s ease-out;
+    background-color: color-mix(in srgb, var(--bg-color) 72%, transparent);
+    z-index: var(--momo-z-loading);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--momo-t-base) var(--momo-ease-out),
+      visibility 0s linear var(--momo-t-base);
   }
 
-  [data-theme="dark"] #loading-overlay {
-    background-color: rgba(0, 0, 0, 0.7);
+  #loading-overlay.is-visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity var(--momo-t-base) var(--momo-ease-out),
+      visibility 0s;
   }
 
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+  .page-loader {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    aspect-ratio: 1;
+    opacity: 0;
+    transform: scale(0.84);
+    transition:
+      opacity var(--momo-t-base) var(--momo-ease-out),
+      transform var(--momo-t-base) var(--momo-ease-pop-soft);
   }
 
-  .spinner {
-    width: 40px;
-    height: 40px;
-    border: 4px solid var(--button-hover-color);
-    border-top: 4px solid var(--link-color);
+  #loading-overlay.is-visible .page-loader {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .page-loader__ring {
+    position: absolute;
+    inset: 0;
     border-radius: 50%;
-    animation: spin 1s linear infinite;
+    background:
+      radial-gradient(farthest-side, var(--link-color) 94%, transparent) top / 8px 8px no-repeat,
+      conic-gradient(from 0deg, transparent 0 30%, var(--link-color));
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 0);
+    mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 0);
+    filter: drop-shadow(0 0 5px var(--accent-ring));
+    animation: page-loader-spin var(--momo-t-reveal) linear infinite;
+    animation-play-state: paused;
   }
 
-  @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+  #loading-overlay.is-visible .page-loader__ring {
+    animation-play-state: running;
+  }
+
+  .page-loader__core {
+    width: 0.45rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background-color: var(--link-color);
+    opacity: 0.28;
+    animation: page-loader-pulse calc(var(--momo-t-reveal) * 2) var(--momo-ease-out) infinite;
+    animation-play-state: paused;
+  }
+
+  #loading-overlay.is-visible .page-loader__core {
+    animation-play-state: running;
+  }
+
+  @keyframes page-loader-spin {
+    to { transform: rotate(1turn); }
+  }
+
+  @keyframes page-loader-pulse {
+    0%, 100% { opacity: 0.22; transform: scale(0.8); }
+    50% { opacity: 0.5; transform: scale(1.15); }
   }
 
   /* 页内锚点（脚注、目录）依赖这里的平滑滚动；换页时由 before-swap 临时切成 auto */
@@ -783,6 +837,22 @@ const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
+    }
+
+    #loading-overlay,
+    #loading-overlay.is-visible {
+      transition: opacity 0.01ms linear, visibility 0s;
+    }
+
+    #loading-overlay .page-loader {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
+
+    #loading-overlay .page-loader__ring,
+    #loading-overlay .page-loader__core {
+      animation: none;
     }
   }
 </style>
