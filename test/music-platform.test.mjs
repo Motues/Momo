@@ -222,3 +222,34 @@ test('音乐卡片播放器：移动端中心对齐、重播状态与缓冲进�
     assert.match(css, /--music-buffered:\s*0%/);
     assert.match(css, /var\(--music-buffered-color\) var\(--music-buffered\)/);
 });
+
+test('音乐卡片播放器：播放列表、上下首与关闭清空相关结构', () => {
+    const css = readFileSync(new URL('../src/styles/music-player.css', import.meta.url), 'utf8');
+    assert.match(css, /\.momo-music-player\.is-expanded\.is-list-open\s*\{[^}]*height:/, '缺少展开播放列表时加高面板的样式');
+    assert.match(css, /\.momo-music-main\s*\{[^}]*height:\s*calc\(var\(--music-player-height\)/, '控制区高度应固定，列表展开时封面不跟着居中');
+    assert.match(css, /\.momo-music-playlist\s*\{[^}]*display:\s*none;/, '播放列表默认隐藏');
+    assert.match(
+        css,
+        /\.momo-music-player\.is-expanded\.is-list-open \.momo-music-playlist\s*\{[^}]*display:\s*flex;/,
+        '展开列表时显示播放列表',
+    );
+    assert.match(css, /\.momo-music-playlist-item\.is-current/, '缺少当前歌曲高亮');
+    assert.match(css, /\.momo-music-playlist\s*\{[^}]*margin-left:\s*calc\(-1 \*/, '播放列表应向左铺满面板');
+    assert.match(css, /\.momo-music-playlist-cover\s*\{[^}]*border-radius:/, '播放列表应显示圆角方形专辑封面');
+    assert.match(
+        css,
+        /\.momo-music-playlist-title\s*\{[^}]*font-weight:\s*var\(--momo-font-weight-semibold\)/,
+        '播放列表歌曲名应加粗',
+    );
+    assert.match(css, /\.momo-music-playlist-duration/, '播放列表右侧应显示时长');
+    assert.match(css, /\.momo-music-icon--prev/, '缺少上一首图标');
+    assert.match(css, /\.momo-music-icon--next/, '缺少下一首图标');
+    assert.match(css, /\.momo-music-icon--list/, '缺少播放列表按钮图标');
+
+    const core = readFileSync(new URL('../src/utils/client/musicPlayerCore.ts', import.meta.url), 'utf8');
+    assert.match(core, /function findPlaylistIndex/, '缺少播放列表去重定位逻辑');
+    assert.match(core, /playlistIndex < playlist\.length - 1/, '缺少播完自动下一首的边界判断');
+    assert.match(core, /playlist = \[\]/, '关闭播放器时应清空播放列表');
+    assert.match(core, /function captureCurrentDuration/, '缺少从音频元数据记录时长的逻辑');
+    assert.match(core, /function probeTrackDuration/, '缺少播放列表时长探测逻辑');
+});

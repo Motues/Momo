@@ -37,6 +37,7 @@
     artist: string
     album: string
     cover: string
+    duration: number
     retry: number
     loading: boolean
     failed: boolean
@@ -60,9 +61,13 @@
   var boundCards = new Set<CardRecord>()
   var urlCache: Record<string, { url: string; at: number } | undefined> = Object.create(null)
   var urlInflight: Record<string, Promise<string> | undefined> = Object.create(null)
+  var durationProbes: Record<string, HTMLAudioElement | undefined> = Object.create(null)
   var urlRateLimitedUntil = 0
 
   var current: Track | null = null
+  var playlist: Track[] = []
+  var playlistIndex = -1
+  var listOpen = false
   var audio: HTMLAudioElement | null = null
   var playerEl: HTMLElement | null = null
   var coverBtnEl: HTMLButtonElement | null = null
@@ -74,6 +79,10 @@
   var currentTimeEl: HTMLElement | null = null
   var durationEl: HTMLElement | null = null
   var toggleBtnEl: HTMLButtonElement | null = null
+  var prevBtnEl: HTMLButtonElement | null = null
+  var nextBtnEl: HTMLButtonElement | null = null
+  var listBtnEl: HTMLButtonElement | null = null
+  var playlistEl: HTMLElement | null = null
   var collapseBtnEl: HTMLButtonElement | null = null
   var closeBtnEl: HTMLButtonElement | null = null
   var playSeq = 0
@@ -251,6 +260,232 @@
     return button
   }
 
+  function findPlaylistIndex(key: string): number {
+    for (var i = 0; i < playlist.length; i++) {
+      if (playlist[i].key === key) return i
+    }
+    return -1
+  }
+
+  function setCurrentIndex(index: number): void {
+    playlistIndex = index
+    current = index >= 0 && index < playlist.length ? playlist[index] : null
+  }
+
+  function createTrack(record: CardRecord): Track {
+    return {
+      server: record.server,
+      id: record.id,
+      key: record.key,
+      title: record.title || msg('未知曲目', 'Unknown track'),
+      artist: record.artist || msg('未知艺术家', 'Unknown artist'),
+      album: record.album || '',
+      cover: record.cover || '',
+      duration: 0,
+      retry: 0,
+      loading: true,
+      failed: false,
+      ended: false,
+      url: '',
+    }
+  }
+
+  function refreshPlaylistItems(): void {
+    if (!playlistEl) return
+    if (playlistEl.children.length !== playlist.length) {
+      playlistEl.textContent = ''
+      for (var i = 0; i < playlist.length; i++) {
+        var item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'momo-music-playlist-item'
+        item.setAttribute('data-music-playlist-index', String(i))
+        var coverEl = makeEl('span', 'momo-music-playlist-cover')
+        coverEl.setAttribute('aria-hidden', 'true')
+        var textEl = makeEl('span', 'momo-music-playlist-text')
+        textEl.appendChild(makeEl('span', 'momo-music-playlist-title'))
+        textEl.appendChild(makeEl('span', 'momo-music-playlist-artist'))
+        var durationEl = makeEl('span', 'momo-music-playlist-duration')
+        item.appendChild(coverEl)
+        item.appendChild(textEl)
+        item.appendChild(durationEl)
+        playlistEl.appendChild(item)
+      }
+    }
+    for (var j = 0; j < playlist.length; j++) {
+      var track = playlist[j]
+      var row = playlistEl.children[j] as HTMLElement | undefined
+      if (!row) continue
+      var isCurrent = j === playlistIndex
+      row.classList.toggle('is-current', isCurrent)
+      if (isCurrent) row.setAttribute('aria-current', 'true')
+      else row.removeAttribute('aria-current')
+      var titleText = track.title || msg('未知曲目', 'Unknown track')
+      var artistText = track.artist || msg('未知艺术家', 'Unknown artist')
+      var durationText = track.duration > 0 ? formatTime(track.duration) : '--:--'
+      var coverNode = row.querySelector<HTMLElement>('.momo-music-playlist-cover')
+      var titleNode = row.querySelector<HTMLElement>('.momo-music-playlist-title')
+      var artistNode = row.querySelector<HTMLElement>('.momo-music-playlist-artist')
+      var durationNode = row.querySelector<HTMLElement>('.momo-music-playlist-duration')
+      if (coverNode) applyCover(coverNode, track.cover)
+      if (titleNode) titleNode.textContent = titleText
+      if (artistNode) artistNode.textContent = artistText
+      if (durationNode) durationNode.textContent = durationText
+      var label = (isCurrent ? msg('当前播放：', 'Now playing: ') : '') + titleText + ' - ' + artistText
+      if (track.duration > 0) label += ' · ' + durationText
+      row.setAttribute('aria-label', label)
+      row.setAttribute('title', label)
+    }
+  }
+
+  function probeTrackDuration(track: Track): void {
+    if (track.duration > 0 || durationProbes[track.key]) return
+    fetchUrl(track.server, track.id).then(function (url) {
+      if (track.duration > 0 || durationProbes[track.key]) return
+      if (findPlaylistIndex(track.key) === -1) return
+      var probe = document.createElement('audio')
+      durationProbes[track.key] = probe
+      probe.preload = 'metadata'
+      function cleanup(): void {
+        probe.removeEventListener('loadedmetadata', onMeta)
+        probe.removeEventListener('error', cleanup)
+        probe.removeAttribute('src')
+        try { probe.load() } catch (error) {}
+        if (durationProbes[track.key] === probe) delete durationProbes[track.key]
+      }
+      function onMeta(): void {
+        var duration = probe.duration
+        if (isFinite(duration) && duration > 0) {
+          track.duration = duration
+          refreshPlaylistItems()
+        }
+        cleanup()
+      }
+      probe.addEventListener('loadedmetadata', onMeta)
+      probe.addEventListener('error', cleanup)
+      probe.src = url
+    }).catch(function () {})
+  }
+
+  function clearDurationProbes(): void {
+    for (var key in durationProbes) {
+      var probe = durationProbes[key]
+      if (!probe) continue
+      try {
+        probe.removeAttribute('src')
+        probe.load()
+      } catch (error) {}
+      delete durationProbes[key]
+    }
+  }
+
+  function captureCurrentDuration(): void {
+    if (!current || !audio) return
+    var duration = audio.duration
+    if (!isFinite(duration) || duration <= 0) return
+    if (current.duration > 0 && Math.abs(current.duration - duration) < 0.5) return
+    current.duration = duration
+    refreshPlaylistItems()
+  }
+
+  function updateTrackMetadata(key: string, title: string, artist: string, album: string): void {
+    var changed = false
+    for (var i = 0; i < playlist.length; i++) {
+      var track = playlist[i]
+      if (track.key !== key) continue
+      track.title = title
+      track.artist = artist
+      track.album = album
+      changed = true
+    }
+    if (!changed) return
+    if (current && current.key === key) updatePlayer()
+    else refreshPlaylistItems()
+  }
+
+  function updateListButton(): void {
+    if (!listBtnEl) return
+    var label = msg('播放列表', 'Playlist')
+    listBtnEl.setAttribute('aria-label', label)
+    listBtnEl.setAttribute('title', label)
+    listBtnEl.setAttribute('aria-expanded', listOpen ? 'true' : 'false')
+  }
+
+  function updateTransport(): void {
+    var hasPrev = playlistIndex > 0
+    var hasNext = playlistIndex >= 0 && playlistIndex < playlist.length - 1
+    if (prevBtnEl) prevBtnEl.disabled = !hasPrev
+    if (nextBtnEl) nextBtnEl.disabled = !hasNext
+  }
+
+  function scrollCurrentPlaylistIntoView(): void {
+    if (!listOpen || !playlistEl) return
+    var active = playlistEl.querySelector<HTMLElement>('.momo-music-playlist-item.is-current')
+    if (!active) return
+    var listRect = playlistEl.getBoundingClientRect()
+    var activeRect = active.getBoundingClientRect()
+    if (activeRect.top < listRect.top) playlistEl.scrollTop -= listRect.top - activeRect.top
+    else if (activeRect.bottom > listRect.bottom) playlistEl.scrollTop += activeRect.bottom - listRect.bottom
+  }
+
+  function setListOpen(open: boolean): void {
+    ensurePlayer()
+    if (!playerEl || !current) return
+    if (listOpen === open) return
+    listOpen = open
+    updatePlayer()
+    if (!open) return
+    for (var i = 0; i < playlist.length; i++) probeTrackDuration(playlist[i])
+    if (prefersReducedMotion()) scrollCurrentPlaylistIntoView()
+    else window.setTimeout(scrollCurrentPlaylistIntoView, 360)
+  }
+
+  function onPlaylistClick(event: MouseEvent): void {
+    if (!playlistEl) return
+    var target = event.target instanceof Element
+      ? event.target.closest<HTMLElement>('[data-music-playlist-index]')
+      : null
+    if (!target || !playlistEl.contains(target)) return
+    var index = parseInt(target.getAttribute('data-music-playlist-index') || '', 10)
+    if (!isFinite(index) || index < 0 || index >= playlist.length) return
+    if (index === playlistIndex && current) {
+      if (current.loading) return
+      clearStatusForKey(current.key)
+      toggleCurrentPlayback()
+      return
+    }
+    playTrackAt(index)
+  }
+
+  function playTrackAt(index: number): void {
+    if (index < 0 || index >= playlist.length) return
+    var track = playlist[index]
+    var previous = current
+    if (previous && previous !== track) {
+      previous.loading = false
+      if (previous.duration <= 0) probeTrackDuration(previous)
+    }
+    var seq = ++playSeq
+    cancelAudioFade()
+    if (audio) {
+      audio.pause()
+      setAudioVolume(1)
+    }
+    setCurrentIndex(index)
+    track.loading = true
+    track.failed = false
+    track.ended = false
+    track.retry = 0
+    track.url = ''
+    clearStatusForKey(track.key)
+    ensurePlayer()
+    setPlayerVisible(true)
+    resetProgressDisplay()
+    updatePlayer()
+    syncCards()
+    if (listOpen) window.requestAnimationFrame(scrollCurrentPlaylistIntoView)
+    loadAndPlay(track, seq, false)
+  }
+
   function ensurePlayer(): void {
     if (!playerEl) {
       playerEl = document.createElement('div')
@@ -290,6 +525,14 @@
       meta.appendChild(playerSubEl)
 
       var headActions = makeEl('div', 'momo-music-head-actions')
+      listBtnEl = makeIconButton(
+        'momo-btn momo-btn--sm momo-btn--ghost momo-music-icon-btn momo-music-list-btn',
+        'momo-music-icon--list',
+        msg('播放列表', 'Playlist'),
+      )
+      listBtnEl.setAttribute('aria-controls', 'momo-music-playlist')
+      listBtnEl.setAttribute('aria-expanded', 'false')
+      listBtnEl.addEventListener('click', function () { setListOpen(!listOpen) })
       collapseBtnEl = makeIconButton(
         'momo-btn momo-btn--sm momo-btn--ghost momo-music-icon-btn',
         'momo-music-icon--chevron',
@@ -302,6 +545,7 @@
         msg('关闭播放器', 'Close player'),
       )
       closeBtnEl.addEventListener('click', closePlayer)
+      headActions.appendChild(listBtnEl)
       headActions.appendChild(collapseBtnEl)
       headActions.appendChild(closeBtnEl)
       head.appendChild(meta)
@@ -334,6 +578,12 @@
       progressWrap.appendChild(times)
 
       var actions = makeEl('div', 'momo-music-actions')
+      prevBtnEl = makeIconButton(
+        'momo-btn momo-btn--sm momo-btn--ghost momo-music-skip',
+        'momo-music-icon--prev',
+        msg('上一首', 'Previous track'),
+      )
+      prevBtnEl.addEventListener('click', function () { playTrackAt(playlistIndex - 1) })
       toggleBtnEl = document.createElement('button')
       toggleBtnEl.type = 'button'
       toggleBtnEl.className = 'momo-btn momo-btn--primary momo-btn--icon momo-music-toggle'
@@ -352,11 +602,29 @@
       toggleBtnEl.appendChild(toggleReplay)
       toggleBtnEl.appendChild(toggleSpinner)
       toggleBtnEl.addEventListener('click', onToggleClick)
+      nextBtnEl = makeIconButton(
+        'momo-btn momo-btn--sm momo-btn--ghost momo-music-skip',
+        'momo-music-icon--next',
+        msg('下一首', 'Next track'),
+      )
+      nextBtnEl.addEventListener('click', function () { playTrackAt(playlistIndex + 1) })
+      actions.appendChild(prevBtnEl)
       actions.appendChild(toggleBtnEl)
+      actions.appendChild(nextBtnEl)
 
-      bodyEl.appendChild(head)
-      bodyEl.appendChild(progressWrap)
-      bodyEl.appendChild(actions)
+      var mainEl = makeEl('div', 'momo-music-main')
+      mainEl.appendChild(head)
+      mainEl.appendChild(progressWrap)
+      mainEl.appendChild(actions)
+
+      playlistEl = makeEl('div', 'momo-music-playlist')
+      playlistEl.id = 'momo-music-playlist'
+      playlistEl.setAttribute('role', 'group')
+      playlistEl.setAttribute('aria-label', msg('播放列表', 'Playlist'))
+      playlistEl.addEventListener('click', onPlaylistClick)
+
+      bodyEl.appendChild(mainEl)
+      bodyEl.appendChild(playlistEl)
 
       shellEl.appendChild(coverBtnEl)
       shellEl.appendChild(bodyEl)
@@ -395,8 +663,14 @@
       audio.addEventListener('ended', onAudioEnded)
       audio.addEventListener('error', onAudioError)
       audio.addEventListener('timeupdate', updateProgressDisplay)
-      audio.addEventListener('loadedmetadata', updateProgressDisplay)
-      audio.addEventListener('durationchange', updateProgressDisplay)
+      audio.addEventListener('loadedmetadata', function () {
+        captureCurrentDuration()
+        updateProgressDisplay()
+      })
+      audio.addEventListener('durationchange', function () {
+        captureCurrentDuration()
+        updateProgressDisplay()
+      })
       audio.addEventListener('progress', updateProgressDisplay)
       audio.addEventListener('canplay', updateProgressDisplay)
       audio.addEventListener('waiting', updateProgressDisplay)
@@ -575,9 +849,13 @@
     if (!playerEl || !coverBtnEl) return
     var track = current
     if (!track) {
-      playerEl.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded')
+      playerEl.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded', 'is-list-open')
+      listOpen = false
       coverBtnEl.setAttribute('aria-expanded', 'false')
       if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
+      updateListButton()
+      updateTransport()
+      refreshPlaylistItems()
       return
     }
     applyCover(coverArtEl, track.cover)
@@ -585,6 +863,7 @@
     playerEl.classList.toggle('is-playing', playing)
     playerEl.classList.toggle('is-loading', !!track.loading)
     playerEl.classList.toggle('is-ended', !!track.ended && !playing)
+    playerEl.classList.toggle('is-list-open', listOpen)
     var expanded = playerEl.classList.contains('is-expanded')
     if (playerTitleEl) playerTitleEl.textContent = track.title || msg('未知曲目', 'Unknown track')
     if (playerSubEl) {
@@ -621,6 +900,9 @@
       toggleBtnEl.setAttribute('title', toggleLabel)
       toggleBtnEl.setAttribute('aria-busy', track.loading ? 'true' : 'false')
     }
+    updateListButton()
+    updateTransport()
+    refreshPlaylistItems()
     updateProgressDisplay()
   }
 
@@ -702,7 +984,6 @@
     record.loadingDetails = true
     fetchJson(apiUrl(record.server, 'details', record.id))
       .then(function (data) {
-        if (!record.card.isConnected) return
         var rawTitle = data && typeof data.name === 'string' ? data.name.trim() : ''
         var title = rawTitle || msg('未知曲目', 'Unknown track')
         var rawArtist = data && Array.isArray(data.artist)
@@ -716,24 +997,22 @@
         record.artist = artist
         record.album = album
         record.loaded = true
-        if (record.titleEl) record.titleEl.textContent = title
-        if (record.artistEl) record.artistEl.textContent = album ? artist + ' · ' + album : artist
-        record.card.classList.remove('fetch-waiting')
-        record.card.classList.remove('fetch-error')
-        if (current && current.key === record.key) {
-          current.title = title
-          current.artist = artist
-          current.album = album
-          updatePlayer()
+        if (record.card.isConnected) {
+          if (record.titleEl) record.titleEl.textContent = title
+          if (record.artistEl) record.artistEl.textContent = album ? artist + ' · ' + album : artist
+          record.card.classList.remove('fetch-waiting')
+          record.card.classList.remove('fetch-error')
         }
-        syncCards()
+        updateTrackMetadata(record.key, title, artist, album)
+        if (record.card.isConnected) syncCards()
       })
       .catch(function (error) {
-        if (!record.card.isConnected) return
-        record.card.classList.remove('fetch-waiting')
-        record.card.classList.add('fetch-error')
-        if (record.titleEl) record.titleEl.textContent = msg('获取失败', 'Failed to load')
-        if (record.artistEl) record.artistEl.textContent = msg('点击卡片前往平台', 'Open the platform page')
+        if (record.card.isConnected) {
+          record.card.classList.remove('fetch-waiting')
+          record.card.classList.add('fetch-error')
+          if (record.titleEl) record.titleEl.textContent = msg('获取失败', 'Failed to load')
+          if (record.artistEl) record.artistEl.textContent = msg('点击卡片前往平台', 'Open the platform page')
+        }
         console.warn('[MUSIC-CARD] Error loading details:', error)
       })
       .then(function () {
@@ -744,17 +1023,24 @@
   function loadCover(record: CardRecord): void {
     fetchJson(apiUrl(record.server, 'cover', record.id))
       .then(function (data) {
-        if (!record.card.isConnected || !record.coverEl) return
         var raw = data && typeof data.url === 'string' ? data.url.trim() : ''
         if (!raw) return
         var url = normalizeAssetUrl(raw)
         record.cover = url
-        record.coverEl.style.backgroundImage = 'url(' + JSON.stringify(url) + ')'
-        record.coverEl.style.backgroundColor = 'transparent'
-        if (current && current.key === record.key) {
-          current.cover = url
-          updatePlayer()
+        if (record.coverEl) {
+          record.coverEl.style.backgroundImage = 'url(' + JSON.stringify(url) + ')'
+          record.coverEl.style.backgroundColor = 'transparent'
         }
+        var matched = false
+        var changedCurrent = false
+        for (var i = 0; i < playlist.length; i++) {
+          if (playlist[i].key !== record.key) continue
+          playlist[i].cover = url
+          matched = true
+          if (current === playlist[i]) changedCurrent = true
+        }
+        if (changedCurrent) updatePlayer()
+        else if (matched) refreshPlaylistItems()
       })
       .catch(function (error) {
         console.warn('[MUSIC-CARD] Error loading cover:', error)
@@ -764,6 +1050,9 @@
   function handleTrackFailure(track: Track, message: string): void {
     track.loading = false
     track.failed = true
+    track.ended = false
+    track.url = ''
+    delete urlCache[track.key]
     cancelAudioFade()
     if (audio) {
       audio.pause()
@@ -772,7 +1061,7 @@
     boundCards.forEach(function (record) {
       if (record.card.isConnected && record.key === track.key) setStatus(record, message)
     })
-    setPlayerVisible(false)
+    updatePlayer()
     syncCards()
   }
 
@@ -798,6 +1087,10 @@
     if (current) {
       current.loading = false
       current.ended = true
+    }
+    if (playlistIndex >= 0 && playlistIndex < playlist.length - 1) {
+      playTrackAt(playlistIndex + 1)
+      return
     }
     updatePlayer()
     syncCards()
@@ -851,36 +1144,6 @@
       })
   }
 
-  function startTrack(record: CardRecord): void {
-    var seq = ++playSeq
-    cancelAudioFade()
-    if (audio) {
-      audio.pause()
-      setAudioVolume(1)
-    }
-    var track: Track = {
-      server: record.server,
-      id: record.id,
-      key: record.key,
-      title: record.title || msg('未知曲目', 'Unknown track'),
-      artist: record.artist || msg('未知艺术家', 'Unknown artist'),
-      album: record.album || '',
-      cover: record.cover || '',
-      retry: 0,
-      loading: true,
-      failed: false,
-      ended: false,
-      url: '',
-    }
-    current = track
-    setStatus(record, '')
-    ensurePlayer()
-    setPlayerVisible(true)
-    resetProgressDisplay()
-    syncCards()
-    loadAndPlay(track, seq, false)
-  }
-
   function toggleCurrentPlayback(): void {
     if (!current || current.loading) return
     var track: Track = current
@@ -927,26 +1190,22 @@
 
   function onPlayClick(record: CardRecord): void {
     if (!record || !record.server || !record.id) return
-    var isSame = !!current && current.key === record.key
-    if (isSame && current) {
+    var index = findPlaylistIndex(record.key)
+    if (index === -1) {
+      playlist.push(createTrack(record))
+      playTrackAt(playlist.length - 1)
+      return
+    }
+    if (index === playlistIndex && current) {
       if (current.loading) {
-        playSeq += 1
-        current.loading = false
-        current.failed = true
-        cancelAudioFade()
-        if (audio) {
-          audio.pause()
-          setAudioVolume(1)
-        }
-        setPlayerVisible(false)
-        syncCards()
+        closePlayer()
         return
       }
       setStatus(record, '')
       toggleCurrentPlayback()
       return
     }
-    startTrack(record)
+    playTrackAt(index)
   }
 
   function onToggleClick(): void {
@@ -960,12 +1219,17 @@
   }
 
   function closePlayer(): void {
-    var track = current
-    if (!track && (!playerEl || playerEl.hidden)) return
+    if (!current && playlist.length === 0 && (!playerEl || playerEl.hidden)) return
     playSeq += 1
-    current = null
+    clearDurationProbes()
+    for (var i = 0; i < playlist.length; i++) clearStatusForKey(playlist[i].key)
+    playlist = []
+    setCurrentIndex(-1)
+    listOpen = false
     seeking = false
-    if (track) clearStatusForKey(track.key)
+    updateListButton()
+    updateTransport()
+    refreshPlaylistItems()
     cancelAudioFade()
     if (audio) {
       audio.pause()
@@ -985,14 +1249,14 @@
       closeTimer = 0
     }
     if (prefersReducedMotion()) {
-      el.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded', 'is-closing', 'is-entering')
+      el.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded', 'is-list-open', 'is-closing', 'is-entering')
       el.hidden = true
       if (coverBtnEl) coverBtnEl.setAttribute('aria-expanded', 'false')
       if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
       resetPlayerDisplay()
       return
     }
-    el.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded', 'is-entering')
+    el.classList.remove('is-playing', 'is-loading', 'is-ended', 'is-expanded', 'is-list-open', 'is-entering')
     if (coverBtnEl) coverBtnEl.setAttribute('aria-expanded', 'false')
     if (bodyEl) bodyEl.setAttribute('aria-hidden', 'true')
     el.classList.add('is-closing')
