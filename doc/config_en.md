@@ -207,7 +207,7 @@ const exampleProvider: MemoProvider = {
 The post frontmatter schema lives in `src/content.config.ts`. Besides the required `title`, `pubDate` and `slugId`, these fields are available:
 
 * `pubDate`: publish date; supports the old `YYYY-MM-DD` format and `YYYY-MM-DD HH:mm:ss` with seconds (quote values that include a time so YAML does not parse them as UTC); article pages still show the date only, while sorting and SEO use the full timestamp
-* `updatedDate`: optional last-modified time in the same format as `pubDate`; the CMS updates it automatically on every save and it is not shown on the post page, but feeds SEO `article:modified_time`, JSON-LD `dateModified`, the sitemap, and the RSS last-build time
+* `updatedDate`: optional last-modified time in the same format as `pubDate`; the CMS updates it automatically on every save, the post's license card shows it as "Last updated on", and it feeds SEO `article:modified_time`, JSON-LD `dateModified`, the sitemap, and the RSS last-build time
 * `draft`: draft post, not emitted by a production build
 * `description`: summary used in lists and SEO
 * `image`: cover image, relative to the post folder (e.g. `./cover.jpg`) or a `/`-prefixed public path

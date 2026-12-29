@@ -11,6 +11,7 @@ import { licenseIcon } from '@/utils/site/license'
 interface Props {
     title: string;
     pubDate: string | Date;
+    updatedDate?: string | Date;
     author?: string;
     url?: string;
     class?: string;
@@ -19,7 +20,7 @@ interface Props {
 }
 
 
-const { title, pubDate, author, url, license } = Astro.props;
+const { title, pubDate, updatedDate, author, url, license } = Astro.props;
 const isPrivate = Astro.props.private ?? false;
 const className = Astro.props.class ?? '';
 
@@ -48,6 +49,12 @@ const iconName = licenseIcon(postLicense);
             <div class="transition text-[var(--text-color-70)]">{t("license.publishon")}</div>
             <time datetime={toIsoDateTime(pubDate)} class="transition text-[var(--text-color)] font-bold">{formatFullDate(pubDate, currentLang)}</time>
         </div>
+        {updatedDate && (
+            <div class="min-w-0">
+                <div class="transition text-[var(--text-color-70)]">{t("license.updateon")}</div>
+                <time datetime={toIsoDateTime(updatedDate)} class="transition text-[var(--text-color)] font-bold">{formatFullDate(updatedDate, currentLang)}</time>
+            </div>
+        )}
         <div class="min-w-0">
             <div class="transition text-[var(--text-color-70)]">{t("license.license")}</div>
             {postLicense.url

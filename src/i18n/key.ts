@@ -60,6 +60,7 @@ export interface Translation {
         author: string;
         license: string;
         publishon: string;
+        updateon: string;
     };
     blogNavi: {
         next: string;

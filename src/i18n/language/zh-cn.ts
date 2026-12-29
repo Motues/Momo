@@ -47,7 +47,8 @@ const translation: Translation = {
     license: {
         author: "作者",
         license: "许可协议",
-        publishon: "发布时间"
+        publishon: "发布时间",
+        updateon: "最后更新时间"
     },
     blogNavi: {
         next: "下一篇",

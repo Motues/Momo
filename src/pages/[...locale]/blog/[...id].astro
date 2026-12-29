@@ -221,7 +221,7 @@ const relatedPosts = siteConfig.relatedPosts?.enable === true
             )}
         </Markdown>
         {licenseConfig.enable &&
-        <LicenseCard title={displayTitle} pubDate={entry.data.pubDate} private={isPrivate}/>
+        <LicenseCard title={displayTitle} pubDate={entry.data.pubDate} updatedDate={entry.data.updatedDate} private={isPrivate}/>
         }
         {
             siteConfig.blogNavi.enable &&

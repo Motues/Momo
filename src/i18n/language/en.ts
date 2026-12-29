@@ -47,7 +47,8 @@ const translation: Translation = {
     license: {
         author: "Author",
         license: "License",
-        publishon: "Published on"
+        publishon: "Published on",
+        updateon: "Last updated on"
     },
     blogNavi: {
         next: "Next Blog",

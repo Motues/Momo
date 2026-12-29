@@ -205,7 +205,7 @@ const exampleProvider: MemoProvider = {
 文章 frontmatter 的 schema 在 `src/content.config.ts`。除必需的 `title`、`pubDate`、`slugId` 外，还可以使用：
 
 * `pubDate`：发布日期，支持旧版 `YYYY-MM-DD`，也支持精确到秒的 `YYYY-MM-DD HH:mm:ss`（带时间时建议加引号，避免 YAML 按 UTC 解析）；前台文章日期仍只显示到日，排序与 SEO 使用完整时间
-* `updatedDate`：最后修改时间（可选），格式同 `pubDate`；CMS 每次保存修改后自动更新，不在文章页展示，用于 SEO 的 `article:modified_time`、结构化数据 `dateModified`、站点地图和 RSS 的最后更新时间
+* `updatedDate`：最后修改时间（可选），格式同 `pubDate`；CMS 每次保存修改后自动更新，在文章页的许可卡片中展示为「最后更新于」，并用于 SEO 的 `article:modified_time`、结构化数据 `dateModified`、站点地图和 RSS 的最后更新时间
 * `draft`：草稿，生产构建不输出
 * `description`：文章摘要，用于列表与 SEO
 * `image`：封面图，相对文章目录（如 `./cover.jpg`）或以 `/` 开头的 public 路径
