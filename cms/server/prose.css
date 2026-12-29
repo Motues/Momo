@@ -1,8 +1,9 @@
 /* 预览正文样式 —— 这里只放「预览文档」自己的排版与 CMS 专属样式。
  *
  * 博客正文样式不再复制一份：/api/preview 会把博客的 src/styles/variables.css（设计 token）
- * 与 src/styles/markdown.css（正文样式）原样内联进 iframe，预览因此始终和博客一致。
- * ⚠️ 不要再把 markdown.css 的规则抄到这里 —— 博客改了样式，预览会自动跟着变；
+ * 与 src/styles/markdown.css（正文基础样式）、src/styles/markdown-special/*.css（特殊语法）
+ * 原样内联进 iframe，预览因此始终和博客一致。
+ * ⚠️ 不要再把 markdown.css / markdown-special/*.css 的规则抄到这里 —— 博客改了样式，预览会自动跟着变；
  *    只有「博客靠 Tailwind 工具类 / preflight 提供」的部分才需要在这里补（见下）。
  */
 

@@ -5,7 +5,7 @@
  * 显式语法始终生效，不受 imageCollage.enable / style 默认配置影响；
  * 图注不显示在卡片下方（与拼图一致），图片 title 仍由灯箱读取。图片不足两张时退回普通正文。
  * 必须在 customFigurePlugin 之后、rehypeImageCollage 之前运行：先收走 stack 里的图片，自动折叠就不会再排它们。
- * 样式见 src/styles/markdown.css，交互见 src/utils/client/stackGalleryCore.ts。
+ * 样式见 src/styles/markdown-special/stack.css，交互见 src/utils/client/stackGalleryCore.ts。
  */
 import { h } from 'hastscript';
 import { SKIP, visit } from 'unist-util-visit';

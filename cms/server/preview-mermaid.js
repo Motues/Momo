@@ -6,7 +6,7 @@
  *
  * 交互与博客前台保持一致（见 src/utils/client/mermaid.ts）：
  * Ctrl/⌘ + 滚轮缩放、悬停工具条、点击图表打开放大浮窗、触屏双指捏合。
- * 浮窗与工具条的样式来自内联的 markdown.css，所以这里只建 DOM 与行为。
+ * 浮窗与工具条的样式来自内联的 markdown.css / markdown-special/mermaid.css，所以这里只建 DOM 与行为。
  *
  * 增量更新只打补丁、不重建文档，所以 patch 之后要由 preview-sync.js 再调一次扫描。
  */

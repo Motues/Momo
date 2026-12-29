@@ -286,7 +286,7 @@ Markdown `:::note` / `:::tip` / `:::important` / `:::warning` / `:::caution` pro
 
 ### 10.8 Custom syntax
 
-Cards and inline syntax produced by the Markdown plugins; music cards and the floating player live in `music-player.css`, everything else in `markdown.css`:
+Cards and inline syntax produced by the Markdown plugins; music cards and the floating player live in `music-player.css`, everything else lives in per-feature files under `markdown-special/`. A page loads only the files for the features it actually uses (`specialFeatures` from `rehype-page-features.ts`); the CMS preview always inlines all of them:
 
 | Syntax | Output | Notes |
 | --- | --- | --- |
@@ -354,8 +354,9 @@ Maintenance flow:
 | `src/styles/variables.css` | All tokens (including dark overrides) |
 | `src/styles/components.css` | Shared component classes |
 | `src/styles/global.css` | Base rules, press, entrance animation, reduced motion |
-| `src/styles/markdown.css` | Prose typography (mirrored in CMS preview) |
-| `src/styles/mermaid-viewer.css` | Mermaid zoom viewer (loaded on demand where diagrams exist; inlined by the CMS preview) |
+| `src/styles/markdown.css` | Base prose typography (loaded on every Markdown page) |
+| `src/styles/markdown-special/` | Custom syntax / component styles, image lightbox and Mermaid viewer, one file per feature (loaded on demand; prose-related files are inlined by the CMS preview) |
+| `src/styles/photo-cover.css` | Site-wide photo background (home hero and inner-page tint; mounted by the `photoCover` switch, not loaded when disabled) |
 | `src/styles/design.css` | Styles for the `/design` page only |
 | `src/components/design/DesignSpec.astro` | Design page structure and zh / en copy |
 | `src/pages/[...locale]/design.astro` | Single entry point (`/design` and `/en/design` come from the locale route) |

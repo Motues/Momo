@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
@@ -13,6 +14,7 @@ import rehypeExpressiveCode from 'rehype-expressive-code'
 import { createMarkdownPipeline } from '../../src/plugins/pipeline.ts'
 import { createPreviewProcessor } from '../server/preview-pipeline.mjs'
 import { annotatePreviewImages, tagPreviewCollage } from '../server/preview-images.mjs'
+import { MARKDOWN_SPECIAL_FEATURES } from '../../src/utils/content/markdownFeatures.ts'
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url))
 const FIXTURE = readFileSync(new URL('./fixtures/pipeline.md', import.meta.url), 'utf8')
@@ -31,6 +33,21 @@ const PRIVATE_MESSAGES = {
     noJs: '需要脚本',
   },
 }
+
+test('每个特殊样式功能键都有对应的样式文件', () => {
+  for (const feature of MARKDOWN_SPECIAL_FEATURES) {
+    const file = new URL(`../../src/styles/markdown-special/${feature}.css`, import.meta.url)
+    assert.ok(existsSync(file), 'missing stylesheet: ' + feature)
+  }
+  for (const name of ['mermaid-viewer.css']) {
+    const file = new URL(`../../src/styles/markdown-special/${name}`, import.meta.url)
+    assert.ok(existsSync(file), 'missing stylesheet: ' + name)
+  }
+  assert.ok(
+    existsSync(new URL('../../src/styles/photo-cover.css', import.meta.url)),
+    'missing stylesheet: photo-cover.css',
+  )
+})
 
 // 预览专用钩子用有名字的函数占位，便于通过函数名断言插件顺序
 function rewriteImagesStub() {}
@@ -309,6 +326,17 @@ test('同一份 fixture 在站点与预览管线下都渲染出共享语法，�
   assert.equal(siteFrontmatter.hasQuote, true)
   assert.equal(siteFrontmatter.hasImage, true)
   assert.equal(siteFrontmatter.hasEncrypt, true)
+  assert.deepEqual(siteFrontmatter.specialFeatures, [
+    'admonition',
+    'collage',
+    'encrypt',
+    'github',
+    'inline',
+    'mermaid',
+    'quote',
+    'stack',
+    'video',
+  ])
   assert.ok(siteFrontmatter.words > 0)
   assert.ok(siteFrontmatter.minutes >= 1)
 
@@ -336,5 +364,45 @@ test('同一份 fixture 在站点与预览管线下都渲染出共享语法，�
   for (const [index, image] of group.images.entries()) {
     assert.equal(image.idx, index)
     assert.equal(FIXTURE.slice(image.start, image.end), '![' + image.alt + '](/cover.jpg)')
+  }
+})
+
+test('普通正文不标记特殊样式，用到哪些特殊语法才标记哪些功能', async () => {
+  const processor = createSiteLikeProcessor(
+    createMarkdownPipeline({
+      mode: 'site',
+      lqip: { enable: false },
+      encrypt: false,
+      imageCollage: { enable: false },
+      publicDir: PUBLIC_DIR,
+    }),
+  )
+  const process = (value, path) =>
+    processor.process({
+      value,
+      path,
+      data: { astro: { frontmatter: {} } },
+    })
+
+  const plain = await process('# 标题\n\n普通段落。\n\n> 普通引用\n', 'plain/zh-cn.md')
+  assert.deepEqual(plain.data.astro.frontmatter.specialFeatures, [])
+
+  const cases = [
+    ['提示块', ':::note\n提示\n:::\n', ['admonition']],
+    ['行内语法', '==彩虹==\n', ['inline']],
+    ['脚注', '正文[^1]\n\n[^1]: 脚注\n', ['footnotes']],
+    ['Mermaid', '```mermaid\ngraph TD\n  A --> B\n```\n', ['mermaid']],
+    ['GitHub 卡片', '::github{repo="Motues/Momo"}\n', ['github']],
+    ['拼图', ':::collage\n![一](/cover.jpg)\n![二](/cover.jpg)\n:::\n', ['collage']],
+    ['堆叠轮播', ':::stack\n![一](/cover.jpg)\n![二](/cover.jpg)\n:::\n', ['stack']],
+    ['视频', '::video{url="https://example.com/demo.mp4"}\n', ['video']],
+    ['居中引用', '::quote[引用]\n', ['quote']],
+    ['加密块', ':::encrypt{password="x"}\n内容\n:::\n', ['encrypt']],
+    ['Typst', '<div class="typst-render"></div>\n', ['typst']],
+    ['音乐卡片', '::music{id="123456"}\n', []],
+  ]
+  for (const [label, value, expected] of cases) {
+    const result = await process(value, label + '/zh-cn.md')
+    assert.deepEqual(result.data.astro.frontmatter.specialFeatures, expected, label)
   }
 })

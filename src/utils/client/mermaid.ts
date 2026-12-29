@@ -132,7 +132,7 @@ function loadMermaid(): Promise<MermaidApi> {
  */
 let viewerStylesPromise: Promise<unknown> | null = null;
 function loadViewerStyles(): void {
-    viewerStylesPromise ??= import('@styles/mermaid-viewer.css?inline')
+    viewerStylesPromise ??= import('@styles/markdown-special/mermaid-viewer.css?inline')
         .then((module) => {
             if (document.querySelector('style[data-mermaid-viewer-style]')) return;
             const style = document.createElement('style');

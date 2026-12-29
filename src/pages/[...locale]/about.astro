@@ -41,6 +41,10 @@ const structuredData = profilePageJsonLd({ url: pageUrl, lang: currentLang, desc
     structuredData={structuredData}
     quoteFont={remarkPluginFrontmatter.hasQuote === true}
     mathStyles={remarkPluginFrontmatter.hasMath === true}
+    specialFeatures={[
+        ...(remarkPluginFrontmatter.specialFeatures ?? []),
+        ...(siteConfig.theme.PhotoSwipe && remarkPluginFrontmatter.hasImage === true ? ['lightbox'] : []),
+    ]}
 >
     <div class="mx-auto w-full max-w-[var(--page-width)]">
         <Cover title={t("cover.title.about")} subTitle={t("cover.subTitle.about")}/>

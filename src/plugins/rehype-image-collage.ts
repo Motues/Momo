@@ -3,7 +3,7 @@
  * 2. 连续放置的多张正文图片自动折叠（siteConfig.theme.imageCollage 控制开关、默认样式与每行上限）。
  *    只含图片的段落连续出现时合并成一组；链接里的图片不算；连续 3 张及以上才折叠。
  *    style = "collage" 时排成网格拼图，style = "stack" 时排成堆叠轮播（复用 rehype-stack-gallery）。
- * 样式见 src/styles/markdown.css 与 cms/server/prose.css。
+ * 样式见 src/styles/markdown-special/collage.css 与 cms/server/prose.css。
  */
 import { dirname, resolve, sep } from 'node:path';
 import sharp from 'sharp';

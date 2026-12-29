@@ -108,6 +108,12 @@ const quoteFont = remarkPluginFrontmatter.hasQuote === true;
 const privateBlocks = remarkPluginFrontmatter.hasEncrypt === true;
 // 图片灯箱只在正文真有图片时渲染（弹窗 DOM / 样式 / 脚本一起省掉）
 const hasImage = remarkPluginFrontmatter.hasImage === true;
+// 正文特殊样式按功能按需加载；私密文章的整篇锁面板也依赖 encrypt 那组样式
+const specialFeatures = [
+    ...(remarkPluginFrontmatter.specialFeatures ?? []),
+    ...(isPrivate ? ['encrypt'] : []),
+    ...(siteConfig.theme.PhotoSwipe && hasImage ? ['lightbox'] : []),
+];
 // 相关文章：默认关闭，只推荐当前语言里真实存在的公开文章（草稿 / 私密 / 当前文章在工具里排除）
 const relatedPosts = siteConfig.relatedPosts?.enable === true
     ? await getRelatedPosts(entry, currentLang)
@@ -128,6 +134,7 @@ const relatedPosts = siteConfig.relatedPosts?.enable === true
     quoteFont={quoteFont}
     privateBlocks={privateBlocks}
     mathStyles={mathStyles}
+    specialFeatures={specialFeatures}
     preloadImage={preloadImage}
     readingPage
 >

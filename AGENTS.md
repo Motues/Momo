@@ -30,7 +30,7 @@ A minimal Astro blog template (Simplified Chinese / English) — monochrome pale
 | `src/plugins/` | All remark / rehype plugins (`image-size.ts` is collage-only) |
 | `src/layouts/`, `src/components/` | `Layout.astro` (head / SEO / global scripts) and page components (`Header.astro`, `Cover.astro`, `PhotoCover.astro`, `misc/`, `control/`) |
 | `src/utils/` | Domain folders: `client/`, `content/`, `image/`, `page/`, `private/`, `site/`, plus `memos/`, `search/` |
-| `src/styles/`, `src/i18n/` | `variables.css` (tokens), `components.css` (shared classes), `markdown.css` (prose), `mermaid-viewer.css`, `design.css`; `key.ts` is the translation contract, languages in `language/` |
+| `src/styles/`, `src/i18n/` | `variables.css` (tokens), `components.css` (shared classes), `markdown.css` (prose), `markdown-special/*.css` (per-feature custom syntax, lightbox, Mermaid viewer; loaded only when used), `photo-cover.css` (site-wide photo background, gated by `theme.photoCover`), `design.css`; `key.ts` is the translation contract, languages in `language/` |
 | `script/`, `cms/` | Zero-dependency CLI, `pnpm cms` launcher, post-build step chain; CMS package (`server/` Hono + `src/` TS SPA) |
 
 ## Content conventions
@@ -52,7 +52,7 @@ Plugins live in `src/plugins/`; **their order is `markdown.processor` in `astro.
 | ` ```js title="a.js" {3} ins={4} ` | Code block: title / line highlight / diff / line numbers / collapse / wrap |
 
 - The preview updates **incrementally** (body HTML patched into the live iframe), so plugin output must be stable: random-id components need a stable root attribute (`data-repo` / `data-song-id`).
-- Preview styles come from the blog itself (`variables.css` + `markdown.css` + `components.css` + `music-player.css` + `mermaid-viewer.css` inlined); `cms/server/prose.css` only holds preview-document layout, drag styles and responsive footer rules.
+- Preview styles come from the blog itself (`variables.css` + `markdown.css` + `markdown-special/` feature styles, lightbox and Mermaid viewer + `components.css` + `music-player.css` inlined); `cms/server/prose.css` only holds preview-document layout, drag styles and responsive footer rules.
 
 ## Configuration & i18n
 - Site config lives in `src/config.ts` — edit by hand or via CMS (`#/config`). The CMS rewrites only changed fields and keeps comments/formatting; **a removed friend link is commented out in place** and can be restored in the CMS.
@@ -62,7 +62,7 @@ Plugins live in `src/plugins/`; **their order is `markdown.processor` in `astro.
 ## Styles & design system
 - **Tokens have a single source**: `src/styles/variables.css` (light/dark colors, type, spacing, radii, shadows, motion, z-layers). Compose shared classes from `components.css` (`.momo-card` / `.momo-btn` / `.momo-chip` / `.momo-tag` / `.momo-field` / `.momo-panel` / `.momo-menu` / `.momo-tooltip`) first; no one-off sizes, spacing, radii, shadows or durations; every color token needs a `[data-theme="dark"]` value. `--link-color` is for text and borders only; blue as a background needs `--accent-bg` + `--accent-fg`.
 - **Only three breakpoints: 640 / 776 / 1024**, always `max-width: <value>`, with the same numbers in JS `matchMedia`.
-- **Design page** `/design` (+ `/en/design`, `noindex`): markup in `src/components/design/DesignSpec.astro` (copy hard-coded), examples reuse real components/classes; interactions hang off the global page-runtime script in `Layout.astro` (a page-level `<script>` sits outside the swup container and never runs on client navigation). Docs in `doc/design_*.md`; prose styles only change in `src/styles/markdown.css` (the CMS preview inlines the same file).
+- **Design page** `/design` (+ `/en/design`, `noindex`): markup in `src/components/design/DesignSpec.astro` (copy hard-coded), examples reuse real components/classes; interactions hang off the global page-runtime script in `Layout.astro` (a page-level `<script>` sits outside the swup container and never runs on client navigation). Docs in `doc/design_*.md`; prose base styles live in `src/styles/markdown.css`, custom syntax / component styles in `src/styles/markdown-special/<feature>.css` (feature list from `specialFeatures` in `rehype-page-features.ts`; CMS preview inlines all files).
 - **Reveal animations** (`src/utils/client/reveal.ts` + `global.css`): `data-reveal="pop" | "rise"` with three gates — `html[data-reveal-on]`, `@media (scripting: enabled)`, `prefers-reduced-motion`. Never hand-write `data-reveal` on prose; lists and collages are split into rows by the script.
 
 ## Client-side navigation
@@ -71,7 +71,7 @@ Plugins live in `src/plugins/`; **their order is `markdown.processor` in `astro.
 ## Subsystems
 - **Local search**: `script/build/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed; index and query share `normalizeText`; no result → TF-IDF recommendations; dev middleware serves the same v2 index from `/search-index/*.json` and rebuilds on source changes.
 - **Scrollbars & TOC**: OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers and code blocks keep native styling.
-- **Images**: lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`); `rehype-image-collage.ts` renders explicit `:::collage` and auto-folds 3+ images; `rehype-stack-gallery.ts` owns explicit `:::stack` markup; `imageCollage.stack` controls ratio, side counts and card widths; photo cover `PhotoCover.astro` + `photo-cover.css`.
+- **Images**: lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`) + `markdown-special/lightbox.css`; `rehype-image-collage.ts` renders explicit `:::collage` and auto-folds 3+ images; `rehype-stack-gallery.ts` owns explicit `:::stack` markup; `imageCollage.stack` controls ratio, side counts and card widths; photo cover `PhotoCover.astro` + `photo-cover.css`.
 - **External links & feeds**: `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (same registrable domain counts as internal); `utils/content/rss.ts` serves RSS / Atom / JSON Feed (`/rss.xml`, `/atom.xml`, `/feed.json` and `/<lang>/` variants) from one collector; `public/rss.css` styles in-browser feeds.
 
 ## SEO

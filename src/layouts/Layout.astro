@@ -12,7 +12,21 @@ import lxgwBrightCss from '@chinese-fonts/lxgwwenkaibright/dist/LXGWBright-Mediu
 import osCss from 'overlayscrollbars/styles/overlayscrollbars.scriptingenabled.css?url';
 import photoCoverCss from '@styles/photo-cover.css?url';
 import katexCss from 'katex/dist/katex.min.css?url';
+import markdownAdmonitionCss from '@styles/markdown-special/admonition.css?url';
+import markdownCollageCss from '@styles/markdown-special/collage.css?url';
+import markdownEncryptCss from '@styles/markdown-special/encrypt.css?url';
+import markdownFootnotesCss from '@styles/markdown-special/footnotes.css?url';
+import markdownGithubCss from '@styles/markdown-special/github.css?url';
+import markdownInlineCss from '@styles/markdown-special/inline.css?url';
+import markdownLightboxCss from '@styles/markdown-special/lightbox.css?url';
+import markdownMermaidCss from '@styles/markdown-special/mermaid.css?url';
+import markdownQuoteCss from '@styles/markdown-special/quote.css?url';
+import markdownStackCss from '@styles/markdown-special/stack.css?url';
+import markdownTypstCss from '@styles/markdown-special/typst.css?url';
+import markdownVideoCss from '@styles/markdown-special/video.css?url';
 import { i18n } from "astro:config/client";
+import { MARKDOWN_SPECIAL_FEATURES } from '@utils/content/markdownFeatures';
+import type { MarkdownSpecialFeature } from '@utils/content/markdownFeatures';
 import { getSiteTitle } from '@utils/site/siteTitle';
 import { photoCoverEnabled } from '@utils/image/photoCover';
 import { getRelativeLocaleUrl } from '@utils/site/urlUtils';
@@ -28,6 +42,21 @@ import {
   toIsoDate,
   websiteJsonLd,
 } from '@utils/site/seo';
+
+const SPECIAL_CSS: Record<MarkdownSpecialFeature, string> = {
+  admonition: markdownAdmonitionCss,
+  collage: markdownCollageCss,
+  encrypt: markdownEncryptCss,
+  footnotes: markdownFootnotesCss,
+  github: markdownGithubCss,
+  inline: markdownInlineCss,
+  lightbox: markdownLightboxCss,
+  mermaid: markdownMermaidCss,
+  quote: markdownQuoteCss,
+  stack: markdownStackCss,
+  typst: markdownTypstCss,
+  video: markdownVideoCss,
+};
 
 interface Props {
   title: string;
@@ -50,6 +79,8 @@ interface Props {
   quoteFont?: boolean;
   /** 正文是否含公式：决定是否挂 KaTeX 样式表（由 remark-has-math 写入 frontmatter） */
   mathStyles?: boolean;
+  /** 正文用到的特殊功能：按功能加载 markdown-special/<功能>.css（由 rehype-page-features 写入 frontmatter） */
+  specialFeatures?: readonly string[];
   /** 首屏 LCP 图片预加载（由 @utils/image/imagePreload 生成）：输出一条 imagesrcset 预加载 */
   preloadImage?: {
     href: string;
@@ -74,9 +105,15 @@ const {
   structuredData,
   quoteFont = false,
   mathStyles = false,
+  specialFeatures = [],
   preloadImage,
   pagination,
 } = Astro.props;
+
+const activeSpecialFeatures = new Set(specialFeatures);
+const specialCssLinks = MARKDOWN_SPECIAL_FEATURES
+  .filter((feature) => activeSpecialFeatures.has(feature))
+  .map((feature) => SPECIAL_CSS[feature]);
 
 const pageTitle = title;
 const pageLang = bcp47(lang || i18n?.defaultLocale || 'zh-cn');
@@ -251,6 +288,9 @@ const readingBootScript = readingPrefsEnabled ? buildReadingBootScript() : '';
 
     <!-- KaTeX：只给含公式的页面（remark-has-math 标记）；必须阻塞，晚到会先闪裸 HTML -->
     {mathStyles && <link rel="stylesheet" href={katexCss}>}
+
+    <!-- 正文特殊样式：按文章实际用到的功能逐个加载（rehype-page-features 的 specialFeatures 标记） -->
+    {specialCssLinks.map((href) => <link rel="stylesheet" href={href}>)}
 
     <!-- 首屏 LCP 图片预加载：imagesrcset / imagesizes 必须与正文 srcset 逐字一致，否则会多下一份；
          type 让不支持 AVIF 的浏览器忽略这条预加载、走 <picture> 的回退链。 -->

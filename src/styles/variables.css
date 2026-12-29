@@ -51,8 +51,8 @@
   --accent-ring: rgba(16, 85, 140, 0.3);
 
   /* ---------- 颜色：语义 ---------- */
-  /* 四组语义色 = 主色 + 底色 + 标题文字色，markdown.css 的提示块与规范页色板共用；
-     note 提示块是中性灰，不占用语义色，值写在 markdown.css 里。 */
+  /* 四组语义色 = 主色 + 底色 + 标题文字色，markdown-special/admonition.css 的提示块与规范页色板共用；
+     note 提示块是中性灰，不占用语义色，值写在 markdown-special/admonition.css 里。 */
   --success-color: #009400;
   --success-bg-color: #e6f6e6;
   --success-text-color: #003100;

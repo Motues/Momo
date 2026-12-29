@@ -3,7 +3,7 @@
  * 由站点在 Layout 中动态 import；CMS 预览读取本文件并用 TypeScript 去掉类型后内联
  *（见 cms/server/preview.mjs）。本文件必须保持普通脚本而不是 ES 模块：加载后挂到
  * window.__momoStackGalleryScan，供 swup 换页 / 预览增量更新重复扫描。
- * 结构由 src/plugins/rehype-stack-gallery.ts 生成；样式在 src/styles/markdown.css。
+ * 结构由 src/plugins/rehype-stack-gallery.ts 生成；样式在 src/styles/markdown-special/stack.css。
  */
 interface Window {
   __momoStackGalleryScan?: () => void

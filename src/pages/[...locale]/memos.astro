@@ -55,6 +55,17 @@ const items = isRuntime
 const hasMath = items.some(({ remarkPluginFrontmatter }) => remarkPluginFrontmatter.hasMath === true);
 const hasImage = items.some(({ remarkPluginFrontmatter }) => remarkPluginFrontmatter.hasImage === true);
 const hasQuote = items.some(({ remarkPluginFrontmatter }) => remarkPluginFrontmatter.hasQuote === true);
+const needsLightbox = siteConfig.theme.PhotoSwipe && (isRuntime || hasImage);
+const specialFeatures = [
+  ...new Set<string>(
+    items.flatMap(({ remarkPluginFrontmatter }) =>
+      Array.isArray(remarkPluginFrontmatter.specialFeatures)
+        ? remarkPluginFrontmatter.specialFeatures
+        : [],
+    ),
+  ),
+  ...(needsLightbox ? ['lightbox'] : []),
+];
 
 const pageTitle = t('header.memos') + ' - ' + siteConfig.title;
 // SEO：用该页 Cover 文案作为描述，避免多个页面共用同一段描述
@@ -83,6 +94,7 @@ const runtimeLabels = JSON.stringify({
     description={pageDescription}
     quoteFont={hasQuote}
     mathStyles={hasMath}
+    specialFeatures={specialFeatures}
 >
     <div class="mx-auto w-full max-w-[var(--page-width)]">
         <Cover title={t('cover.title.memos')} subTitle={t('cover.subTitle.memos')} />

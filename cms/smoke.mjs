@@ -734,7 +734,7 @@ await render(renderEditor, 'markdown')
 const editorMd = await waitFor(() => document.getElementById('md-editor'), 10000)
 if (!editorMd) throw new Error('FAIL: 编辑器未渲染')
 
-// 提示块类型色点必须和正文里的提示块图标同色（NOTE_TYPES 与 markdown.css 对齐）
+// 提示块类型色点必须和正文里的提示块图标同色（NOTE_TYPES 与 markdown-special/admonition.css 对齐）
 const alertCaret = [...app.querySelectorAll('.tool-caret')]
   .find((b) => b.getAttribute('aria-label') === '选择提示块类型')
 if (!alertCaret) throw new Error('FAIL: 工具栏缺少提示块类型箭头')

@@ -161,4 +161,5 @@ const images = Astro.props.images ?? true
   }
 </style>
 
+{/* 灯箱样式由页面通过 specialFeatures 的 lightbox 按需加载（见 src/styles/markdown-special/lightbox.css） */}
 { siteConfig.theme.PhotoSwipe && images && <ImageLightbox /> }

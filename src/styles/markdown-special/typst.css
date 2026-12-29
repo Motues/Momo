@@ -1,0 +1,18 @@
+/* 正文特殊样式 · Typst 编译结果（```typst）
+ * 按需加载：页面用到对应语法时才由 Layout.astro 输出 <link>；判定见 src/plugins/rehype-page-features.ts。
+ * 与 markdown.css 同时加载时排在基础样式之前，跨文件同特异性的规则不要依赖先后顺序。 */
+.typst-render {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 2rem 0;
+  width: 100%;
+}
+
+.typst-render .typst-title {
+  margin-top: 0.8rem;
+  font-size: var(--momo-font-size-md);
+  color: var(--text-color-70);
+  font-family: 'Times New Roman', Times, serif;
+}

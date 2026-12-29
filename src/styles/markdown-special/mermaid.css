@@ -1,0 +1,259 @@
+/* 正文特殊样式 · Mermaid 图表（```mermaid）
+ * 按需加载：页面用到对应语法时才由 Layout.astro 输出 <link>；判定见 src/plugins/rehype-page-features.ts。
+ * 与 markdown.css 同时加载时排在基础样式之前，跨文件同特异性的规则不要依赖先后顺序。 */
+/* Mermaid 图表 */
+.mermaid-diagram {
+  position: relative;
+  margin: 1.5rem 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-lg);
+  background: var(--surface-color);
+}
+
+.mermaid-diagram-canvas {
+  padding: var(--momo-space-4);
+  overflow: hidden;
+  text-align: center;
+  touch-action: pan-y;
+  cursor: zoom-in;
+}
+
+.mermaid-diagram-canvas:empty {
+  display: none;
+}
+
+.mermaid-diagram-canvas svg {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  transform-origin: center center;
+}
+
+.markdown-content .mermaid-diagram-canvas p,
+.markdown-content .mermaid-diagram-canvas span {
+  margin: 0;
+  text-align: center;
+}
+
+.mermaid-diagram.is-zoomed {
+  border-color: var(--border-color-strong);
+}
+
+.mermaid-diagram.is-zoomed .mermaid-diagram-canvas {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mermaid-diagram.is-dragging .mermaid-diagram-canvas {
+  cursor: grabbing;
+}
+
+.mermaid-diagram.is-zooming .mermaid-diagram-canvas svg {
+  transition: transform var(--momo-t-base) var(--momo-ease-out);
+}
+
+.mermaid-diagram-tools {
+  position: absolute;
+  top: calc(var(--ec-brdWd, 1.5px) + var(--ec-uiPadInl, 1rem) / 2 - 1px);
+  right: calc(var(--ec-brdWd, 1.5px) + var(--ec-uiPadInl, 1rem) / 2 - 1px);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--momo-glass-border-color);
+  border-radius: var(--momo-radius-sm);
+  background: var(--momo-glass-bg);
+  -webkit-backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+  box-shadow: var(--momo-shadow-sm);
+  opacity: 0;
+  transition: opacity var(--momo-t-base) var(--momo-ease-out);
+  pointer-events: none;
+}
+
+/* 左上角的代码 / 图表切换：与右上角缩放工具同款外观，只换边 */
+.mermaid-diagram-tools-left {
+  left: calc(var(--ec-brdWd, 1.5px) + var(--ec-uiPadInl, 1rem) / 2 - 1px);
+  right: auto;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .mermaid-diagram-tools {
+    backdrop-filter: blur(var(--momo-glass-blur)) saturate(1.4);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mermaid-diagram-tools {
+    background: var(--surface-color);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.mermaid-diagram:hover .mermaid-diagram-tools,
+.mermaid-diagram:focus-within .mermaid-diagram-tools,
+.mermaid-diagram.is-zoomed .mermaid-diagram-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mermaid-diagram-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: var(--momo-radius-xs);
+  background: transparent;
+  color: var(--text-color-70);
+  cursor: pointer;
+  transition:
+    background var(--momo-t-fast) var(--momo-ease-out),
+    color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.mermaid-diagram-tools button:hover {
+  background: var(--surface-color-hover);
+  color: var(--text-color);
+}
+
+/* 按下只变色（颜色更快到位），不缩放 */
+.mermaid-diagram-tools button:active {
+  background: color-mix(in srgb, var(--surface-color-hover) 94%, var(--text-color));
+  color: var(--text-color);
+  transition-duration: var(--momo-t-press);
+}
+
+.mermaid-diagram-tools button:disabled {
+  background: transparent;
+  color: var(--text-color-70);
+  opacity: 0.35;
+  cursor: default;
+}
+
+.mermaid-diagram-tools button:focus-visible {
+  outline: 2px solid var(--link-color);
+  outline-offset: 1px;
+}
+
+.mermaid-diagram-tools svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.mermaid-diagram-tools .mermaid-diagram-zoom {
+  min-width: 3.4em;
+  font-family: var(--momo-font-mono);
+  font-size: var(--momo-font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* 「代码 / 图表」两个文字按钮：正文字体，当前视图用主题色标出 */
+.mermaid-diagram-tools .mermaid-diagram-mode {
+  min-width: 0;
+  padding: 0 6px;
+  font-family: var(--momo-font-serif);
+  font-size: var(--momo-font-size-xs);
+}
+
+.mermaid-diagram-tools .mermaid-diagram-mode.is-active {
+  background: var(--accent-soft);
+  color: var(--link-color);
+}
+
+@media (hover: none) {
+  .mermaid-diagram-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mermaid-diagram-tools [data-mermaid-act='zoom-out'],
+  .mermaid-diagram-tools [data-mermaid-act='zoom-in'],
+  .mermaid-diagram-tools .mermaid-diagram-zoom {
+    display: none;
+  }
+
+  .mermaid-diagram.is-zoomed .mermaid-diagram-tools [data-mermaid-act='zoom-out'],
+  .mermaid-diagram.is-zoomed .mermaid-diagram-tools [data-mermaid-act='zoom-in'],
+  .mermaid-diagram.is-zoomed .mermaid-diagram-tools .mermaid-diagram-zoom {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .mermaid-diagram-canvas {
+    padding: var(--momo-space-3);
+  }
+}
+
+@media (max-width: 776px) {
+  .mermaid-diagram.is-wide .mermaid-diagram-canvas {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    text-align: left;
+    scrollbar-width: none;
+  }
+
+  .mermaid-diagram.is-wide .mermaid-diagram-canvas::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mermaid-diagram.is-wide:not(.is-zoomed) .mermaid-diagram-canvas {
+    touch-action: pan-x pan-y;
+  }
+}
+
+.markdown-content .mermaid-diagram .mermaid-diagram-source {
+  margin: 0;
+  padding: var(--momo-space-4);
+  overflow-x: auto;
+  border-radius: 0;
+  background: var(--code-bg-color);
+  color: var(--text-color-70);
+  font-family: var(--momo-font-mono);
+  font-size: var(--momo-font-size-sm);
+  line-height: var(--momo-leading-normal);
+  white-space: pre;
+  tab-size: 4;
+}
+
+.mermaid-diagram.is-rendered .mermaid-diagram-source {
+  display: none;
+}
+
+/* 代码视图：藏起画布、露出源码；代码态没有可缩放的内容，右上角缩放工具一并收起 */
+.mermaid-diagram.is-source .mermaid-diagram-canvas {
+  display: none;
+}
+
+.mermaid-diagram.is-rendered.is-source .mermaid-diagram-source {
+  display: block;
+  /* 切换只换内容、不换底色：代码视图沿用卡片背景，不再叠一层代码块底色 */
+  background: transparent;
+}
+
+.mermaid-diagram.is-source .mermaid-diagram-tools-right {
+  display: none;
+}
+
+.mermaid-diagram.is-error {
+  border-color: var(--error-color);
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .mermaid-diagram.is-zooming .mermaid-diagram-canvas svg,
+  .mermaid-diagram-tools {
+    transition: none;
+  }
+}

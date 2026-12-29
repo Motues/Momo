@@ -26,6 +26,8 @@ interface Props {
   privateBlocks?: boolean;
   /** 正文是否含数学公式（透传给 Layout，用于按需加载 KaTeX 样式） */
   mathStyles?: boolean;
+  /** 正文用到的特殊功能（透传给 Layout，按功能加载 markdown-special/<功能>.css） */
+  specialFeatures?: readonly string[];
   /** 首屏 LCP 图片预加载信息（透传给 Layout） */
   preloadImage?: { href: string; srcset?: string; sizes?: string; type?: string };
   /** 分页序列（透传给 Layout，输出 rel=prev/next） */
@@ -50,6 +52,7 @@ const {
   quoteFont,
   privateBlocks,
   mathStyles,
+  specialFeatures,
   preloadImage,
   pagination,
   photoCover = false,
@@ -72,6 +75,7 @@ const {
   structuredData={structuredData}
   quoteFont={quoteFont}
   mathStyles={mathStyles}
+  specialFeatures={specialFeatures}
   preloadImage={preloadImage}
   pagination={pagination}
 >

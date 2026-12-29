@@ -85,7 +85,7 @@
      列表与图片拼图例外，动画交给下面的「逐行」规则。
      ⚠️ 这条规则的时长 / 延迟必须走同一条 transition：组件自己的 transition 特异性低，
      会被整条盖掉（卡片 hover 的描边 / 阴影就是这样变成「瞬变」的）。需要 hover 过渡的
-     组件写一条 --reveal-transition 把自己的属性一起声明进来即可（见 markdown.css 的卡片）。 */
+     组件写一条 --reveal-transition 把自己的属性一起声明进来即可（见 markdown-special/github.css 的卡片）。 */
   html[data-reveal-on] .markdown-content:not([data-no-reveal]) > *:not(ul):not(ol):not(.image-collage) {
     transition: var(
       --reveal-transition,

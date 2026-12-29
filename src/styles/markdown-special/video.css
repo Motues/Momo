@@ -1,0 +1,92 @@
+/* 正文特殊样式 · 视频嵌入（::video / 原生 <video>）
+ * 按需加载：页面用到对应语法时才由 Layout.astro 输出 <link>；判定见 src/plugins/rehype-page-features.ts。
+ * 与 markdown.css 同时加载时排在基础样式之前，跨文件同特异性的规则不要依赖先后顺序。 */
+/* 视频：本地 / 在线直链用原生 <video>；B站 / YouTube / Vimeo 用自包含 iframe，
+   Instagram / X / TikTok 用官方 blockquote 脚本渲染，尺寸交给平台脚本，容器只负责限宽居中 */
+.markdown-content video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto;
+  border-radius: var(--momo-radius-md);
+  background: #000;
+}
+
+.markdown-content .video-embed {
+  --video-ratio: 16 / 9;
+  margin: 1.5rem 0;
+}
+
+.markdown-content .video-embed iframe,
+.markdown-content .video-embed video {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  border-radius: var(--momo-radius-md);
+  background: #000;
+}
+
+.markdown-content .video-embed:not(.is-instagram):not(.is-tiktok):not(.is-twitter) iframe {
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--video-ratio, 16 / 9);
+}
+
+.markdown-content .video-embed video {
+  width: 100%;
+  height: auto;
+  margin: 0;
+}
+
+.markdown-content .video-embed.is-instagram,
+.markdown-content .video-embed.is-tiktok,
+.markdown-content .video-embed.is-twitter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.markdown-content .video-embed.is-instagram {
+  max-width: 540px;
+  margin-inline: auto;
+}
+
+.markdown-content .video-embed.is-tiktok {
+  max-width: 605px;
+  margin-inline: auto;
+}
+
+.markdown-content .video-embed.is-twitter {
+  max-width: 550px;
+  margin-inline: auto;
+}
+
+/* blockquote 只作为平台脚本的挂载点，去掉正文引用样式，避免出现左侧竖线和灰底 */
+.markdown-content .video-embed blockquote {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  max-width: 100%;
+}
+
+/* 视频外链兜底：成功嵌入时由 <noscript> 包住，只在禁用脚本时显示；无法识别的链接直接显示 */
+.markdown-content .video-embed .video-embed-fallback {
+  display: inline-block;
+  margin-top: var(--momo-space-2);
+  font-size: var(--momo-font-size-sm);
+  color: var(--link-color);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* 社交平台脚本嵌入里的兜底链接沿用 blockquote 内部链接样式 */
+ .markdown-content .video-embed.is-twitter blockquote a,
+ .markdown-content .video-embed.is-tiktok blockquote a,
+ .markdown-content .video-embed.is-instagram blockquote a {
+  color: var(--link-color);
+  text-decoration: underline;
+}

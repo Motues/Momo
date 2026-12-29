@@ -361,7 +361,7 @@ function imageLayoutHint(layout: ImageLayout): string {
   return layout === 'auto' ? t('editor.hintImage') : `:::${layout}`
 }
 
-// 色点必须和正文里的提示块图标同色：颜色取自 src/styles/markdown.css 的
+// 色点必须和正文里的提示块图标同色：颜色取自 src/styles/markdown-special/admonition.css 的
 // .note / .tip / .important / .warning / .caution 图标（data:image/svg 的 fill），改色时两处一起改
 const NOTE_TYPES = [
   { value: 'note', label: 'note', color: '#757575' },

@@ -1,0 +1,78 @@
+/* 正文特殊样式 · 图片拼图（:::collage / 连续图片自动拼图）
+ * 按需加载：页面用到对应语法时才由 Layout.astro 输出 <link>；判定见 src/plugins/rehype-page-features.ts。
+ * 与 markdown.css 同时加载时排在基础样式之前，跨文件同特异性的规则不要依赖先后顺序。 */
+/* 连续图片自动拼图（开关见 siteConfig.theme.imageCollage）：--cols 每行张数，--span 让末行补满整行 */
+.markdown-content .image-collage {
+  --collage-gap: 8px;
+  --collage-row-height: clamp(110px, 16vw, 200px);
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: var(--collage-gap);
+  margin: 1.5rem 0;
+}
+
+.markdown-content .image-collage .collage-item {
+  grid-column: span var(--span, 1);
+}
+
+.markdown-content .image-collage figure {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+}
+
+/* 兜底：行内有图片量不出宽高比时按固定行高裁切铺满格子 */
+.markdown-content .image-collage .collage-media {
+  position: relative;
+  flex: none;
+  height: var(--collage-row-height);
+  overflow: hidden;
+  border-radius: var(--momo-radius-md);
+  background: var(--button-hover-color);
+}
+
+/* 行高由该行最宽的图片决定：用 aspect-ratio 撑开（值 = 占列数 / 行高因子） */
+.markdown-content .image-collage .collage-media.collage-ratio {
+  height: auto;
+  aspect-ratio: var(--ratio);
+}
+
+.markdown-content .image-collage .collage-media img {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  object-fit: cover;
+  transition: transform var(--momo-t-slow) var(--momo-ease-out);
+}
+
+.markdown-content .image-collage .collage-item:hover .collage-media img {
+  transform: scale(1.05);
+}
+
+@media (max-width: 776px) {
+  .markdown-content .image-collage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .markdown-content .image-collage .collage-item {
+    grid-column: auto;
+  }
+
+  /* 奇数张时最后一张补满整行 */
+  .markdown-content .image-collage .collage-item:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+
+  /* 桌面端的行高在 2 列布局下不适用：退回固定行高，改用插件为移动端算出的 .collage-ratio-sm */
+  .markdown-content .image-collage .collage-media.collage-ratio {
+    height: var(--collage-row-height);
+    aspect-ratio: auto;
+  }
+
+  .markdown-content .image-collage .collage-media.collage-ratio-sm {
+    height: auto;
+    aspect-ratio: var(--ratio-sm);
+  }
+}

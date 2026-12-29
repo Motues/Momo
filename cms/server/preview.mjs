@@ -24,6 +24,7 @@ import { CONFIG_PATH, readConfig } from './config-file.mjs'
 import { MEMO_DIR } from './memos.mjs'
 import { createPreviewProcessor } from './preview-pipeline.mjs'
 import { renderPreviewArticleExtras } from './preview-article.mjs'
+import { MARKDOWN_SPECIAL_FEATURES } from '../../src/utils/content/markdownFeatures.ts'
 
 // ---------- 代码高亮：Expressive Code（官方实现，与博客共用根目录 ec.config.mjs） ----------
 // 开关类配置（EC 开关与主题、图片拼图）取自 src/config.ts 的 siteConfig，按文件 mtime 缓存
@@ -230,7 +231,7 @@ katexFonts.get('/*', async (c) => {
 })
 
 // ---------- 正文样式（博客是唯一来源） ----------
-// 设计 token（variables.css）与正文样式（markdown.css）直接读博客的 CSS 内联进预览，
+// 设计 token（variables.css）与正文样式（markdown.css + markdown-special/*.css）直接读博客的 CSS 内联进预览，
 // 博客改了样式预览立刻跟着变，不需要在 cms/server/prose.css 里再维护一份副本。
 // 按 mtime 缓存：改完博客 CSS 不用重启 CMS。
 const STYLES_DIR = fileURLToPath(new URL('../../src/styles/', import.meta.url))
@@ -253,7 +254,7 @@ const proseCss = await readFile(join(dirname(fileURLToPath(import.meta.url)), 'p
 const scrollbarCss = await readFile(new URL('../src/scrollbar.css', import.meta.url), 'utf-8')
 
 // 主题：CMS 把当前主题预置在 srcdoc 的 <html data-theme> 上（见 EditorPage 的 withTheme），
-// 博客的 [data-theme="dark"] 规则（variables.css / markdown.css）才会生效；切换主题时父页面
+// 博客的 [data-theme="dark"] 规则（variables.css / markdown.css / markdown-special/*.css）才会生效；切换主题时父页面
 // 发一条 cms-theme 消息原地改属性。只有文档里没预置主题时才退回跟随系统。
 const PREVIEW_THEME_SCRIPT = `<script>(function(){var r=document.documentElement;function apply(t){if(t==='light'||t==='dark')r.dataset.theme=t}if(!r.dataset.theme){var m=matchMedia('(prefers-color-scheme: dark)');apply(m.matches?'dark':'light')}addEventListener('message',function(e){var d=e.data;if(d&&d.type==='cms-theme')apply(d.theme)})})()</script>`
 
@@ -391,8 +392,12 @@ preview.post('/', async (c) => {
     readBlogStyle('markdown.css'),
     readBlogStyle('components.css'),
     readBlogStyle('music-player.css'),
-    readBlogStyle('mermaid-viewer.css'),
+    readBlogStyle('markdown-special/mermaid-viewer.css'),
   ])
+  // 预览不按文章实际用法裁剪：特殊功能样式全部内联（与站点同名文件，改一处两边同步）
+  const markdownSpecialCss = (await Promise.all(
+    MARKDOWN_SPECIAL_FEATURES.map((feature) => readBlogStyle(`markdown-special/${feature}.css`)),
+  )).join('\n')
 
   // 文档外壳的指纹：样式 / 字体 / 主题脚本变了，前端才需要重写 srcdoc 重建文档；
   // 没变就把 html 打补丁进现有文档（不闪、不重新加载字体与图片、滚动位置不跳）
@@ -402,6 +407,7 @@ preview.post('/', async (c) => {
     .update(katexCss)
     .update(tokensCss)
     .update(markdownCss)
+    .update(markdownSpecialCss)
     .update(componentsCss)
     .update(musicCss)
     .update(viewerCss)
@@ -424,7 +430,7 @@ preview.post('/', async (c) => {
       PREVIEW_THEME_SCRIPT +
       PREVIEW_FONT_LINKS +
       `<style>${katexCss}</style>` +
-      `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${componentsCss}\n${musicCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
+      `<style data-cms-scrollbar>${tokensCss}\n${markdownCss}\n${markdownSpecialCss}\n${componentsCss}\n${musicCss}\n${viewerCss}\n${proseCss}\n${scrollbarCss}</style></head>` +
       `<body><div data-cms-preview-root>${html}</div>` +
       // 拖拽脚本常驻：增量更新时预览文档不会重建，没在初始文档里的脚本加不进来
       `<script>${previewDragScript}</script>` +
