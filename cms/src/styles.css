@@ -22,6 +22,12 @@
   --danger-press: #a81f1f;
   /* 列表页 / 媒体库工具栏的控件统一高度 */
   --cms-toolbar-h: 32px;
+  /* 顶栏与各页面共用的内容宽度；媒体库、网站配置也必须按它对齐 */
+  --cms-page-width: 1200px;
+  /* 网站配置页右侧悬浮目录：表单宽度由页面宽度减去两侧目录位得到，目录右缘不会超出顶栏内容 */
+  --cms-toc-width: 176px;
+  --cms-toc-gap: 16px;
+  --cms-config-width: calc(var(--cms-page-width) - 2 * (var(--cms-toc-width) + var(--cms-toc-gap)));
   --radius: 8px;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
@@ -84,7 +90,7 @@ body {
 }
 
 .cms-header-inner {
-  max-width: 1200px;
+  max-width: var(--cms-page-width);
   margin: 0 auto;
   padding: 12px 24px;
   display: flex;
@@ -805,7 +811,7 @@ body {
 
 /* ---------- 列表页 ---------- */
 .cms-main {
-  max-width: 1200px;
+  max-width: var(--cms-page-width);
   margin: 0 auto;
   padding: 24px;
   width: 100%;
@@ -2422,7 +2428,7 @@ body {
 
 /* ---------- 网站配置页 ---------- */
 .cms-config {
-  max-width: 900px;
+  max-width: var(--cms-config-width);
   padding-bottom: 60px;
 }
 
@@ -2723,13 +2729,13 @@ body {
 .cfg-toc {
   /* 贴住内容那一侧：目录左边缘落在表单字段右侧 --toc-gap 处（--toc-inset = .cms-main 的 padding）。
      窗口不够宽时用 min() 与 --toc-guard（自身宽度 + 12px 边距）兜住，不会整块跑到屏幕外 */
-  --toc-gap: 16px;
+  --toc-gap: var(--cms-toc-gap);
   --toc-inset: 24px;
-  --toc-width: 176px;
-  --toc-guard: 188px;
+  --toc-width: var(--cms-toc-width);
+  --toc-guard: calc(var(--toc-width) + 12px);
   position: fixed;
   top: 78px;
-  left: min(calc(100% - var(--toc-guard)), calc(50% + 450px - var(--toc-inset) + var(--toc-gap)));
+  left: min(calc(100% - var(--toc-guard)), calc(50% + var(--cms-config-width) / 2 - var(--toc-inset) + var(--toc-gap)));
   /* 低于下拉面板（150）与弹窗遮罩（100），高于内容 */
   z-index: 20;
   display: flex;
@@ -2822,8 +2828,6 @@ body {
 }
 
 /* ---------- 媒体库（src/pages/MediaPage.ts） ---------- */
-.media-main { max-width: 1280px; }
-
 .media-tabs {
   display: inline-flex;
   border: 1px solid var(--border);

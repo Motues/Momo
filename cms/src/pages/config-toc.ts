@@ -15,7 +15,7 @@ export interface ConfigToc {
 }
 
 const STORE_KEY = 'cms-config-toc'
-// 配置内容 max-width 900px 居中：视口宽度够时右侧才放得下目录（再窄就会压到表单）
+// 表单宽度由 CSS 变量 --cms-config-width 按顶栏内容宽度留出右侧目录位：视口够宽时目录才默认展开
 const WIDE_ENOUGH = 1280
 // 吸顶顶栏高度 + 余量：点击滚动的落点与高亮判据都以它为准
 const TOP_OFFSET = 78
