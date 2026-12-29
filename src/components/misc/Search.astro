@@ -90,6 +90,7 @@ const translationsByLocale = Object.fromEntries(
 
 <script>
 import { registerPageInit } from '@utils/client/pageInit';
+import { currentLangFromUrl } from '@utils/site/locale';
 
 // 搜索弹窗的逻辑（渲染 / 键盘 / 索引，约 16 KB）不随页面加载：这里只留引导，
 // 首次点击按钮 / 悬停 / Ctrl+K / `/` / `?q=` 深链时才 import 真正的模块。
@@ -166,6 +167,55 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 
 document.addEventListener('keydown', onGlobalKeydown);
 
+/** 当前语言的搜索索引地址（构建产物 /search-index/<lang>.json，带 BASE_URL） */
+function searchIndexUrl(lang: string): string {
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+  return `${base}search-index/${encodeURIComponent(lang)}.json`;
+}
+
+/**
+ * 首屏稳定后空闲预取当前语言的索引 JSON：只多发一次低优先级请求，不加载搜索模块。
+ * 真正打开搜索时 loadSearchIndex 走同一 URL，可直接命中 HTTP 缓存；悬停预取已置位或已是 ?q= 深链时跳过。
+ */
+function scheduleIdleIndexPrefetch(): void {
+  if (import.meta.env.DEV) return;
+  if (new URLSearchParams(window.location.search).get('q')?.trim()) return;
+
+  const lang = currentLangFromUrl();
+  const scope = window as unknown as Window & Record<string, unknown>;
+  const idleFlag = `__momoSearchIdlePrefetch_${lang}`;
+  if (scope[idleFlag]) return;
+
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  if (connection?.saveData) return;
+  if (connection?.effectiveType && /(^|-)2g$/.test(connection.effectiveType)) return;
+
+  const run = () => {
+    if (scope[idleFlag]) return;
+    // 悬停 / 聚焦已经触发过索引预取：不重复请求
+    if (scope[`__momoSearchPrefetch_${lang}`]) return;
+    scope[idleFlag] = true;
+    const init = {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+      cache: 'default',
+      priority: 'low',
+    } as RequestInit;
+    fetch(searchIndexUrl(lang), init).catch(() => {
+      // 预取失败不影响正常使用：下次换页或打开搜索时照常请求
+      scope[idleFlag] = false;
+    });
+  };
+
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 2500 });
+  } else {
+    window.setTimeout(run, 1500);
+  }
+}
+
 function initSearchBoot(): void {
   const button = document.getElementById('search-button');
 
@@ -188,7 +238,10 @@ function initSearchBoot(): void {
     void loadSearch().catch(() => {
       pending = null;
     });
+    return;
   }
+
+  scheduleIdleIndexPrefetch();
 }
 
 // 首屏 + 每次换页（swup 下首屏不会有 astro:page-load，见 @utils/client/pageInit）
