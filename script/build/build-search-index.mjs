@@ -10,9 +10,11 @@ import { c, log } from '../momo/lib.js';
 import { msg } from '../momo/i18n.js';
 import { ROOT, resolveDist } from './paths.mjs';
 import { buildSearchPayloads, parseSearchPage } from './search-index-core.mjs';
+import { hashContent, readCache, writeCache } from '../../src/utils/cache/fileCache.ts';
 
 const DIST = resolveDist();
 const OUT_DIR = join(DIST, 'search-index');
+const PAGE_CACHE_NS = 'search-page-v1';
 
 // 由 script/build.mjs 调用时，步骤标题由它统一打印，这里只输出明细（缩进 4 列）
 const STEP_INDENT = process.env.MOMO_BUILD_STEP ? 4 : 2;
@@ -46,16 +48,29 @@ async function main() {
     for (const file of files) {
         const html = await readFile(file, 'utf8');
         const rel = relative(DIST, file).split(sep).join('/');
+        // 页面 HTML 没变时复用上次的解析结果（parse5 是收尾步骤里最耗时的一段）
+        const cacheKey = `${hashContent(`${rel}\n${html}`)}.json`;
         let page;
-        try {
-            page = parseSearchPage(html, `/${rel}`);
-        } catch (error) {
-            throw new Error(msg('解析失败：{file}：{error}', 'Failed to parse: {file}: {error}', { file: rel, error: error.message }));
+        const cached = readCache(PAGE_CACHE_NS, cacheKey);
+        if (cached !== null) {
+            try {
+                page = JSON.parse(cached);
+            } catch {
+                page = undefined;
+            }
+        }
+        if (page === undefined) {
+            try {
+                page = parseSearchPage(html, `/${rel}`);
+            } catch (error) {
+                throw new Error(msg('解析失败：{file}：{error}', 'Failed to parse: {file}: {error}', { file: rel, error: error.message }));
+            }
+            writeCache(PAGE_CACHE_NS, cacheKey, JSON.stringify(page));
         }
         if (page) pages.push(page);
     }
 
-    const { payloads } = buildSearchPayloads(pages);
+    const { payloads } = buildSearchPayloads(pages, { diskCache: true });
     if (payloads.size === 0) {
         log.warn(msg('没有找到任何带 data-search-content 的页面，索引为空', 'No pages with data-search-content found; index is empty'), { indent: STEP_INDENT });
     }

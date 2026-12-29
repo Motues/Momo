@@ -6,6 +6,7 @@
  */
 import { parse } from 'parse5';
 import { pinyin } from 'pinyin-pro';
+import { readCache, writeCache } from '../../src/utils/cache/fileCache.ts';
 
 /** 这些子树里的文字不进索引（代码、公式、图标、按钮、模板、加密块的锁条） */
 const SKIP_TAGS = new Set(['script', 'style', 'pre', 'svg', 'button', 'template', 'noscript']);
@@ -147,18 +148,58 @@ const HAN_RUN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+/g;
 /** 同一个标题路径会被同一年的每个块重复引用，缓存一下拼音结果 */
 const pinyinCache = new Map();
 
+const PINYIN_CACHE_NS = 'pinyin-v1';
+const PINYIN_CACHE_FILE = 'map.json';
+let diskPinyinCache = null;
+let diskPinyinDirty = false;
+
+function loadDiskPinyinCache() {
+    if (diskPinyinCache) return diskPinyinCache;
+    diskPinyinCache = new Map();
+    const raw = readCache(PINYIN_CACHE_NS, PINYIN_CACHE_FILE);
+    if (!raw) return diskPinyinCache;
+    try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            for (const [key, value] of Object.entries(parsed)) diskPinyinCache.set(key, value);
+        }
+    } catch {
+        // 损坏的缓存当作没有缓存
+    }
+    return diskPinyinCache;
+}
+
+function saveDiskPinyinCache() {
+    if (!diskPinyinCache || !diskPinyinDirty) return;
+    diskPinyinDirty = false;
+    writeCache(PINYIN_CACHE_NS, PINYIN_CACHE_FILE, JSON.stringify(Object.fromEntries(diskPinyinCache)));
+}
+
 /**
  * 生成「全拼 + 首字母」：音节之间用空格分隔，首字母同样用空格分隔（查询时再去空格）。
  * 含中文才返回；没有中文的页面不写这两个字段，避免索引白白变大。
  */
-function pinyinFields(text) {
+function pinyinFields(text, diskCache = false) {
     if (!text) return null;
     const cached = pinyinCache.get(text);
     if (cached !== undefined) return cached;
 
+    if (diskCache) {
+        const disk = loadDiskPinyinCache();
+        if (disk.has(text)) {
+            const value = disk.get(text) ?? null;
+            pinyinCache.set(text, value);
+            return value;
+        }
+    }
+
     const runs = text.match(HAN_RUN);
     if (!runs) {
         pinyinCache.set(text, null);
+        if (diskCache) {
+            loadDiskPinyinCache().set(text, null);
+            diskPinyinDirty = true;
+        }
         return null;
     }
 
@@ -172,6 +213,10 @@ function pinyinFields(text) {
     }
     if (tokens.length === 0) {
         pinyinCache.set(text, null);
+        if (diskCache) {
+            loadDiskPinyinCache().set(text, null);
+            diskPinyinDirty = true;
+        }
         return null;
     }
 
@@ -180,6 +225,10 @@ function pinyinFields(text) {
         initials: tokens.map((token) => token[0]).join(' '),
     };
     pinyinCache.set(text, fields);
+    if (diskCache) {
+        loadDiskPinyinCache().set(text, fields);
+        diskPinyinDirty = true;
+    }
     return fields;
 }
 
@@ -256,7 +305,8 @@ export function parseSearchPage(html, fallbackUrl = '/') {
  * 把各语言页面整理成完整索引载荷：
  * 返回 { payloads: Map<lang, { payload, json, pageCount, blockCount, bytes }>, contentPages }。
  */
-export function buildSearchPayloads(pages) {
+export function buildSearchPayloads(pages, options = {}) {
+    const diskCache = options.diskCache === true;
     const byLang = new Map();
     for (const page of pages) {
         if (!byLang.has(page.lang)) byLang.set(page.lang, []);
@@ -270,8 +320,8 @@ export function buildSearchPayloads(pages) {
         const outputBlocks = [];
 
         sorted.forEach((page, index) => {
-            const titlePy = pinyinFields(page.title);
-            const descPy = pinyinFields(page.description);
+            const titlePy = pinyinFields(page.title, diskCache);
+            const descPy = pinyinFields(page.description, diskCache);
             // c / p 只有文章页才有（分类与发布日期），别的页面省略字段以省体积
             outputPages.push({
                 u: page.url,
@@ -283,8 +333,8 @@ export function buildSearchPayloads(pages) {
                 ...(descPy ? { pd: descPy.full, di: descPy.initials } : {}),
             });
             for (const block of page.blocks) {
-                const trailPy = pinyinFields(block.h);
-                const bodyPy = pinyinFields(block.x);
+                const trailPy = pinyinFields(block.h, diskCache);
+                const bodyPy = pinyinFields(block.x, diskCache);
                 outputBlocks.push({
                     p: index,
                     a: block.a,
@@ -306,6 +356,8 @@ export function buildSearchPayloads(pages) {
             bytes: Buffer.byteLength(json, 'utf8'),
         });
     }
+
+    if (diskCache) saveDiskPinyinCache();
 
     return { payloads, contentPages: pages.length };
 }

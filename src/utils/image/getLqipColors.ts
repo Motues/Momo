@@ -1,10 +1,19 @@
 import sharp from 'sharp';
+import { readFileSync } from 'node:fs';
+import { hashContent, readCache, writeCache } from '../cache/fileCache.ts';
+
+const LQIP_CACHE_NAMESPACE = 'lqip-v1';
 
 /** 提取图片颜色，返回 CSS 弥散渐变（多层径向渐变叠加） */
 export async function getLqipGradient(fsPath: string): Promise<string> {
   try {
+    const buffer = readFileSync(fsPath);
+    const cacheKey = `${hashContent(buffer)}.txt`;
+    const cached = readCache(LQIP_CACHE_NAMESPACE, cacheKey);
+    if (cached) return cached;
+
     // 采样 3 个像素点
-    const { data } = await sharp(fsPath)
+    const { data } = await sharp(buffer)
       .resize(3, 1, { fit: 'fill' })
       .raw()
       .toBuffer({ resolveWithObject: true });
@@ -21,6 +30,7 @@ export async function getLqipGradient(fsPath: string): Promise<string> {
       ${c[0]}
     `.replace(/\s+/g, ' ');
 
+    writeCache(LQIP_CACHE_NAMESPACE, cacheKey, meshGradient);
     return meshGradient;
   } catch (error) {
     console.error(`[LQIP Error]: ${fsPath}`, error);

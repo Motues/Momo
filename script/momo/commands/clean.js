@@ -16,6 +16,7 @@ import { msg } from '../i18n.js'
 
 const CACHE_TARGETS = [
   { path: 'dist', desc: () => msg('Astro 构建产物', 'Astro build output') },
+  { path: '.momo/cache', desc: () => msg('构建缓存（LQIP 颜色与搜索拼音）', 'Build cache (LQIP colors and search pinyin)') },
   { path: '.astro', desc: () => msg('Astro 生成的类型与内容缓存', 'Astro generated types and content cache') },
   {
     path: 'node_modules/.astro',
