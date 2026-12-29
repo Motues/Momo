@@ -34,3 +34,4 @@ pnpm-debug.log*
 
 # other AI tool conventions (AGENTS.md is tracked: it holds the repo conventions)
 /AGENT.md
+TODO.md
