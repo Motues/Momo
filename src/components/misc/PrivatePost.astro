@@ -48,18 +48,35 @@ const lockedMinutes = t('privatePost.lockedMinutes', { m: '{m}' });
     data-msg-missing={t('privatePost.missing')}
     data-msg-unlock={t('privatePost.unlock')}
 >
-    <div class="private-lock momo-card" data-private-lock>
-        <div class="private-lock-copy">
-            <div class="private-lock-title">{t('privatePost.unlockTitle')}</div>
+    <div class="private-card" data-private-lock>
+        <div class="private-card-icon" aria-hidden="true">
+            <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                focusable="false"
+            >
+                <rect x="4" y="10.5" width="16" height="9.5" rx="2"></rect>
+                <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"></path>
+            </svg>
+        </div>
+
+        <div class="private-card-copy">
+            <div class="private-card-title">{t('privatePost.unlockTitle')}</div>
             {hint && (
-                <p class="private-lock-hint" id="private-post-hint">{hint}</p>
+                <p class="private-card-desc" id="private-post-hint">{hint}</p>
             )}
         </div>
 
-        <form class="private-lock-form" data-private-form method="post" action="">
+        <form class="private-card-form" data-private-form method="post" action="">
             <label class="sr-only" for="private-post-password">{t('privatePost.placeholder')}</label>
             <input
-                class="momo-field"
+                class="private-card-field"
                 id="private-post-password"
                 name="password"
                 type="password"
@@ -70,12 +87,12 @@ const lockedMinutes = t('privatePost.lockedMinutes', { m: '{m}' });
                 placeholder={t('privatePost.placeholder')}
                 required
             />
-            <button class="momo-btn momo-btn--primary" type="submit" data-private-submit>{t('privatePost.unlock')}</button>
+            <button class="momo-btn momo-btn--primary private-card-submit" type="submit" data-private-submit>{t('privatePost.unlock')}</button>
         </form>
 
-        <p class="private-lock-error" id="private-post-error" data-private-error role="status" aria-live="polite"></p>
+        <p class="private-card-error" id="private-post-error" data-private-error role="status" aria-live="polite"></p>
         <noscript>
-            <p class="private-lock-noscript">{t('privatePost.noJs')}</p>
+            <p class="private-card-noscript">{t('privatePost.noJs')}</p>
         </noscript>
     </div>
 
@@ -85,84 +102,6 @@ const lockedMinutes = t('privatePost.lockedMinutes', { m: '{m}' });
 <style>
     .private-post {
         margin: var(--momo-space-8) auto;
-    }
-
-    .private-lock {
-        display: flex;
-        flex-direction: column;
-        gap: var(--momo-space-4);
-        width: 100%;
-        max-width: 32rem;
-        margin: 0 auto;
-        padding: var(--momo-space-7);
-    }
-
-    .private-lock-copy {
-        min-width: 0;
-    }
-
-    .private-lock-title {
-        font-size: var(--momo-font-size-lg);
-        font-weight: 700;
-        line-height: 1.4;
-        color: var(--text-color);
-    }
-
-    /* 锁面板在 .markdown-content 里：压掉正文 p 的上下外边距，避免卡片内部被撑开 */
-    .private-lock .private-lock-hint,
-    .private-lock .private-lock-error,
-    .private-lock .private-lock-noscript {
-        margin: 0;
-        font-size: var(--momo-font-size-sm);
-        line-height: 1.7;
-        color: var(--text-color-70);
-        text-align: left;
-    }
-
-    .private-lock .private-lock-hint {
-        margin-top: var(--momo-space-1);
-    }
-
-    .private-lock-form {
-        display: flex;
-        gap: var(--momo-space-2);
-        align-items: stretch;
-        flex-wrap: wrap;
-    }
-
-    .private-lock-form .momo-field {
-        flex: 1 1 12rem;
-        min-width: 0;
-    }
-
-    .private-lock-form .momo-btn {
-        flex: none;
-    }
-
-    /* 没有报错时不占位：:empty 隐藏后 flex gap 也不会再留出一段空白。
-       data-visible 由脚本在写入错误文字前加上：live region 必须先可见，屏幕阅读器才会播报 */
-    .private-lock-error {
-        display: none;
-        color: var(--error-color);
-    }
-
-    .private-lock-error:not(:empty),
-    .private-lock-error[data-visible='1'] {
-        display: block;
-    }
-
-    .private-lock-noscript {
-        color: var(--warning-text-color);
-    }
-
-    @media (max-width: 640px) {
-        .private-lock {
-            padding: var(--momo-space-5);
-        }
-
-        .private-lock-form .momo-btn {
-            width: 100%;
-        }
     }
 </style>
 

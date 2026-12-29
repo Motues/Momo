@@ -108,7 +108,8 @@ const translation: Translation = {
         badge: "Private post"
     },
     privateBlock: {
-        label: "Encrypted content",
+        title: "This section is encrypted",
+        description: "Enter the access password to view it.",
         placeholder: "Password",
         unlock: "Unlock",
         unlocking: "Decrypting…",

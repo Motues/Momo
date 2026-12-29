@@ -1,7 +1,7 @@
 /* 正文特殊样式 · 加密块（:::encrypt）与私密文章锁面板
  * 按需加载：页面用到对应语法时才由 Layout.astro 输出 <link>；判定见 src/plugins/rehype-page-features.ts。
  * 与 markdown.css 同时加载时排在基础样式之前，跨文件同特异性的规则不要依赖先后顺序。 */
-/* ---------- 正文内加密块（:::encrypt） ---------- */
+/* ---------- 正文内加密块（:::encrypt）与私密文章锁面板 ---------- */
 
 .private-block {
   display: block;
@@ -16,107 +16,152 @@ momo-encrypt-body {
   display: contents;
 }
 
-.private-block-bar {
+/* 锁卡片：:::encrypt 与整篇私密文章（PrivatePost.astro）共用，窄卡居中 */
+.private-card {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--momo-space-2);
-  padding: var(--momo-space-2) var(--momo-space-3);
+  gap: var(--momo-space-4);
+  width: 100%;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: var(--momo-space-8) var(--momo-space-6) var(--momo-space-7);
   border: 1px solid var(--border-color);
-  border-radius: var(--momo-radius-md);
+  border-radius: var(--momo-radius-lg);
   background-color: var(--surface-color);
+  text-align: center;
 }
 
-.private-block-icon {
+.private-card-icon {
   flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--text-color-30);
-}
-
-.private-block-label {
-  font-size: var(--momo-font-size-sm);
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background-color: var(--surface-color-hover);
   color: var(--text-color-70);
-  white-space: nowrap;
 }
 
-.private-block-form {
+.private-card-icon svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+
+.private-card-copy {
   display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: flex-end;
+  flex-direction: column;
   gap: var(--momo-space-2);
   min-width: 0;
 }
 
-.markdown-content .private-block-field {
-  width: 9rem;
-  max-width: 40vw;
-  height: 28px;
+.private-card .private-card-title {
   margin: 0;
-  padding: 0 var(--momo-space-2);
+  font-size: var(--momo-font-size-lg);
+  font-weight: var(--momo-font-weight-bold);
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--text-color);
+}
+
+.private-card .private-card-desc {
+  margin: 0;
+  font-size: var(--momo-font-size-sm);
+  line-height: 1.7;
+  color: var(--text-color-70);
+  text-align: center;
+}
+
+.private-card .private-card-form {
+  display: flex;
+  gap: var(--momo-space-2);
+  width: 100%;
+  max-width: 21rem;
+  margin-top: var(--momo-space-1);
+}
+
+.private-card .private-card-field {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  padding: 0 var(--momo-space-3);
   border: 1px solid var(--border-color);
-  border-radius: var(--momo-radius-sm);
+  border-radius: var(--momo-radius-md);
   background-color: var(--bg-color);
   color: var(--text-color);
   font-family: inherit;
-  font-size: var(--momo-font-size-xs);
+  font-size: var(--momo-font-size-sm);
   line-height: 1;
   transition: border-color var(--momo-t-fast) var(--momo-ease-out);
 }
 
-.markdown-content .private-block-field::placeholder {
+.private-card .private-card-field::placeholder {
   color: var(--text-color-30);
 }
 
-.markdown-content .private-block-field:hover {
+.private-card .private-card-field:hover {
   border-color: var(--border-color-strong);
 }
 
-.markdown-content .private-block-field:active {
+.private-card .private-card-field:active {
   border-color: color-mix(in srgb, var(--border-color-strong) 84%, var(--text-color));
   transition-duration: var(--momo-t-press);
 }
 
-.markdown-content .private-block-field:focus {
+.private-card .private-card-field:focus {
   outline: none;
   border-color: var(--link-color);
 }
 
-.markdown-content .private-block .private-block-error {
+.private-card .private-card-field:disabled {
+  background-color: var(--surface-color-hover);
+  color: var(--text-color-30);
+  cursor: not-allowed;
+}
+
+.private-card .private-card-submit {
+  flex: none;
+  font-family: inherit;
+  font-size: var(--momo-font-size-sm);
+}
+
+.private-card .private-card-error {
   display: none;
-  margin: var(--momo-space-1) 0 0;
+  max-width: 24rem;
+  margin: 0;
   font-size: var(--momo-font-size-xs);
   line-height: var(--momo-leading-normal);
   color: var(--error-color);
-  text-align: left;
+  text-align: center;
 }
 
-.markdown-content .private-block .private-block-error:not(:empty),
-.markdown-content .private-block .private-block-error[data-visible='1'] {
+.private-card .private-card-error:not(:empty),
+.private-card .private-card-error[data-visible='1'] {
   display: block;
 }
 
-.markdown-content .private-block .private-block-noscript {
-  margin: var(--momo-space-1) 0 0;
+.private-card .private-card-noscript {
+  margin: 0;
   font-size: var(--momo-font-size-xs);
+  line-height: var(--momo-leading-normal);
   color: var(--warning-text-color);
+  text-align: center;
 }
 
 @media (max-width: 640px) {
-  .private-block-bar {
+  .private-card {
+    padding: var(--momo-space-7) var(--momo-space-5) var(--momo-space-6);
+  }
+
+  .private-card .private-card-form {
     flex-wrap: wrap;
   }
 
-  .private-block-form {
+  .private-card .private-card-field,
+  .private-card .private-card-submit {
     flex: 1 1 100%;
-    justify-content: stretch;
-  }
-
-  .markdown-content .private-block-field {
-    flex: 1;
-    width: auto;
-    max-width: none;
+    width: 100%;
   }
 }
-

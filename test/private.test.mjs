@@ -104,10 +104,10 @@ test('encryptBlocks 把正文块替换成密文载荷并移除密码属性', () 
     const html =
         '<p>before</p>' +
         `<momo-encrypt class="private-block" data-private-block="" data-private-block-key="${key}" data-search-ignore="">` +
-        '<div class="private-block-bar"><form data-private-block-form=""><input name="password"></form></div>' +
-        '<p class="private-block-error" data-private-block-error=""></p>' +
+        '<div class="private-card"><form data-private-block-form=""><input name="password"></form></div>' +
+        '<p class="private-card-error" data-private-block-error=""></p>' +
         '<momo-encrypt-body data-private-block-body="" hidden="">' + body + '</momo-encrypt-body>' +
-        '<noscript><p class="private-block-noscript">need js</p></noscript>' +
+        '<noscript><p class="private-card-noscript">need js</p></noscript>' +
         '</momo-encrypt>' +
         '<p>after</p>';
 

@@ -134,7 +134,8 @@ export interface Translation {
         badge: string;
     }
     privateBlock: {
-        label: string;
+        title: string;
+        description: string;
         placeholder: string;
         unlock: string;
         unlocking: string;

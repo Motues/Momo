@@ -7,7 +7,7 @@ import type { VFile } from 'vfile';
  * 正文内加密块：`:::encrypt{password="xxx"}` … `:::`（指令名由 remark-directive 解析，
  * 这里拿到的是已经转成 <encrypt> 的元素，见 remark-directive-rehype.ts）。
  *
- * 构建（astro build）时输出「紧凑锁条 + 明文 <momo-encrypt-body hidden>」，再由
+ * 构建（astro build）时输出「锁卡片 + 明文 <momo-encrypt-body hidden>」，再由
  * script/build/encrypt-private-posts.mjs 在构建后把占位元素换成密文，并把 data-private-block-key
  * 从 HTML 里删掉；算法与私密文章完全一致（PBKDF2 + AES-256-GCM）。
  * 开发服务器与 CMS 预览（encrypt: false）直接把内容展开，方便写作，见 AGENTS.md。
@@ -16,7 +16,8 @@ import type { VFile } from 'vfile';
  * 否则内层的 `:::` 会提前关掉加密块，后面的内容会跑到块外变成公开正文。
  */
 export interface PrivateBlockMessages {
-    label: string;
+    title: string;
+    description: string;
     placeholder: string;
     unlock: string;
     unlocking: string;
@@ -50,15 +51,14 @@ function localeOf(path: string | undefined, options: PrivateEncryptOptions): str
     return options.messages[options.defaultLocale] ? options.defaultLocale : available[0] ?? options.defaultLocale;
 }
 
-/** 锁条上的小图标：手写 SVG，避免插件依赖 astro-icon（CMS 预览同样要能渲染） */
+/** 锁卡片上的小图标：手写 SVG，避免插件依赖 astro-icon（CMS 预览同样要能渲染） */
 function lockIcon(): Element {
     return s(
         'svg',
         {
-            class: 'private-block-icon',
             viewBox: '0 0 24 24',
-            width: 16,
-            height: 16,
+            width: 22,
+            height: 22,
             fill: 'none',
             stroke: 'currentColor',
             strokeWidth: 2,
@@ -90,14 +90,20 @@ function demoteHeadings(nodes: ElementContent[]): ElementContent[] {
     return nodes;
 }
 
-/** 紧凑锁条：一行放下图标、说明、密码框与按钮，没有标题 / 提示语那一套 */
-function lockBar(messages: PrivateBlockMessages): Element {
-    return s('div', { class: 'private-block-bar', 'data-private-block-lock': '' }, [
-        lockIcon(),
-        s('span', { class: 'private-block-label' }, messages.label),
-        s('form', { class: 'private-block-form', 'data-private-block-form': '', method: 'post', action: '' }, [
+/** 锁卡片：居中图标、标题、说明与表单，与整篇私密文章的锁面板共用样式 */
+function lockCard(messages: PrivateBlockMessages): Element {
+    const copy: Element[] = [
+        s('div', { class: 'private-card-title' }, messages.title),
+    ];
+    if (messages.description) {
+        copy.push(s('p', { class: 'private-card-desc' }, messages.description));
+    }
+    return s('div', { class: 'private-card', 'data-private-block-lock': '' }, [
+        s('div', { class: 'private-card-icon', ariaHidden: 'true' }, [lockIcon()]),
+        s('div', { class: 'private-card-copy' }, copy),
+        s('form', { class: 'private-card-form', 'data-private-block-form': '', method: 'post', action: '' }, [
             s('input', {
-                class: 'private-block-field',
+                class: 'private-card-field',
                 name: 'password',
                 type: 'password',
                 'data-private-block-input': '',
@@ -111,13 +117,20 @@ function lockBar(messages: PrivateBlockMessages): Element {
             s(
                 'button',
                 {
-                    class: 'momo-btn momo-btn--primary momo-btn--sm private-block-submit',
+                    class: 'momo-btn momo-btn--primary private-card-submit',
                     type: 'submit',
                     'data-private-block-submit': '',
                 },
                 [s('span', { 'data-private-unlock-label': '' }, messages.unlock)],
             ),
         ]),
+        s('p', {
+            class: 'private-card-error',
+            'data-private-block-error': '',
+            role: 'status',
+            ariaLive: 'polite',
+        }),
+        s('noscript', {}, [s('p', { class: 'private-card-noscript' }, messages.noJs)]),
     ]);
 }
 
@@ -143,18 +156,11 @@ function buildBlock(
             'data-msg-unlock': messages.unlock,
         },
         [
-            lockBar(messages),
-            s('p', {
-                class: 'private-block-error',
-                'data-private-block-error': '',
-                role: 'status',
-                ariaLive: 'polite',
-            }),
+            lockCard(messages),
             // 明文先放 momo-encrypt-body：构建后脚本读出来加密，整段替换成 JSON 密文。
             // ⚠️ 不能用 <template>：Astro 的 rehype-raw 会把模板内容搬到 node.content，
             // 序列化时整段丢掉（正文会凭空消失）。自定义元素 + hidden 才是安全的占位。
             s('momo-encrypt-body', { 'data-private-block-body': '', hidden: true }, demoteHeadings(children)),
-            s('noscript', {}, [s('p', { class: 'private-block-noscript' }, messages.noJs)]),
         ],
     );
 }

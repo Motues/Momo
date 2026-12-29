@@ -108,7 +108,8 @@ const translation: Translation = {
         badge: "私密文章"
     },
     privateBlock: {
-        label: "加密内容",
+        title: "这段内容已加密",
+        description: "输入访问密码后即可查看。",
         placeholder: "访问密码",
         unlock: "解锁",
         unlocking: "解密中…",
