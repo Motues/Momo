@@ -45,16 +45,18 @@ function printReport(result, { strict }) {
 export default {
   name: 'check',
   summary: msg(
-    '检查文章 frontmatter、slugId、翻译覆盖、图片 / 链接与发行说明',
-    'Check post frontmatter, slugId, translations, images / links, and release notes',
+    '检查文章 frontmatter、slugId、翻译覆盖、图片 / 链接、未引用图片与发行说明',
+    'Check post frontmatter, slugId, translations, images / links, unused images, and release notes',
   ),
   usage: 'pnpm momo check [--strict] [--json]',
   details: msg(
     '检查 src/content/blog 的 frontmatter 字段与日期、slugId 唯一性、各文章目录的翻译覆盖；\n' +
       '检查 blog / spec / memos 中 Markdown 图片与站内链接是否存在；\n' +
+      '提示文章目录里未被引用的图片（仅警告）；\n' +
       '以及四份发行说明的版本章节是否一致。默认只报告，--strict 在有错误时返回退出码 1。',
     'Check src/content/blog frontmatter fields and dates, slugId uniqueness, translation coverage per post folder;\n' +
       'verify Markdown images and internal links in blog / spec / memos;\n' +
+      'warn about unreferenced images in post folders;\n' +
       'and compare the four release-note files. Reports only by default; --strict exits 1 on errors.',
   ),
   options: {

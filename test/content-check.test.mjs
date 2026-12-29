@@ -335,6 +335,20 @@ test('allows /memos/ only when memos are enabled', (t) => {
   assert.equal(enabled.errorCount, 0, JSON.stringify(enabled.findings, null, 2))
 })
 
+test('warns about unreferenced images in blog directories and keeps cross-referenced ones', (t) => {
+  const root = createFixture(t)
+  write(root, 'src/content/blog/post-one/images/unused.png', 'fake unused image')
+  write(root, 'src/content/blog/post-one/images/shared.png', 'fake shared image')
+  write(root, 'src/content/blog/post-two/zh-cn.md', post({ title: '另一篇', slugId: 'demo/two', body: '\n![shared](../post-one/images/shared.png)\n' }))
+  write(root, 'src/content/blog/post-two/en.md', post({ title: 'Another', slugId: 'demo/two', body: '\n![shared](../post-one/images/shared.png)\n' }))
+
+  const result = check(root)
+  const warnings = result.findings.filter((item) => item.check === 'unusedImages')
+  assert.equal(warnings.length, 1, JSON.stringify(result.findings, null, 2))
+  assert.equal(warnings[0].level, 'warn')
+  assert.equal(warnings[0].file, 'src/content/blog/post-one/images/unused.png')
+})
+
 test('readSiteConfig reads languages, base path and memos flag, and falls back cleanly', (t) => {
   const emptyRoot = mkdtempSync(join(tmpdir(), 'momo-content-config-'))
   t.after(() => rmSync(emptyRoot, { recursive: true, force: true }))

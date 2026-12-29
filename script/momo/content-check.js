@@ -13,6 +13,7 @@ export const CONTENT_CHECKS = [
   { id: 'slugId', title: ['slugId 唯一性', 'slugId uniqueness'] },
   { id: 'translation', title: ['翻译覆盖', 'Translation coverage'] },
   { id: 'links', title: ['图片与站内链接', 'Images and internal links'] },
+  { id: 'unusedImages', title: ['未引用图片', 'Unused images'] },
   { id: 'release', title: ['发行说明一致性', 'Release notes consistency'] },
 ]
 
@@ -28,6 +29,7 @@ const RELEASE_FILES = {
 }
 
 const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg', '.ico'])
 
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
 const toPosix = (value) => String(value).split(sep).join('/')
@@ -771,6 +773,7 @@ function checkLinks({ root, blogRecords, findings, languages, defaultLanguage, m
   const routes = buildRouteSet({ records: blogRecords, languages, defaultLanguage, memosEnabled })
   const basePath = getBasePath(rootSiteUrl)
   const blogByAbs = new Map(blogRecords.map((record) => [record.abs, record]))
+  const referencedTargets = new Set()
 
   for (const relDir of [BLOG_REL, SPEC_REL, MEMOS_REL]) {
     for (const abs of listMarkdownFiles(root, relDir)) {
@@ -793,6 +796,7 @@ function checkLinks({ root, blogRecords, findings, languages, defaultLanguage, m
 
       const masked = maskMarkdown(parsed.body)
       const bodyReferences = [...extractMarkdownReferences(masked), ...extractHtmlImages(masked)]
+
       for (const reference of bodyReferences) {
         references.push({
           type: reference.type,
@@ -810,6 +814,7 @@ function checkLinks({ root, blogRecords, findings, languages, defaultLanguage, m
           // 构建期生成的 _astro 资源不在源码的 public/ 里，跳过检查
           if (dest === '/_astro' || dest.startsWith('/_astro/')) continue
           const target = resolveImageTarget(root, abs, dest)
+          if (target) referencedTargets.add(resolve(target))
           if (!target || !isFile(target)) {
             findings.push(
               finding('links', 'error', rel, msg(`图片不存在：${dest}`, `Image not found: ${dest}`), reference.line),
@@ -825,6 +830,49 @@ function checkLinks({ root, blogRecords, findings, languages, defaultLanguage, m
         }
       }
     }
+  }
+
+  return referencedTargets
+}
+
+// ---------------- 未引用图片 ----------------
+
+function listBlogImages(root) {
+  const base = resolve(root, BLOG_REL)
+  if (!existsSync(base)) return []
+  const files = []
+  const walk = (dir) => {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      const full = resolve(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.isFile() && IMAGE_EXTS.has(entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase())) {
+        files.push(full)
+      }
+    }
+  }
+  walk(base)
+  return files
+}
+
+function checkUnusedImages({ root, referencedTargets, findings }) {
+  for (const abs of listBlogImages(root)) {
+    if (referencedTargets.has(resolve(abs))) continue
+    const rel = toPosix(relative(root, abs))
+    findings.push(
+      finding(
+        'unusedImages',
+        'warn',
+        rel,
+        msg('图片未被任何 Markdown / frontmatter 引用', 'Image is not referenced by any Markdown or frontmatter'),
+      ),
+    )
   }
 }
 
@@ -1108,7 +1156,7 @@ export function runContentCheck(options = {}) {
 
   checkSlugUniqueness(blogRecords, findings)
   checkTranslations(blogRecords, finalLanguages, findings)
-  checkLinks({
+  const referencedTargets = checkLinks({
     root,
     blogRecords,
     findings,
@@ -1117,6 +1165,7 @@ export function runContentCheck(options = {}) {
     memosEnabled,
     rootSiteUrl,
   })
+  checkUnusedImages({ root, referencedTargets, findings })
   checkReleaseNotes(root, findings)
 
   const order = new Map(CONTENT_CHECKS.map((check, index) => [check.id, index]))
