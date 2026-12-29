@@ -219,24 +219,29 @@
     transition-duration: var(--momo-t-press);
 }
 
-.music-play-icon {
-    width: 0;
-    height: 0;
-    margin-left: 3px;
-    border-style: solid;
-    border-width: 9px 0 9px 15px;
-    border-color: transparent transparent transparent currentColor;
+.music-play-icon,
+.music-pause-icon {
+    width: 24px;
+    height: 24px;
+    background-color: currentColor;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: contain;
+    mask-size: contain;
     transition: transform var(--momo-t-fast) var(--momo-ease-pop);
+}
+
+.music-play-icon {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6.5v11l9-5.5z' fill='black' stroke='black' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6.5v11l9-5.5z' fill='black' stroke='black' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .music-pause-icon {
     display: none;
-    width: 15px;
-    height: 18px;
-    box-sizing: border-box;
-    border-left: 5px solid currentColor;
-    border-right: 5px solid currentColor;
-    transition: transform var(--momo-t-fast) var(--momo-ease-pop);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6.75' y='5' width='4' height='14' rx='2' fill='black'/%3E%3Crect x='13.25' y='5' width='4' height='14' rx='2' fill='black'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6.75' y='5' width='4' height='14' rx='2' fill='black'/%3E%3Crect x='13.25' y='5' width='4' height='14' rx='2' fill='black'/%3E%3C/svg%3E");
 }
 
 .music-replay-icon {
@@ -536,6 +541,40 @@
     background-color: var(--accent-soft);
 }
 
+.momo-music-playlist-index {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    color: var(--text-color-30);
+    font-size: var(--momo-font-size-2xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.momo-music-playlist-item.is-current .momo-music-playlist-index {
+    color: var(--link-color);
+}
+
+.momo-music-playlist-item:hover .momo-music-playlist-index {
+    color: var(--link-color);
+}
+
+.momo-music-playlist-index .momo-music-playlist-index-play {
+    display: none;
+    width: 16px;
+    height: 16px;
+}
+
+.momo-music-playlist-item:hover .momo-music-playlist-number {
+    display: none;
+}
+
+.momo-music-playlist-item:hover .momo-music-playlist-index-play {
+    display: block;
+}
+
 .momo-music-playlist-cover {
     flex: 0 0 auto;
     width: 36px;
@@ -678,13 +717,13 @@
 }
 
 .momo-music-icon--prev {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6h2v12H6zm3.5 6 8.5 6V6z'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6h2v12H6zm3.5 6 8.5 6V6z'/%3E%3C/svg%3E");
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.5 12l8.5 6V6z' fill='black' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3Crect x='6' y='6' width='2' height='12' rx='1' fill='black'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.5 12l8.5 6V6z' fill='black' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3Crect x='6' y='6' width='2' height='12' rx='1' fill='black'/%3E%3C/svg%3E");
 }
 
 .momo-music-icon--next {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z'/%3E%3C/svg%3E");
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 18l8.5-6L6 6v12z' fill='black' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3Crect x='16' y='6' width='2' height='12' rx='1' fill='black'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 18l8.5-6L6 6v12z' fill='black' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3Crect x='16' y='6' width='2' height='12' rx='1' fill='black'/%3E%3C/svg%3E");
 }
 
 .momo-music-icon--close {
@@ -693,13 +732,13 @@
 }
 
 .momo-music-icon--play {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E");
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6.5v11l9-5.5z' fill='black' stroke='black' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6.5v11l9-5.5z' fill='black' stroke='black' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 .momo-music-icon--pause {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5h3v14H8zM13 5h3v14h-3z'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5h3v14H8zM13 5h3v14h-3z'/%3E%3C/svg%3E");
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6.75' y='5' width='4' height='14' rx='2' fill='black'/%3E%3Crect x='13.25' y='5' width='4' height='14' rx='2' fill='black'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6.75' y='5' width='4' height='14' rx='2' fill='black'/%3E%3Crect x='13.25' y='5' width='4' height='14' rx='2' fill='black'/%3E%3C/svg%3E");
 }
 
 .momo-music-icon--replay {

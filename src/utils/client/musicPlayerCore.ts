@@ -299,12 +299,20 @@
         item.type = 'button'
         item.className = 'momo-music-playlist-item'
         item.setAttribute('data-music-playlist-index', String(i))
+        var indexEl = makeEl('span', 'momo-music-playlist-index')
+        indexEl.setAttribute('aria-hidden', 'true')
+        var numberEl = makeEl('span', 'momo-music-playlist-number')
+        var indexPlayEl = makeEl('span', 'momo-music-icon momo-music-icon--play momo-music-playlist-index-play')
+        indexPlayEl.setAttribute('aria-hidden', 'true')
+        indexEl.appendChild(numberEl)
+        indexEl.appendChild(indexPlayEl)
         var coverEl = makeEl('span', 'momo-music-playlist-cover')
         coverEl.setAttribute('aria-hidden', 'true')
         var textEl = makeEl('span', 'momo-music-playlist-text')
         textEl.appendChild(makeEl('span', 'momo-music-playlist-title'))
         textEl.appendChild(makeEl('span', 'momo-music-playlist-artist'))
         var durationEl = makeEl('span', 'momo-music-playlist-duration')
+        item.appendChild(indexEl)
         item.appendChild(coverEl)
         item.appendChild(textEl)
         item.appendChild(durationEl)
@@ -322,6 +330,7 @@
       var titleText = track.title || msg('未知曲目', 'Unknown track')
       var artistText = track.artist || msg('未知艺术家', 'Unknown artist')
       var durationText = track.duration > 0 ? formatTime(track.duration) : '--:--'
+      var numberNode = row.querySelector<HTMLElement>('.momo-music-playlist-number')
       var coverNode = row.querySelector<HTMLElement>('.momo-music-playlist-cover')
       var titleNode = row.querySelector<HTMLElement>('.momo-music-playlist-title')
       var artistNode = row.querySelector<HTMLElement>('.momo-music-playlist-artist')
@@ -330,6 +339,7 @@
       if (titleNode) titleNode.textContent = titleText
       if (artistNode) artistNode.textContent = artistText
       if (durationNode) durationNode.textContent = durationText
+      if (numberNode) numberNode.textContent = String(j + 1)
       var label = (isCurrent ? msg('当前播放：', 'Now playing: ') : '') + titleText + ' - ' + artistText
       if (track.duration > 0) label += ' · ' + durationText
       row.setAttribute('aria-label', label)
