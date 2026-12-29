@@ -1,0 +1,299 @@
+/* ---------- 网站配置页 ---------- */
+.cms-config {
+  max-width: var(--cms-config-width);
+  padding-bottom: 60px;
+}
+
+/* 配置搜索：输入框 + 右侧匹配计数，清空按钮贴在输入框内 */
+.cfg-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cfg-search-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.cfg-search-box .input {
+  width: 100%;
+  padding-right: 32px;
+}
+
+.cfg-search-box .input::-webkit-search-cancel-button { display: none; }
+
+.cfg-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cfg-search-clear:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.cfg-search-clear:active { background: var(--bg-press); color: var(--text); }
+
+.cfg-search-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+/* 顶部说明：一行提示，不抢卡片的风头 */
+.cfg-intro {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sub);
+  font-size: 12.5px;
+  color: var(--text-sub);
+}
+
+.cfg-intro code {
+  font-family: var(--mono);
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 12px;
+}
+
+/* 分区卡片：大标题 + 一句说明，下面是配置项列表 */
+.cfg-section {
+  padding: 18px 16px 8px;
+  margin-bottom: 16px;
+}
+
+.cfg-section-head { margin-bottom: 6px; }
+
+.cfg-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
+  color: var(--text);
+}
+
+.cfg-desc {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-sub);
+}
+
+/* 配置项列表：一项一行，项与项之间一条整行横线。
+   .cfg-list 的左右负边距让横线顶到卡片边缘，行内再补回同样的内边距。 */
+.cfg-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -16px;
+}
+
+.cfg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 4px 24px;
+  padding: 12px 16px;
+  min-width: 0;
+  color: var(--text-sub);
+}
+
+.cfg-row + .cfg-row { border-top: 1px solid var(--border-soft); }
+
+/* 同一小类（有小标题的分组）内部不画线：项之间只靠间距分开，组的边界交给上面的小标题 */
+.cfg-row.cfg-row-grouped + .cfg-row.cfg-row-grouped { border-top: 0; }
+
+/* 长字段（网址、描述等）：控件换到说明下面，占满整行 */
+.cfg-row.wide {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.cfg-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cfg-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* 配置键（toc.depth 之类）缩成等宽小标签，标题只留中文 */
+.cfg-key {
+  padding: 0 5px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text-sub);
+  background: var(--bg-sub);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+}
+
+.cfg-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-sub);
+}
+
+/* 悬停能看到省略掉的完整说明（FieldDef.detail） */
+.cfg-hint[title] { cursor: help; }
+
+.cfg-row-control {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.cfg-row-control .input { width: 100%; }
+
+/* 多行脚本 / 长文本：跟着内容长高，只允许纵向拖拽 */
+.cfg-textarea {
+  min-height: 88px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+/* 开关型配置：整行都可以点（点标题也能切换） */
+.cfg-row-check { cursor: pointer; }
+
+.cfg-row-check .cfg-row-control { align-items: flex-end; }
+
+/* 语义分组的小标题（主题与动效 / Cover 的各页面）：上边一条线和前面的配置项隔开 */
+.cfg-group-title {
+  padding: 14px 16px 2px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text-sub);
+}
+
+.cfg-list > .cfg-group-title:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+/* 带「从媒体库选图」按钮的字段（如 Logo）：输入框吃掉剩余宽度，按钮不换行 */
+.cfg-media-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfg-media-row .input { flex: 1; min-width: 0; }
+.cfg-media-row .btn { flex: none; white-space: nowrap; }
+
+/* 友链列表：表头与每一行同构（4 个字段 + 固定宽度的操作列），列才能对齐 */
+.cfg-links-head,
+.cfg-link-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cfg-link-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1.4fr 1.2fr;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cfg-links-head {
+  padding: 0 0 6px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.cfg-link-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* 操作列固定宽度：26px × 3 + 间隔，表头与行的分栏线才会落在同一处 */
+.cfg-link-actions {
+  display: flex;
+  flex: none;
+  width: 94px;
+  justify-content: flex-end;
+}
+
+.cfg-link-actions-head { justify-content: center; }
+
+.cfg-links .btn { margin-top: 12px; }
+
+.cfg-commented {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.cfg-commented-title {
+  padding-bottom: 4px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.cfg-link-row.is-commented .cfg-link-fields { opacity: 0.55; }
+
+.cfg-link-row.is-commented .input {
+  background: transparent;
+  color: var(--text-sub);
+  cursor: default;
+}
+
+.cfg-link-restore { margin-top: 0; white-space: nowrap; }
+
+/* 源码预览 */
+.cfg-source-panel { padding: 0; }
+
+.cfg-source-panel .form-toggle { border-radius: var(--radius); }
+
+.cfg-source-panel.collapsed .cfg-source { display: none; }
+
+.cfg-source {
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 420px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--bg-sub);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+  white-space: pre;
+  tab-size: 4;
+}
+

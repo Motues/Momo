@@ -1,0 +1,80 @@
+/* ============ Momo CMS 应用样式（简约黑白蓝） ============ */
+:root {
+  /* 原生控件（滚动条、checkbox、日期面板）跟着主题走 */
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-sub: #f6f7f9;
+  --bg-hover: #eef0f3;
+  --bg-press: #e9ecf2;
+  --text: #1f2328;
+  --text-sub: #6b7280;
+  --border: #e3e6ea;
+  /* 比 --border 更浅：分区内的分组分割线 */
+  --border-soft: #eef1f4;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-press: #1c46bd;
+  --accent-soft: #e8effd;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-press: #a81f1f;
+  /* 列表页 / 媒体库工具栏的控件统一高度 */
+  --cms-toolbar-h: 32px;
+  /* 顶栏与各页面共用的内容宽度；媒体库、网站配置也必须按它对齐 */
+  --cms-page-width: 1200px;
+  /* 网站配置页右侧悬浮目录：表单宽度由页面宽度减去两侧目录位得到，目录右缘不会超出顶栏内容 */
+  --cms-toc-width: 176px;
+  --cms-toc-gap: 16px;
+  --cms-config-width: calc(var(--cms-page-width) - 2 * (var(--cms-toc-width) + var(--cms-toc-gap)));
+  --radius: 8px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+
+/* 深色只由 <html data-theme="dark"> 驱动：「跟随系统」在 src/theme.ts 里解析成 light / dark 后写进来，
+   所以这里只有一套深色值，不再写 prefers-color-scheme 媒体查询（否则手动选浅色会被系统盖掉）。 */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #101214;
+  --bg-sub: #17191d;
+  --bg-hover: #1e2126;
+  --bg-press: #242830;
+  --text: #e6e8eb;
+  --text-sub: #9aa1a9;
+  --border: #2a2e34;
+  --border-soft: #23272d;
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-press: #2f72e4;
+  --accent-soft: #1c2740;
+  --danger: #f87171;
+  --danger-hover: #ef4444;
+  --danger-press: #dc2626;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+* { box-sizing: border-box; }
+
+/* 组件类里写了 display 的元素会盖掉浏览器对 hidden 的默认样式，这里统一兜住 */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+/* 常驻预留纵向滚动条槽位：内容高度跨过一屏、滚动条出现 / 消失时，
+   整页居中布局不再左右跳一个滚动条宽度（窗口宽度 > .cms-main 的 1200px 时最明显） */
+html { scrollbar-gutter: stable; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+#app { min-height: 100vh; display: flex; flex-direction: column; }
+

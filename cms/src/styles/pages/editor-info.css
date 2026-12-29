@@ -1,0 +1,175 @@
+/* ---------- 文章信息弹窗 ---------- */
+.cms-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 18, 22, 0.46);
+  animation: cms-fade-in 0.14s ease-out;
+}
+
+@keyframes cms-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.cms-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100vh - 48px);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  animation: cms-modal-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.08);
+}
+
+@keyframes cms-modal-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.info-modal { max-width: 620px; }
+
+.info-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px 13px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.info-head-text { flex: 1; min-width: 0; }
+
+.info-title { margin: 0; font-size: 15px; font-weight: 650; }
+
+.info-sub {
+  margin: 3px 0 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.info-body { padding: 16px 18px; overflow: auto; }
+
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px 14px; }
+
+.info-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.info-field.wide { grid-column: span 2; }
+.info-field .input { width: 100%; }
+
+/* 字段标题行：左边是字段名，右边放小开关（私密文章） */
+.info-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.info-toggle-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 未勾选「私密文章」：密码框灰显、不可输入（也不会写入 password 字段） */
+.info-field .input:disabled {
+  background: var(--bg-sub);
+  color: var(--text-sub);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.info-toggles { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.info-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.info-toggle:hover { border-color: var(--text-sub); }
+.info-toggle:active { border-color: var(--text-sub); background: var(--bg-press); }
+.info-toggle-sub { margin-left: auto; font-size: 11.5px; color: var(--text-sub); }
+
+.info-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-sub);
+}
+
+.info-note { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-sub); }
+
+/* 封面缩略图：点一下就能从媒体库换图 */
+.cover-row { display: flex; align-items: flex-start; gap: 10px; }
+
+.cover-thumb {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--bg-sub);
+  color: var(--text-sub);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.cover-thumb:hover { border-color: var(--accent); background: var(--accent-soft); }
+.cover-thumb:active { border-color: var(--accent); background: var(--bg-press); }
+.cover-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-empty { font-size: 11px; }
+
+.cover-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cover-actions { display: flex; gap: 6px; }
+
+:root[data-theme='dark'] .dirty-badge.editor-dirty { color: #f0b564; }
+:root[data-theme='dark'] .eh-chip.is-draft {
+  color: #f0b564;
+  border-color: rgba(240, 181, 100, 0.28);
+  background: rgba(240, 181, 100, 0.12);
+}
+:root[data-theme='dark'] .eh-chip.is-live {
+  color: #6ee7a0;
+  border-color: rgba(110, 231, 160, 0.24);
+  background: rgba(110, 231, 160, 0.1);
+}
+

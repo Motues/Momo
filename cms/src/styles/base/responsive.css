@@ -1,0 +1,42 @@
+/* ---------- 响应式 ---------- */
+/* 窄窗口放不下两栏：编辑区改单栏（工具栏也就不会折行），预览默认收起，
+   需要时点顶栏的眼睛按钮叠到编辑区下方，上下各占一半高度 */
+@media (max-width: 1024px) {
+  .editor-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .editor-main:not(.no-preview) .editor-right { display: none; }
+  .editor-main.no-preview { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .editor-main.no-preview .editor-right { display: flex; }
+  .editor-left { border-right: 0; }
+  .editor-main.no-preview .editor-left { border-bottom: 1px solid var(--border); }
+}
+
+@media (max-width: 860px) {
+  /* 三段式顶栏在窄屏分两行：标题 / 操作在同一行，语言标签换到第二行 */
+  .editor-header { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .eh-center { grid-column: 1 / -1; order: 3; justify-content: flex-start; }
+  .info-grid { grid-template-columns: 1fr; }
+  .info-field.wide { grid-column: span 1; }
+  .info-toggles { grid-column: span 1; grid-template-columns: 1fr; }
+  .cms-header-inner { padding: 12px 16px; flex-wrap: wrap; }
+  /* 窄屏改为两行：Logo / 操作区一行，导航整行居中（grid 三段布局在这里放不下） */
+  .cms-page-header { display: flex; flex-wrap: wrap; }
+  .cms-header-right { margin-left: auto; }
+  .cms-nav { order: 3; width: 100%; justify-content: center; padding: 8px 0 0; }
+  .cms-main { padding: 16px; }
+  .overview-cols { grid-template-columns: 1fr; }
+  .stat-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .cfg-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .cfg-row-check .cfg-row-control { align-items: flex-start; }
+  .cfg-link-row { flex-direction: column; align-items: stretch; }
+  .cfg-link-fields { grid-template-columns: 1fr 1fr; }
+  .cfg-links-head { display: none; }
+  .media-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  /* 窄屏时目录改从视口右边缘向左展开：顶栏此时折成两行，目录落在第二行右侧的空白处 */
+  .cfg-toc {
+    top: 68px;
+    left: auto;
+    right: 10px;
+    max-height: calc(100vh - 86px);
+  }
+}
+

@@ -1,0 +1,281 @@
+/* ---------- 媒体库（src/pages/MediaPage.ts） ---------- */
+.media-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.media-tab {
+  border: none;
+  background: var(--bg);
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.media-tab + .media-tab { border-left: 1px solid var(--border); }
+.media-tab:hover { background: var(--bg-hover); color: var(--text); }
+.media-tab:active { background: var(--bg-press); color: var(--text); }
+.media-tab.active { background: var(--accent); color: #fff; }
+.media-tab.active:hover { background: var(--accent-hover); color: #fff; }
+.media-tab.active:active { background: var(--accent-press); color: #fff; }
+.media-tab:disabled { opacity: 0.55; cursor: not-allowed; }
+.media-tab.active:disabled { opacity: 0.75; }
+
+.input:disabled,
+.cms-select-trigger:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.media-hint {
+  margin: -6px 0 16px;
+  font-size: 12px;
+  color: var(--text-sub);
+  line-height: 1.6;
+}
+
+.media-hint code {
+  font-family: var(--mono);
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.media-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+
+.media-notice-text { flex: 1; min-width: 220px; word-break: break-all; }
+
+.media-drop { position: relative; min-height: 220px; }
+
+.media-drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.media-groups { display: flex; flex-direction: column; gap: 24px; }
+
+.media-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.media-group-dir {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.media-group-count { font-size: 12px; color: var(--text-sub); }
+
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.media-card {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.media-card:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+
+.media-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  background: var(--bg-sub);
+  overflow: hidden;
+}
+
+.media-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.media-thumb img.is-broken { opacity: 0.25; }
+
+/* 视频缩略图：静音 video 取首帧，卡片 / 列表 / 选图弹窗共用同一套填充规则 */
+.media-thumb video,
+.picker-thumb video,
+.media-unused-thumb video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0b0d10;
+}
+
+video.media-result-thumb,
+video.media-queue-thumb {
+  display: block;
+  object-fit: cover;
+  background: #0b0d10;
+}
+
+.media-thumb-inner.is-video,
+.picker-thumb.is-video,
+.media-unused-thumb.is-video {
+  position: relative;
+}
+
+.media-thumb-inner.is-video video,
+.picker-thumb.is-video video,
+.media-unused-thumb.is-video video {
+  pointer-events: none;
+}
+
+.media-video-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding-left: 2px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.media-meta { padding: 9px 10px 10px; }
+
+.media-name {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.media-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-sub);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.media-truncated { margin-top: 14px; font-size: 12px; color: #b45309; }
+
+.media-copy-fallback { position: fixed; left: -9999px; top: 0; }
+
+:root[data-theme='dark'] .media-truncated { color: #fbbf24; }
+
+/* ---------- 媒体库：卡片交互 / 批量选择 ---------- */
+.media-card {
+  position: relative;
+  /* 卡片本身也是「查看 / 管理」入口：操作按钮统一放进详情弹窗，不再挤在卡片上 */
+  cursor: pointer;
+}
+
+.media-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+button.media-thumb {
+  width: 100%;
+  padding: 0;
+  border: none;
+  font: inherit;
+  cursor: zoom-in;
+}
+
+.media-thumb-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.media-check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  /* 缩略图上直接放复选框，给它一圈底色保证可见 */
+  box-shadow: 0 0 0 3px var(--bg);
+  border-radius: 3px;
+}
+
+.media-group-head {
+  flex-wrap: wrap;
+}
+
+.media-group-upload {
+  margin-left: auto;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.media-group-upload:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.media-group-upload:active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--bg-press);
+}
+

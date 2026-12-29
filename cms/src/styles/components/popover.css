@@ -1,0 +1,108 @@
+/* ---------- 提示气泡 / 弹出菜单 ---------- */
+/* 原生 title 延迟长、样式不可控：工具栏与顶栏的 icon 按钮统一用这个气泡 */
+.cms-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 500;
+  max-width: 300px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #1f2328;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.cms-tip.show { opacity: 1; transform: none; }
+
+.cms-tip-text { display: block; }
+
+.cms-tip-hint {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.cms-popover {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 400;
+  min-width: 232px;
+  max-width: 320px;
+  max-height: min(420px, calc(100vh - 24px));
+  overflow: auto;
+  padding: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), var(--shadow);
+  animation: cms-pop-in 0.13s ease-out;
+}
+
+@keyframes cms-pop-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.cms-pop-head {
+  padding: 5px 8px 6px;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  color: var(--text-sub);
+}
+
+.cms-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cms-pop-item:hover,
+.cms-pop-item:focus-visible { background: var(--bg-hover); outline: none; }
+.cms-pop-item:active { background: var(--bg-press); outline: none; }
+
+.cms-pop-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-sub);
+}
+
+.cms-pop-icon svg { width: 17px; height: 17px; }
+.cms-pop-item:hover .cms-pop-icon { color: var(--text); }
+.cms-pop-item:active .cms-pop-icon { color: var(--text); }
+
+.cms-pop-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.cms-pop-syntax { flex: none; font-family: var(--mono); font-size: 11px; color: var(--text-sub); }
+
+.cms-pop-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+.cms-pop-current { flex: none; font-size: 11px; color: var(--accent); }
+
+.cms-pop-sep { height: 1px; margin: 4px 6px; background: var(--border-soft); }
+
+:root[data-theme='dark'] .cms-tip { background: #30363d; color: #f3f5f7; }
+

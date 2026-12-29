@@ -1,0 +1,23 @@
+/* ---------- Toast ---------- */
+.cms-toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%) translateY(12px);
+  background: var(--text);
+  color: var(--bg);
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  /* 弹窗打开时也要看得见（信息弹窗 300 / 媒体库 420） */
+  z-index: 520;
+  box-shadow: var(--shadow);
+}
+
+.cms-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.cms-toast[data-type='error'] { background: var(--danger); color: #fff; }
+

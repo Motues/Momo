@@ -1,0 +1,300 @@
+/* ---------- 编辑器页 ---------- */
+/* 整页固定在 100vh：顶栏 / 工具栏不随内容滚走，编辑区与预览各自在内部滚动 */
+.editor-shell { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+/* 顶栏：左 / 中 / 右 三段网格，通栏（编辑区是全宽的，顶栏不再限制在 1100px） */
+.editor-header-bar {
+  flex: none;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 20;
+}
+
+.editor-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 8px 14px;
+}
+
+.eh-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.eh-center { display: flex; justify-content: center; min-width: 0; }
+.eh-right { display: flex; align-items: center; justify-content: flex-end; gap: 3px; min-width: 0; }
+
+.eh-doc { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+.eh-doc-line { display: flex; align-items: center; gap: 7px; min-width: 0; }
+
+.eh-title {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eh-path {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 标题旁的状态小标签（草稿 / 已发布 / 置顶）：配置面板收进弹窗后靠它外显状态 */
+.eh-chip {
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-sub);
+  background: var(--bg-sub);
+}
+
+.eh-chip.is-draft {
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+}
+
+.eh-chip.is-live {
+  color: #0f7b3f;
+  border-color: rgba(16, 163, 74, 0.32);
+  background: rgba(16, 163, 74, 0.09);
+}
+
+.eh-chip.is-pin {
+  color: var(--accent);
+  border-color: rgba(37, 99, 235, 0.3);
+  background: var(--accent-soft);
+}
+
+/* 顶栏 icon 按钮：没有可见文字，hover 出提示（.cms-tip），提示文案同时是 aria-label */
+/* 图标统一 24 视口线性描边；只有 GitHub 剪影用 fill（.cms-ic--fill） */
+.cms-ic {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* 个别图标在 icon() 里带 scale()（视觉大小校正），缩放中心必须是盒子中心 */
+  transform-origin: center;
+}
+
+.cms-ic--fill { fill: currentColor; stroke: none; }
+
+/* 线性图标里夹的实心零件（⋯ 的三个点）：fill 盖过 .cms-ic 的 none */
+.cms-ic .ic-solid { fill: currentColor; stroke: none; }
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s, box-shadow 0.14s;
+}
+
+.icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+.icon-btn:active { background: var(--bg-press); color: var(--text); }
+
+.icon-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.icon-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.icon-btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+.icon-btn.primary:active { background: var(--accent-press); border-color: var(--accent-press); color: #fff; }
+.icon-btn.danger:hover { background: rgba(220, 38, 38, 0.09); color: var(--danger); }
+.icon-btn.danger:active { background: rgba(220, 38, 38, 0.12); color: var(--danger); }
+
+/* 顶栏回收站图标入口：当前页用主题色标记 */
+.icon-btn.header-trash { text-decoration: none; }
+.icon-btn.header-trash.active { color: var(--accent); background: var(--accent-soft); }
+.icon-btn.header-trash.active:hover { color: var(--accent-hover); background: var(--accent-soft); }
+
+/* 主题按钮（src/theme.ts）：图标跟当前选择走（跟随系统 / 浅色 / 深色） */
+.theme-ic {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 语言切换按钮（src/i18n/index.ts）：图标按钮里放当前语言的简称 */
+.lang-btn {
+  width: auto;
+  min-width: 32px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.theme-ic .ic-solid { fill: currentColor; stroke: none; }
+
+/* 顶栏里「页面操作 | 主题」之间的分隔线 */
+.header-sep { flex: none; width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+.eh-sep { flex: none; width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+
+.editor-tabs { display: flex; gap: 4px; }
+
+.tab {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-sub);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: var(--mono);
+}
+
+.tab:hover { border-color: var(--text-sub); }
+.tab:active { background: var(--bg-press); border-color: var(--text-sub); }
+
+.tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.tab.active:active { background: var(--accent-press); border-color: var(--accent-press); }
+
+.tab-new { border-style: dashed; color: var(--accent); }
+
+.editor-actions { display: flex; gap: 8px; align-items: center; }
+
+.dirty-badge {
+  color: #b45309;
+  font-size: 12px;
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0.35; }
+}
+
+/* 自动保存提示（EditorPage.ts）：显示最近一次自动保存的时间，不闪烁 */
+.autosave-hint {
+  color: var(--text-sub);
+  font-size: 12px;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+/* 未保存状态：编辑器里用「呼吸圆点 + 未保存」，网站配置页仍是 .dirty-badge 的旧样式 */
+.dirty-badge.editor-dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  animation: none;
+}
+
+.dirty-badge.editor-dirty::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dirty-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dirty-pulse {
+  50% { opacity: 0.25; }
+}
+
+/* 自动保存提示（EditorPage.ts）：显示最近一次自动保存的时间，不闪烁 */
+.autosave-hint {
+  color: var(--text-sub);
+  font-size: 12px;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+.editor-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+}
+
+.editor-main.no-preview { grid-template-columns: minmax(0, 1fr); }
+.editor-main.no-preview .editor-right { display: none; }
+
+.editor-left {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.editor-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+/* 折叠面板的标题栏（网站配置页的「查看文件源码」还在用） */
+.form-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  padding: 9px 18px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.form-toggle:hover { color: var(--text); background: var(--bg-hover); }
+.form-toggle:active { color: var(--text); background: var(--bg-press); }
+
+.form-toggle-icon { font-size: 13px; }
+
+.form-toggle-arrow {
+  margin-left: auto;
+  transition: transform 0.18s;
+  font-size: 11px;
+}
+

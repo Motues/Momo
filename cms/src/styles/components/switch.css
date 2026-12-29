@@ -1,0 +1,73 @@
+/* ---------- 开关（src/switch.ts，配置页与文章信息弹窗共用） ---------- */
+/* 原生 checkbox 铺满整个开关：点击、键盘焦点、表单值都还是它自己 */
+.cms-switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: 38px;
+  height: 22px;
+}
+
+.cms-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cms-switch-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-hover);
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.cms-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s;
+}
+
+.cms-switch input:checked + .cms-switch-track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.cms-switch input:checked + .cms-switch-track::after { transform: translateX(16px); }
+
+.cms-switch input:focus-visible + .cms-switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.md-editor {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 16px 20px 40px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: 1.8;
+  tab-size: 2;
+}
+
+.md-editor::placeholder { color: var(--text-sub); opacity: 0.6; }
+

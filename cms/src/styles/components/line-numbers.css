@@ -1,0 +1,80 @@
+/* ---------- 编辑区行号（src/line-numbers.ts）----------
+   行号槽用 textarea 的左侧内边距让位，不覆盖正文；软换行位置由隐藏镜像测量。 */
+.ln-editor {
+  --ln-width: 44px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ln-editor > textarea {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-left: calc(var(--ln-width) + var(--ln-pad-left, 16px));
+}
+
+.ln-gutter {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: var(--ln-width);
+  overflow: hidden;
+  border-right: 1px solid var(--border-soft);
+  background: var(--bg-sub);
+  pointer-events: none;
+  user-select: none;
+}
+
+.ln-gutter-inner {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.ln-number {
+  position: absolute;
+  right: 10px;
+  color: var(--text-sub);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.ln-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  box-sizing: content-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ln-mirror-line {
+  margin: 0;
+  padding: 0;
+}
+
+/* 底部状态栏：字符数 / 行数 */
+.editor-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-sub);
+  font-size: 11.5px;
+  color: var(--text-sub);
+}
+

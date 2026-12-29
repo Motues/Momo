@@ -1,0 +1,210 @@
+/* ---------- 下拉选择（自研组件 src/select.ts，替换原生 select） ---------- */
+.cms-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  /* 原生 select 的字体来自系统控件，自己画的按钮要显式继承页面字体 */
+  font-family: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.cms-select-trigger:hover { border-color: var(--text-sub); }
+.cms-select-trigger:active { background: var(--bg-press); border-color: var(--accent); }
+.cms-select-trigger.is-open { border-color: var(--accent); }
+
+.cms-select-trigger:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.cms-select-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 箭头用两条边框画，深浅色共用一套变量 */
+.cms-select-arrow {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 1.6px solid var(--text-sub);
+  border-bottom: 1.6px solid var(--text-sub);
+  transform: rotate(45deg);
+  transition: transform 0.18s, margin 0.18s, border-color 0.18s;
+}
+
+.cms-select-trigger:hover .cms-select-arrow { border-color: var(--text); }
+
+.cms-select-trigger.is-open .cms-select-arrow {
+  margin-top: 3px;
+  border-color: var(--accent);
+  transform: rotate(225deg);
+}
+
+/* 面板挂在 body 上（见 select.ts 的说明），fixed 定位由脚本逐次写入 */
+.cms-select-panel {
+  position: fixed;
+  /* 层级：文章信息弹窗 300 < 媒体库弹窗 420 < 下拉面板 450 < 气泡 500 < toast 520 */
+  z-index: 450;
+  min-width: 120px;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), var(--shadow);
+  font-size: 13px;
+  animation: cms-select-in 0.13s ease-out;
+}
+
+.cms-select-panel.is-drop-up { animation-name: cms-select-in-up; }
+
+/* 带搜索框的下拉：搜索框固定在顶部，只有选项列表滚动 */
+.cms-select-panel.has-search {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cms-select-panel.has-search .cms-select-list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cms-select-search {
+  flex: none;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.cms-select-search::placeholder { color: var(--text-sub); }
+
+.cms-select-search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.cms-select-option {
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cms-select-option.is-active { background: var(--bg-hover); }
+.cms-select-option:active { background: var(--bg-press); }
+
+.cms-select-option.is-selected {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.cms-select-option.is-selected.is-active { background: var(--accent-soft); }
+
+.cms-select-empty {
+  padding: 8px 10px;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+@keyframes cms-select-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes cms-select-in-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cms-select-panel { animation: none; }
+  .cms-date-panel { animation: none; }
+  .cms-select-arrow { transition: none; }
+  .cms-date-toggle { transition: none; }
+}
+
+/* ---------- 可输入下拉（createComboSelect：可直选，也可输入自定义值） ---------- */
+.cms-combo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  /* .input 的左右内边距挪到输入框上，箭头按钮才能贴住右边缘 */
+  padding: 0 6px 0 12px;
+  cursor: text;
+}
+
+.cms-combo:focus-within { border-color: var(--accent); }
+
+.cms-combo-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 7px 0;
+}
+
+.cms-combo-input::placeholder { color: var(--text-sub); opacity: 0.75; }
+
+.cms-combo-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cms-combo-toggle:hover { background: var(--bg-hover); }
+.cms-combo-toggle:active { background: var(--bg-press); }
+
+/* 箭头复用 .cms-select-arrow 的造型；容器里垂直居中，去掉触发器那套偏移 */
+.cms-combo .cms-select-arrow { margin-top: 0; }
+
+.cms-combo:hover .cms-select-arrow { border-color: var(--text); }
+
+.cms-combo.is-open .cms-select-arrow {
+  border-color: var(--accent);
+  transform: rotate(225deg);
+}
+
+/* 「使用『当前输入』」这一行（自定义值） */
+.cms-select-option.is-create {
+  color: var(--accent);
+  font-weight: 500;
+}
+

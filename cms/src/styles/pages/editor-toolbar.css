@@ -1,0 +1,194 @@
+/* ---------- 快速插入工具栏（单行 icon，hover 出文字提示） ---------- */
+.editor-toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.tool-btn:hover { background: var(--bg-hover); }
+.tool-btn:active { background: var(--accent-soft); color: var(--accent); }
+.tool-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.tool-btn svg { width: 18px; height: 18px; }
+
+.tool-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 6px;
+}
+
+/* 提示块 = 主按钮（插入当前类型）+ 箭头（换类型） */
+.tool-split { display: inline-flex; align-items: center; flex: none; border-radius: 6px; }
+.tool-split:hover { background: var(--bg-hover); }
+.tool-split:active { background: var(--accent-soft); }
+.tool-split .tool-btn:hover,
+.tool-split .tool-btn:active { background: transparent; }
+
+.tool-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 6px 6px 0;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.tool-caret svg { width: 11px; height: 11px; }
+.tool-caret:hover { color: var(--text); }
+.tool-caret:active { color: var(--accent); }
+.tool-caret:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.preview-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 43px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.preview-title { font-weight: 600; color: var(--text); }
+
+.preview-status { font-size: 11.5px; }
+
+.preview-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 实时预览模式切换（正文 / 完整文章） */
+.preview-modes {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.preview-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 11px;
+  line-height: 1;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.preview-mode-btn + .preview-mode-btn { border-left: 1px solid var(--border); }
+.preview-mode-btn:hover { color: var(--text); background: var(--bg-hover); }
+.preview-mode-btn:active { color: var(--text); background: var(--bg-press); }
+.preview-mode-btn.is-active { background: var(--accent); color: #fff; }
+.preview-mode-btn.is-active:hover { background: var(--accent-hover); color: #fff; }
+.preview-mode-btn.is-active:active { background: var(--accent-press); color: #fff; }
+
+/* 实时预览视口切换（桌面 / 手机），按钮形态与模式切换一致 */
+.preview-views {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.preview-view-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 11px;
+  line-height: 1;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.preview-view-btn + .preview-view-btn { border-left: 1px solid var(--border); }
+.preview-view-btn:hover { color: var(--text); background: var(--bg-hover); }
+.preview-view-btn:active { color: var(--text); background: var(--bg-press); }
+.preview-view-btn.is-active { background: var(--accent); color: #fff; }
+.preview-view-btn.is-active:hover { background: var(--accent-hover); color: #fff; }
+.preview-view-btn.is-active:active { background: var(--accent-press); color: #fff; }
+
+.preview-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.preview-stage.is-phone { background: var(--bg-sub); }
+
+.preview-device {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 手机模式：JS 把设备块定位到窗格中央，并保持 390px 的真实 CSS 视口后整体缩放。
+   边框用外圈阴影而不是 border，避免占掉视口宽度。 */
+.preview-stage.is-phone .preview-device {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--border), 0 16px 40px rgba(0, 0, 0, 0.18);
+}
+
+.preview-stage.is-phone .preview-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex: none;
+}
+
+.preview-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: none;
+  background: #fff;
+}
+
+:root[data-theme='dark'] .preview-frame { background: #121417; }
+
