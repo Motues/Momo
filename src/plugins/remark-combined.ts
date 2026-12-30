@@ -1,13 +1,13 @@
 import { visit } from 'unist-util-visit';
 import type { PhrasingContent, Root } from 'mdast';
 
-/** 行内语法：{中文}(拼音) 注音、!!折叠!!、==彩虹==、++下划线++ */
+/** 行内语法：{中文}(拼音) 注音、!!折叠!!、==彩虹==、++下划线++、^^高亮^^ */
 export function remarkCombined() {
   function processText(text: string): PhrasingContent[] {
     if (!text) return [];
 
-    // 分组：1/2 = Ruby，3 = 折叠，4 = 彩虹，5 = 下划线
-    const regex = /\{(.+?)\}\((.+?)\)|!!(.+?)!!|==(.+?)==|\+\+(.+?)\+\+/g;
+    // 分组：1/2 = Ruby，3 = 折叠，4 = 彩虹，5 = 下划线，6 = 高亮
+    const regex = /\{(.+?)\}\((.+?)\)|!!(.+?)!!|==(.+?)==|\+\+(.+?)\+\+|\^\^(.+?)\^\^/g;
     const nodes: PhrasingContent[] = [];
     let lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -46,6 +46,10 @@ export function remarkCombined() {
       } else if (match[5]) {
         nodes.push({ type: 'html', value: '<span class="underline-text">' });
         nodes.push(...processText(match[5]));
+        nodes.push({ type: 'html', value: '</span>' });
+      } else if (match[6]) {
+        nodes.push({ type: 'html', value: '<span class="highlight-text">' });
+        nodes.push(...processText(match[6]));
         nodes.push({ type: 'html', value: '</span>' });
       }
 

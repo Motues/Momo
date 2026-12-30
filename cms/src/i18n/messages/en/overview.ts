@@ -25,6 +25,10 @@ const en: Record<keyof typeof zh, string> = {
   'overview.viewAll': 'View all posts →',
   'overview.badgeDraft': 'Draft',
   'overview.badgePinned': 'Pinned',
+  'overview.heatmapTitle': 'Writing heatmap',
+  'overview.heatmapCell': '{date} · {articles} posts · {words} words',
+  'overview.heatmapLess': 'Less',
+  'overview.heatmapMore': 'More',
 }
 
 export default en

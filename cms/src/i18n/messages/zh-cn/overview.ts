@@ -23,4 +23,8 @@ export default {
   'overview.viewAll': '查看全部文章 →',
   'overview.badgeDraft': '草稿',
   'overview.badgePinned': '置顶',
+  'overview.heatmapTitle': '写作热力图',
+  'overview.heatmapCell': '{date} · {articles} 篇文章 · {words} 字',
+  'overview.heatmapLess': '少',
+  'overview.heatmapMore': '多',
 } as const

@@ -91,7 +91,36 @@ const statText = app.querySelector('.stat-grid').textContent
 if (!statText.includes('文章总数') || !statText.includes('正文总字数')) {
   throw new Error('FAIL: 概览页统计卡片内容缺失: ' + statText)
 }
+const heatmapPanel = app.querySelector('.heatmap-panel')
+if (!heatmapPanel) throw new Error('FAIL: 概览页缺少写作热力图面板')
+if (heatmapPanel.querySelector('.panel-title')?.textContent !== '写作热力图') {
+  throw new Error('FAIL: 写作热力图标题错误')
+}
+const heatmapCells = heatmapPanel.querySelectorAll('.heatmap-grid .heatmap-cell')
+if (heatmapCells.length !== 364) throw new Error('FAIL: 写作热力图应为 52 周 × 7 天共 364 格，实际 ' + heatmapCells.length)
+for (const cell of heatmapCells) {
+  if (!cell.dataset.date || !cell.dataset.level || !cell.getAttribute('title') || !cell.getAttribute('aria-label')) {
+    throw new Error('FAIL: 热力图格子缺少 data-date / data-level / title / aria-label')
+  }
+}
+const nonEmptyHeatmapCell = [...heatmapCells].find((cell) => Number(cell.dataset.level) > 0)
+if (!nonEmptyHeatmapCell) throw new Error('FAIL: 热力图没有渲染任何有文章的日期')
+if (!nonEmptyHeatmapCell.getAttribute('title').includes('篇文章') || !nonEmptyHeatmapCell.getAttribute('title').includes('字')) {
+  throw new Error('FAIL: 热力图悬停文案缺少文章数或字数')
+}
+const heatmapLegendCells = heatmapPanel.querySelectorAll('.heatmap-legend .heatmap-cell')
+if (heatmapLegendCells.length !== 5) throw new Error('FAIL: 热力图图例应有 5 档色块')
+if (!heatmapPanel.querySelector('.heatmap-legend')?.textContent.includes('少') || !heatmapPanel.querySelector('.heatmap-legend')?.textContent.includes('多')) {
+  throw new Error('FAIL: 热力图图例缺少少 / 多文案')
+}
+if (!app.querySelector('.stat-grid + .heatmap-panel + .overview-cols') || !app.querySelector('.overview-cols + .panel .recent-list')) {
+  throw new Error('FAIL: 热力图或最近文章面板位置错误')
+}
+if (!app.querySelectorAll('.heatmap-panel .heatmap-weekday').length) {
+  throw new Error('FAIL: 热力图缺少星期标签')
+}
 console.log('PASS: 概览页渲染，统计卡片数量=' + app.querySelectorAll('.stat-card').length)
+console.log('PASS: 概览页写作热力图与最近文章面板正常')
 
 // ---------- 1.2 列表页表格 / 卡片视图切换 ----------
 await render(renderList)
@@ -729,10 +758,86 @@ if (!memosProviderRow.hidden || !memosApiUrlRow.hidden) {
 if (memosInitial) await toggleCfgRow(memosEnableRow)
 console.log('PASS: 碎碎念配置项按启用开关与 provider 组合显隐')
 
+// ---------- 10.5 配置页：保存前 diff 预览可取消，历史版本入口可打开 ----------
+const cfgSite = document.getElementById('cfg-site')
+const cfgTitleRow = cfgSite && findCfgRow(cfgSite, 'siteconfig.title')
+const cfgTitleInput = cfgTitleRow?.querySelector('input')
+if (!cfgTitleInput) throw new Error('FAIL: 配置页缺少站点标题输入框')
+const originalTitle = cfgTitleInput.value
+cfgTitleInput.value = originalTitle + ' (diff-test)'
+cfgTitleInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+const cfgSaveBtn = document.getElementById('cfg-save-btn')
+const cfgReloadBtn = document.getElementById('cfg-reload-btn')
+const cfgHistoryBtn = document.getElementById('cfg-history-btn')
+if (!cfgSaveBtn || !cfgReloadBtn || !cfgHistoryBtn) {
+  throw new Error('FAIL: 配置页缺少历史 / 加载 / 保存图标按钮')
+}
+for (const [btn, label] of [
+  [cfgHistoryBtn, '历史版本'],
+  [cfgReloadBtn, '重新加载'],
+  [cfgSaveBtn, '保存配置'],
+]) {
+  if (!btn.classList.contains('icon-btn') || !btn.querySelector('svg')) {
+    throw new Error('FAIL: 配置页顶栏按钮应为带图标的 icon-btn: ' + label)
+  }
+  if (btn.textContent.trim() !== '') throw new Error('FAIL: 配置页顶栏按钮不应显示文字: ' + label)
+  if (btn.getAttribute('aria-label') !== label || btn.getAttribute('title') !== label) {
+    throw new Error('FAIL: 配置页图标按钮缺少无障碍名称 / 提示: ' + label)
+  }
+}
+if (!cfgSaveBtn.classList.contains('primary')) throw new Error('FAIL: 保存图标按钮应为主色')
+cfgSaveBtn.click()
+const diffDialog = await waitFor(() => document.querySelector('.cfg-diff-dialog'), 5000)
+if (!diffDialog) throw new Error('FAIL: 保存配置前未出现 diff 预览')
+if (!diffDialog.querySelector('.cfg-diff-add') || !diffDialog.querySelector('.cfg-diff-del')) {
+  throw new Error('FAIL: diff 预览缺少新增 / 删除行')
+}
+if (!diffDialog.textContent.includes(originalTitle + ' (diff-test)')) {
+  throw new Error('FAIL: diff 预览未显示本次修改')
+}
+const diffCancel = [...diffDialog.querySelectorAll('button')].find((btn) => btn.textContent.trim() === '取消')
+if (!diffCancel) throw new Error('FAIL: diff 预览缺少取消按钮')
+diffCancel.click()
+await sleep(150)
+if (document.querySelector('.cfg-diff-dialog')) throw new Error('FAIL: 取消后 diff 预览未关闭')
+const cfgAfterCancel = await (await realFetch(new URL('/api/config', BASE).href)).json()
+if (cfgAfterCancel.source.includes('(diff-test)')) throw new Error('FAIL: 取消 diff 预览仍写入了配置')
+cfgTitleInput.value = originalTitle
+cfgTitleInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+await sleep(150)
+cfgHistoryBtn.click()
+const historyDialog = await waitFor(() => document.querySelector('.history-dialog'), 5000)
+if (!historyDialog) throw new Error('FAIL: 配置页历史版本入口未打开弹窗')
+const historyLoaded = await waitFor(() => {
+  const list = historyDialog.querySelector('.history-list')
+  if (!list) return false
+  return !!list.querySelector('.history-row') || (list.textContent || '').includes('还没有配置历史版本')
+}, 5000)
+if (!historyLoaded) throw new Error('FAIL: 配置历史列表加载失败: ' + historyDialog.textContent)
+const historyClose = historyDialog.querySelector('.modal-actions .btn')
+if (!historyClose) throw new Error('FAIL: 历史版本弹窗缺少关闭按钮')
+historyClose.click()
+await sleep(100)
+if (document.querySelector('.history-dialog')) throw new Error('FAIL: 历史版本弹窗未关闭')
+console.log('PASS: 配置保存前 diff 预览可取消，历史版本入口正常')
+
 // ---------- 11. 编辑器：从媒体库一次插入多张图片 ----------
 await render(renderEditor, 'markdown')
 const editorMd = await waitFor(() => document.getElementById('md-editor'), 10000)
 if (!editorMd) throw new Error('FAIL: 编辑器未渲染')
+const toolLabels = [...document.querySelectorAll('#editor-toolbar .tool-btn')].map((btn) =>
+  btn.getAttribute('aria-label'),
+)
+if (toolLabels.indexOf('高亮') !== toolLabels.indexOf('下划线') + 1 || toolLabels.indexOf('下划线') < 0) {
+  throw new Error('FAIL: 高亮工具按钮应紧挨在下划线按钮之后，实际顺序: ' + toolLabels.join(' / '))
+}
+const highlightTool = [...document.querySelectorAll('#editor-toolbar .tool-btn')].find(
+  (btn) => btn.getAttribute('aria-label') === '高亮',
+)
+if (highlightTool?.getAttribute('data-tip-hint') !== '^^文字^^') {
+  throw new Error('FAIL: 高亮工具按钮提示不是 ^^文字^^')
+}
+console.log('PASS: 高亮工具按钮位于下划线之后')
 
 // 提示块类型色点必须和正文里的提示块图标同色（NOTE_TYPES 与 markdown-special/admonition.css 对齐）
 const alertCaret = [...app.querySelectorAll('.tool-caret')]

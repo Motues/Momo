@@ -69,6 +69,8 @@
   let sortSynced = false;
   // 点赞总开关（meta `comment_likes_enabled === 'true'`，fail-closed），递归传给 CommentItem
   let likesEnabled = false;
+  // 评论是否已关闭（meta `comments_closed`，手动关闭或自动关闭），关闭后隐藏主表单与回复入口
+  let commentsClosed = false;
 
   let bloggerBadgeEnabled = false;
   let bloggerBadgeText = '';
@@ -575,6 +577,7 @@
       emojiEnabled = data?.data?.emoji_enabled !== 'false';
       emojiCdnUrls = resolveEmojiCdnUrls(data?.data);
       likesEnabled = data?.data?.comment_likes_enabled === 'true';
+      commentsClosed = data?.data?.comments_closed === true;
       sortSwitchable = data?.data?.comment_sort_switchable === 'true';
       // 前台显示哪些排序方式由后端 comment_sort_options 决定（旧后端缺失时回落默认两项）
       sortOptions = resolveSortOptions(data?.data);
@@ -634,6 +637,7 @@
   }
 
   async function submitComment(parentId: number | null = null, replyData: any = null) {
+    if (commentsClosed) return;
     if (submitting) return;
 
     // 主表单：提交前逐字段校验，不合法时展示全部内联错误并聚焦第一个非法字段（不发请求）
@@ -786,6 +790,11 @@
 <div class="comment-container mt-8 max-w-3xl mx-auto" id="comments">
   <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-test="comments-status">{statusMessage}</p>
   <div data-reveal="rise" class="mt-4">
+    {#if commentsClosed}
+      <p data-test="comments-closed" class="rounded-[var(--momo-radius-sm)] border border-[var(--button-border-color)] px-4 py-3 text-sm text-[var(--text-color-70)]">
+        {t('comments.closed')}
+      </p>
+    {:else}
     <!-- novalidate：接管浏览器原生校验气泡，改用内容输入区下方的一条表单级内联错误 -->
     <form on:submit|preventDefault={() => submitComment()} novalidate aria-label={t('comments.commentForm')} class="space-y-4">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -894,6 +903,7 @@
         </div>
       </div>
     </form>
+    {/if}
   </div>
 
   <div class="" id="comments-content" role="region" aria-label={t('comments.commentList')} aria-busy={loading ? 'true' : 'false'}>
@@ -939,7 +949,7 @@
           <!-- 入场交给 CommentItem 自己的 data-reveal，这里不要再套 in:fly（两段动画会叠加） -->
           <CommentItem {c} {postSlug} {author} {email} {url} {language} {apiUrl}
             {bloggerBadgeEnabled} {bloggerBadgeText} {adminCommentKeyConfigured} {adminEmailHashes}
-            emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled} {verifyReady} {likesEnabled}
+            emojiImages={emojiImages} {emojiCdnUrls} {emojiEnabled} {verifyReady} {likesEnabled} {commentsClosed}
             {notifyOption} {hooks} {focusCommentId} {onError}
             on:emojiSetChange={(e) => (emojiSet = e.detail)}
             on:reply={(e) => setReplyingTo(e.detail)}

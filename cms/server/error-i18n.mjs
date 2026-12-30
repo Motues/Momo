@@ -41,7 +41,7 @@ const EXACT = {
   '缺少文件字段 file': 'Missing file field: file',
   '无效的上传目录': 'Invalid upload directory',
   '视频只能上传到 public 目录（推荐 public/videos）': 'Videos can only be uploaded to the public directory (public/videos recommended)',
-  '视频大小不能超过 512MB': 'Video size cannot exceed 512 MB',
+  '视频大小不能超过 100MB': 'Video size cannot exceed 100 MB',
   '图片大小不能超过 20MB': 'Image size cannot exceed 20 MB',
   '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片与 mp4 / m4v / webm / mov / ogv 视频': 'Only png / jpg / jpeg / gif / webp / avif / svg images and mp4 / m4v / webm / mov / ogv videos are supported',
   '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片': 'Only png / jpg / jpeg / gif / webp / avif / svg images are supported',

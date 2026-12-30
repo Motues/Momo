@@ -47,7 +47,7 @@ Plugins live in `src/plugins/`; **their order is `markdown.processor` in `astro.
 | `:::note{name="..."}` / `:::encrypt{password="..."}` | Alert block (note / tip / important / caution / warning) / inline encrypted block |
 | `::github{repo="..."}` / `::music{server="..." id="..."}` / `::video{url="..." title="..." ratio="16 / 9"}` | GitHub repo card / music card (`server` defaults to NetEase) / responsive video embed (official iframe, platform widget, native `<video>`, external-link fallback) |
 | `::quote[text]` / `$...$` / `typst` / `mermaid` / `{汉字}(han zi)` | Centered quote / KaTeX math / Typst compiled to SVG at build / Mermaid rendered in browser (theme-aware, zoom, floating viewer) / ruby |
-| `!!text!!` / `==text==` / `++text++` / `![caption](./cover.jpg)` | Collapsible on hover / rainbow / underline / image with caption (`title` becomes figcaption) |
+| `!!text!!` / `==text==` / `++text++` / `^^text^^` / `![caption](./cover.jpg)` | Collapsible on hover / rainbow / underline / translucent theme-color highlight / image with caption (`title` becomes figcaption) |
 | `:::collage` / `:::stack` … `:::` | Explicit grid collage / stacked carousel (≥2 images, always active regardless of `imageCollage.enable` / `style`); 3+ consecutive images auto-fold when `imageCollage.enable`, `style` picks collage or stack, 2 stay as-is; `maxColumns` / `imageCollage.stack` control layout |
 | ` ```js title="a.js" {3} ins={4} ` | Code block: title / line highlight / diff / line numbers / collapse / wrap |
 
@@ -70,6 +70,7 @@ Plugins live in `src/plugins/`; **their order is `markdown.processor` in `astro.
 
 ## Subsystems
 - **Local search**: `script/build/build-search-index.mjs` scans `dist` after the build; anchors come from `rehype-search-anchor.ts`; pinyin / initials are precomputed; index and query share `normalizeText`; no result → TF-IDF recommendations; dev middleware serves the same v2 index from `/search-index/*.json` and rebuilds on source changes.
+- **Reading memory**: per-canonical-path scroll ratio in localStorage with a capped entry list; returning to a post shows a bottom glass toast with Jump / Don't show again, never auto-scrolls and leaves swup history scroll restoration to `scrollRestore.ts`.
 - **Scrollbars & TOC**: OverlayScrollbars owns the page scrollbar (`control/OverlayScrollbars.astro` + `styles/scrollbar.css`); inner containers and code blocks keep native styling.
 - **Images**: lightbox `misc/ImageLightbox.astro` (`theme.PhotoSwipe`) + `markdown-special/lightbox.css`; `rehype-image-collage.ts` renders explicit `:::collage` and auto-folds 3+ images; `rehype-stack-gallery.ts` owns explicit `:::stack` markup; `imageCollage.stack` controls ratio, side counts and card widths; photo cover `PhotoCover.astro` + `photo-cover.css`.
 - **External links & feeds**: `misc/ExternalLinkNotice.astro` + `utils/site/externalLink.ts` (same registrable domain counts as internal); `utils/content/rss.ts` serves RSS / Atom / JSON Feed (`/rss.xml`, `/atom.xml`, `/feed.json` and `/<lang>/` variants) from one collector; `public/rss.css` styles in-browser feeds.
@@ -84,6 +85,7 @@ Plugins live in `src/plugins/`; **their order is `markdown.processor` in `astro.
 - Versions are `YY.MM.DD` in the root `package.json`; **bump only when the config file structure changes** (`CONFIG_PATHS`: `astro.config.mjs`, `src/config.ts`, `src/content.config.ts`, `src/i18n/`).
 - Release notes live in four places and a version's section must be **word-for-word identical**: `doc/release_{zh-cn,en}.md` and `src/content/blog/intro/release/{zh-cn,en}.md` (the site post is the source of truth); describe user-visible features and config merges only. Flow: bump version → four note sets → README features → `pnpm build` → commit `feat: 发布 v<version>` → lightweight tag `v<version>` (only a pushed tag triggers the Release).
 - Users run `pnpm momo update` (latest Release by default, `--commit <ref>` for a specific commit) and `pnpm momo restore <backup>` to roll back.
+- Changelog (`changelog.md`, newest first): one section per version matching `package.json`, Chinese sections first then `### English`; four `####` categories `新增功能` / `体验优化` / `问题修复` / `其他变更` ↔ `Added` / `Improved` / `Fixed` / `Other changes`, empty sections omitted, one-sentence bullets; keep unreleased work under `## Unreleased Change`.
 
 ## Development conventions
 - Style: root `src/` mostly 4 spaces or tabs with Chinese comments; `cms/` 2 spaces without semicolons — do not mix inside a package. Site strings are Chinese; CMS strings go through `cms/src/i18n/` (zh-cn / en); identifiers and config keys are English. `dist/`, `.astro/`, `.backup/`, `.momo/`, `node_modules/` are generated — never commit them.

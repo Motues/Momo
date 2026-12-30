@@ -157,7 +157,7 @@ memos: {
 * 页面打开时只请求第一页（`GET {apiUrl}/api/v1/memos`，`pageSize` 默认 50），后续页面点击「加载更多」逐页请求，按 `nextPageToken` 翻页，最多 `maxPages` 页（默认 10）；切换页面会中止未完成的请求，回到 `/memos/` 时先用会话内缓存的页面渲染，不重复请求。适用于 Memos v0.22+ 的 API
 * 鉴权：优先读环境变量 `MEMOS_TOKEN`，没有时用 `options.token`。**运行时模式下 token 一定会随页面公开**，请使用只读 / 可随时撤销的专用 token；不填 token 则匿名请求（需要实例开启公开访问）。跨域请求还要求实例允许当前站点的来源
 * 隐私：默认只请求 `visibility == "PUBLIC"` 的碎碎念。如果服务器不支持 `filter`（旧版本返回 400），会自动退化为不带 filter 拉取，并在浏览器里只保留 PUBLIC 的条目
-* 远程正文在前端用 marked + DOMPurify 渲染，只支持基础 Markdown / GFM（标题、列表、链接、图片、代码块、行内代码等）；**KaTeX、Typst、Expressive Code、`::github`、`::music`、`::video`、注音、折叠 / 彩虹等 Momo 扩展语法不支持**，会按普通文本显示。需要完整语法时请使用 `local`
+* 远程正文在前端用 marked + DOMPurify 渲染，只支持基础 Markdown / GFM（标题、列表、链接、图片、代码块、行内代码等）；**KaTeX、Typst、Expressive Code、`::github`、`::music`、`::video`、注音、折叠 / 彩虹 / 高亮等 Momo 扩展语法不支持**，会按普通文本显示。需要完整语法时请使用 `local`
 * 远程碎碎念是只读的，不在 CMS 的「碎碎念」页显示；新增 / 修改请到 Memos 实例里操作
 
 ### 接入其它平台

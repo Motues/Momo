@@ -297,6 +297,7 @@ Markdown 插件生成的卡片与行内语法，除音乐卡片与悬浮播放�
 | `!!内容!!` | `.spoiler` | 折叠（悬停或点击展开） |
 | `==内容==` | `.rainbow-text` | 彩虹文字 |
 | `++内容++` | `.underline-text` | 下划线 |
+| `^^内容^^` | `.highlight-text` | 高亮（上淡下深的半透明主题色渐变底、圆角、轻内边距） |
 
 规范页 `/design#custom` 直接渲染真实的 `::github` / `::music` 指令（`src/content/spec/design/{github,music}/`），卡片数据与播放直链同样由脚本实时请求，和文章页一致。
 

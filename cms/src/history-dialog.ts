@@ -8,7 +8,7 @@ import { t } from './i18n'
 
 export interface HistoryDialogOptions {
   root: HTMLElement
-  kind: 'article' | 'memo'
+  kind: 'article' | 'memo' | 'config'
   path: string
   lang?: string
   title: string
@@ -17,10 +17,24 @@ export interface HistoryDialogOptions {
 
 export function openHistoryDialog(opts: HistoryDialogOptions) {
   const isArticle = opts.kind === 'article'
-  const emptyKey = isArticle ? 'editor.historyEmpty' : 'memos.historyEmpty'
-  const confirmKey = isArticle ? 'editor.historyRestoreConfirm' : 'memos.historyRestoreConfirm'
-  const restoredKey = isArticle ? 'editor.historyRestored' : 'memos.historyRestored'
-  const failedKey = isArticle ? 'editor.historyLoadFailed' : 'memos.historyLoadFailed'
+  const isConfig = opts.kind === 'config'
+  const emptyKey = isConfig ? 'config.historyEmpty' : isArticle ? 'editor.historyEmpty' : 'memos.historyEmpty'
+  const confirmKey = isConfig
+    ? 'config.historyRestoreConfirm'
+    : isArticle
+      ? 'editor.historyRestoreConfirm'
+      : 'memos.historyRestoreConfirm'
+  const restoredKey = isConfig
+    ? 'config.historyRestored'
+    : isArticle
+      ? 'editor.historyRestored'
+      : 'memos.historyRestored'
+  const failedKey = isConfig
+    ? 'config.historyLoadFailed'
+    : isArticle
+      ? 'editor.historyLoadFailed'
+      : 'memos.historyLoadFailed'
+  const restoreKey = isConfig ? 'config.historyRestore' : isArticle ? 'editor.historyRestore' : 'memos.historyRestore'
 
   const list = el('div', { class: 'history-list' }, [
     el('div', { class: 'media-detail-muted' }, [t('common.loading')]),
@@ -42,7 +56,7 @@ export function openHistoryDialog(opts: HistoryDialogOptions) {
       class: 'btn btn-sm',
       type: 'button',
       onclick: () => void restore(item),
-    }, [t(isArticle ? 'editor.historyRestore' : 'memos.historyRestore')])
+    }, [t(restoreKey)])
     return el('div', { class: 'history-row' }, [
       el('div', { class: 'history-row-info' }, [
         el('div', { class: 'history-row-date' }, [formatDate(item.savedAt)]),

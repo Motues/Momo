@@ -75,6 +75,33 @@ export interface Stats {
   both: number
   words: { cjk: number; latin: number; total: number }
   recent: ArticleSummary[]
+  heatmap: StatsHeatmap
+}
+
+/** 写作热力图的一天（server/heatmap.mjs） */
+export interface StatsHeatmapDay {
+  /** YYYY-MM-DD */
+  date: string
+  articles: number
+  words: number
+  /** 综合分 = 字数 + 500 × 文章数 */
+  score: number
+  /** 0 为空，1-4 按相对最大综合值分档 */
+  level: 0 | 1 | 2 | 3 | 4
+}
+
+/** 近 52 周（周日对齐的 52 列 × 7 天）写作热力图 */
+export interface StatsHeatmap {
+  weeks: number
+  /** 第一列（周日）的日期 */
+  start: string
+  /** 最后一列（周六）的日期 */
+  end: string
+  /** 生成时的本地日期；之后的日期为空 */
+  today: string
+  /** 统计范围内单日最大综合分，用于分档 */
+  maxScore: number
+  days: StatsHeatmapDay[]
 }
 
 // ---- 站点配置（src/config.ts）----
@@ -88,6 +115,11 @@ export interface ConfigDoc {
   /** 被注释保留在 config.ts 里的友链（可恢复） */
   commentedFriendLinks?: CommentedFriendLink[]
   changed?: boolean
+}
+
+/** POST /api/config/preview：保存前 diff 预览（before 为当前源码，source 为预计写回源码） */
+export interface ConfigPreview extends ConfigDoc {
+  before: string
 }
 
 export interface CommentedFriendLink {

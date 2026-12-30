@@ -32,6 +32,7 @@ export const ICONS: Record<string, string> = {
   quote: '<path d="M6.5 5.5v13"/><path d="M11 7.5h9M11 12h9M11 16.5h5.5"/>',
   codeblock: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="m9.5 10.5-2.2 2 2.2 2"/><path d="m14.5 10.5 2.2 2-2.2 2"/>',
   underline: '<path d="M7 4.5v6.5a5 5 0 0 0 10 0V4.5"/><path d="M5.5 20h13"/>',
+  highlight: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
   callout: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5.3"/><path d="M12 7.9h.01"/>',
   chevronDown: '<path d="m7 10 5 5 5-5"/>',
   article:
@@ -62,6 +63,8 @@ export const ICON_SCALE: Record<string, number> = {
   code: 1.14,
   // GitHub 剪影本身画满 24 视口，比同菜单里的线性图标大一圈
   github: 0.86,
+  // 荧光笔图标右上角到 x=22 / 左下角到 x=3，按比例收一档才和其余线性图标齐平
+  highlight: 0.86,
 }
 
 export function icon(name: string, opts: { filled?: boolean } = {}) {

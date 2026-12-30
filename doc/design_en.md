@@ -297,6 +297,7 @@ Cards and inline syntax produced by the Markdown plugins; music cards and the fl
 | `!!content!!` | `.spoiler` | Collapsed (hover or click to reveal) |
 | `==content==` | `.rainbow-text` | Rainbow text |
 | `++content++` | `.underline-text` | Underline |
+| `^^content^^` | `.highlight-text` | Highlight (top-light translucent accent gradient, rounded, light padding) |
 
 The `/design#custom` page renders the real `::github` / `::music` directives (`src/content/spec/design/{github,music}/`); card data and playback URLs are fetched live by script, exactly as in articles.
 

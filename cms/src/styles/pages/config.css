@@ -297,3 +297,45 @@
   tab-size: 4;
 }
 
+/* 保存前 diff 预览弹窗 */
+.cfg-diff-dialog { width: min(860px, 100%); }
+
+.cfg-diff-desc {
+  margin: -4px 0 10px;
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.cfg-diff-scroll {
+  max-height: 58vh;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--bg-sub);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 6px 0;
+}
+
+.cfg-diff-line {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px;
+  min-width: max-content;
+  white-space: pre;
+}
+
+.cfg-diff-line.cfg-diff-add { background: var(--diff-add-bg); color: var(--diff-add-fg); }
+.cfg-diff-line.cfg-diff-del { background: var(--diff-del-bg); color: var(--diff-del-fg); }
+.cfg-diff-line.cfg-diff-gap { color: var(--text-sub); }
+
+.cfg-diff-sign {
+  width: 1ch;
+  flex: none;
+  user-select: none;
+  opacity: 0.85;
+}
+
+.cfg-diff-text { white-space: pre; }

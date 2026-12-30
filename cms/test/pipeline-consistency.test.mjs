@@ -293,6 +293,7 @@ test('同一份 fixture 在站点与预览管线下都渲染出共享语法，�
     ['折叠', '<span class="spoiler">折叠文字</span>'],
     ['彩虹文字', '<span class="rainbow-text">彩虹文字</span>'],
     ['下划线', '<span class="underline-text">下划线文字</span>'],
+    ['高亮', '<span class="highlight-text">高亮文字</span>'],
     ['行内公式', 'class="katex"'],
     ['块级公式', 'katex-display'],
     ['代码块语言', 'language-js'],
@@ -390,6 +391,7 @@ test('普通正文不标记特殊样式，用到哪些特殊语法才标记哪�
   const cases = [
     ['提示块', ':::note\n提示\n:::\n', ['admonition']],
     ['行内语法', '==彩虹==\n', ['inline']],
+    ['行内高亮', '^^高亮^^\n', ['inline']],
     ['脚注', '正文[^1]\n\n[^1]: 脚注\n', ['footnotes']],
     ['Mermaid', '```mermaid\ngraph TD\n  A --> B\n```\n', ['mermaid']],
     ['GitHub 卡片', '::github{repo="Motues/Momo"}\n', ['github']],
@@ -405,4 +407,28 @@ test('普通正文不标记特殊样式，用到哪些特殊语法才标记哪�
     const result = await process(value, label + '/zh-cn.md')
     assert.deepEqual(result.data.astro.frontmatter.specialFeatures, expected, label)
   }
+})
+
+test('行内高亮按现有递归逻辑支持嵌套，且与其他行内语法并存', async () => {
+  const processor = createSiteLikeProcessor(
+    createMarkdownPipeline({
+      mode: 'site',
+      lqip: { enable: false },
+      encrypt: false,
+      imageCollage: { enable: false },
+      publicDir: PUBLIC_DIR,
+    }),
+  )
+  const result = await processor.process({
+    value: '^^高亮==彩虹==与++下划线++^^\n',
+    path: 'nested/zh-cn.md',
+    data: { astro: { frontmatter: {} } },
+  })
+  const html = String(result)
+  assert.ok(
+    html.includes(
+      '<span class="highlight-text">高亮<span class="rainbow-text">彩虹</span>与<span class="underline-text">下划线</span></span>',
+    ),
+  )
+  assert.ok(result.data.astro.frontmatter.specialFeatures.includes('inline'))
 })

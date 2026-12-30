@@ -57,7 +57,10 @@ const MIME = {
 
 const MAX_FILES = 2000
 const MAX_UPLOAD = MAX_IMAGE_UPLOAD // 20MB
-const MAX_VIDEO_UPLOAD = 512 * 1024 * 1024 // 512MB，视频原样保存不压缩
+export const MAX_VIDEO_UPLOAD = 100 * 1024 * 1024 // 100MB，视频原样保存不压缩，建议先转码/压缩后再上传
+export function exceedsVideoUploadLimit(size) {
+  return size > MAX_VIDEO_UPLOAD
+}
 const IO_CONCURRENCY = 8
 // 媒体库分组顺序：default 与文章列表一致（置顶 → 发布日期倒序），id 按文章路径字母序
 const ORDER_DEFAULT = 'blog'
@@ -804,7 +807,7 @@ media.post('/upload', async (c) => {
   if (isVideo && scope !== 'public') {
     return c.json({ error: '视频只能上传到 public 目录（推荐 public/videos）' }, 400)
   }
-  if (isVideo && file.size > MAX_VIDEO_UPLOAD) return c.json({ error: '视频大小不能超过 512MB' }, 400)
+  if (isVideo && exceedsVideoUploadLimit(file.size)) return c.json({ error: '视频大小不能超过 100MB' }, 400)
   if (!isVideo && file.size > MAX_UPLOAD) return c.json({ error: '图片大小不能超过 20MB' }, 400)
 
   const name = safeMediaName(file.name, scope)
@@ -863,7 +866,7 @@ media.post('/estimate', async (c) => {
     return c.json({ error: '仅支持 png / jpg / jpeg / gif / webp / avif / svg 图片与 mp4 / m4v / webm / mov / ogv 视频' }, 400)
   }
   if (isVideoName(name)) {
-    if (file.size > MAX_VIDEO_UPLOAD) return c.json({ error: '视频大小不能超过 512MB' }, 400)
+    if (exceedsVideoUploadLimit(file.size)) return c.json({ error: '视频大小不能超过 100MB' }, 400)
     return c.json({
       kind: 'video',
       name,
@@ -925,7 +928,7 @@ media.post('/replace', async (c) => {
     if (sourceExt !== targetExt) {
       return c.json({ error: `替换视频需要相同格式的视频（${targetExt}）` }, 400)
     }
-    if (file.size > MAX_VIDEO_UPLOAD) return c.json({ error: '视频大小不能超过 512MB' }, 400)
+    if (exceedsVideoUploadLimit(file.size)) return c.json({ error: '视频大小不能超过 100MB' }, 400)
     const original = Buffer.from(await file.arrayBuffer())
     await writeFile(abs, original)
     hashCache.delete(abs)

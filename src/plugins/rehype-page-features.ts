@@ -41,6 +41,7 @@ const CLASS_FEATURES: Record<string, MarkdownSpecialFeature> = {
     spoiler: 'inline',
     'rainbow-text': 'inline',
     'underline-text': 'inline',
+    'highlight-text': 'inline',
     'newtab-icon': 'inline',
     'typst-render': 'typst',
     'mermaid-diagram': 'mermaid',
@@ -77,7 +78,7 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * 行内语法（ruby / 彩虹文字 / 下划线 / 折叠 / 新标签页箭头）和 Typst 输出的是 raw HTML，
+ * 行内语法（ruby / 彩虹文字 / 下划线 / 高亮 / 折叠 / 新标签页箭头）和 Typst 输出的是 raw HTML，
  * 在 rehype-raw 之前还是 `raw` 节点，这里用与类名 / 标签 / 属性对应的正则兜底检测。
  */
 const RAW_FEATURE_PATTERNS = MARKDOWN_SPECIAL_FEATURES.flatMap((feature) => {

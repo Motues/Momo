@@ -1,4 +1,4 @@
-/* 正文特殊样式 · 行内语法（新标签页箭头 / 折叠 / 注音 / 彩虹 / 下划线）
+/* 正文特殊样式 · 行内语法（新标签页箭头 / 折叠 / 注音 / 彩虹 / 下划线 / 高亮）
  * 按需加载：页面用到对应语法时才由 Layout.astro 输出 <link>；判定见 src/plugins/rehype-page-features.ts。
  * 与 markdown.css 同时加载时排在基础样式之前，跨文件同特异性的规则不要依赖先后顺序。 */
 /* 新标签页链接的箭头图标：由插件输出在 <a> 之后（下一个兄弟节点），所以下划线 / 悬停变色
@@ -95,4 +95,18 @@ rt {
   text-decoration-color: var(--link-color);
   text-underline-offset: 4px;
   text-decoration-thickness: 2px;
+}
+
+/* 高亮（^^text^^）：与下划线同色系的半透明渐变底，自上而下由淡到深，文字保持正文本色 */
+.highlight-text {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--link-color) 8%, transparent),
+    color-mix(in srgb, var(--link-color) 20%, transparent) 55%,
+    color-mix(in srgb, var(--link-color) 34%, transparent)
+  );
+  border-radius: var(--momo-radius-xs);
+  padding: 0.05em 0.25em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }

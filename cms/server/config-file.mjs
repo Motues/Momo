@@ -4,6 +4,7 @@
 // 友链删除是特例：不删原文，而是把那一项整段注释掉（见 commentOutArrayItems）。
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { recordHistory } from './history-store.mjs'
 
 // cms/server/ -> 仓库根 -> src/config.ts
 export const CONFIG_PATH = fileURLToPath(new URL('../../src/config.ts', import.meta.url))
@@ -794,13 +795,11 @@ function applyFriendLinkCommentEdits(source, liveCount, removals, restorations) 
   return out
 }
 
-// 用客户端提交的完整配置值写回 config.ts，返回 { path, source, values, commentedFriendLinks, changed }；
-// 任何异常都不会留下半成品文件。
+// 根据当前源码与提交值生成写回结果（纯计算，不落盘）；任何异常都不会产生副作用。
 // options.removedFriendLinks：本次删掉的友链在**原文数组里的下标**，这些项不删除而是整段注释掉
 // （保留内容，取消注释即可恢复）；options.restoredFriendLinks：要取消注释的已注释友链下标（按读取时顺序）。
 // 完成注释 / 恢复后，再按剩下的值走常规 diff。
-export async function writeConfig(nextValues, options = {}) {
-  const before = await readConfig()
+function buildConfigUpdate(before, nextValues, options = {}) {
   const removals = normalizeIndices(options.removedFriendLinks)
   const restorations = normalizeIndices(options.restoredFriendLinks)
 
@@ -819,7 +818,15 @@ export async function writeConfig(nextValues, options = {}) {
 
   const ops = []
   diffValues(baseValues, nextValues, [], ops)
-  if (!ops.length && base === before.source) return { ...before, changed: false }
+  if (!ops.length && base === before.source) {
+    return {
+      path: CONFIG_REL,
+      source: before.source,
+      values: before.values,
+      commentedFriendLinks: before.commentedFriendLinks,
+      changed: false,
+    }
+  }
 
   const { source, changedPaths } = applyOps(base, ops)
   if (removals.length || restorations.length) changedPaths.push(['friendLinkConfig'])
@@ -830,6 +837,40 @@ export async function writeConfig(nextValues, options = {}) {
       throw new Error(`配置写回校验失败: ${path.join('.')}（为安全起见未写入文件）`)
     }
   }
-  await writeFile(CONFIG_PATH, source, 'utf-8')
   return { path: CONFIG_REL, source, values, commentedFriendLinks: commentedFriendLinks(source), changed: true }
+}
+
+// 保存前预览：返回当前源码与预计写回的源码，不修改文件
+export async function previewConfig(nextValues, options = {}) {
+  const before = await readConfig()
+  return { before: before.source, ...buildConfigUpdate(before, nextValues, options) }
+}
+
+// 用客户端提交的完整配置值写回 config.ts，返回 { path, source, values, commentedFriendLinks, changed }；
+// 写入前把旧内容记录到历史；任何异常都不会留下半成品文件。
+export async function writeConfig(nextValues, options = {}) {
+  const before = await readConfig()
+  const result = buildConfigUpdate(before, nextValues, options)
+  if (!result.changed) return result
+  await recordHistory({ kind: 'config', path: CONFIG_REL, content: before.source }).catch(() => null)
+  await writeFile(CONFIG_PATH, result.source, 'utf-8')
+  return result
+}
+
+// 从历史快照恢复完整源码：先验证能解析，写回前记录当前版本
+export async function restoreConfig(source) {
+  const values = parseConfig(source)
+  const before = await readConfig()
+  const changed = before.source !== source
+  if (changed) {
+    await recordHistory({ kind: 'config', path: CONFIG_REL, content: before.source }).catch(() => null)
+    await writeFile(CONFIG_PATH, source, 'utf-8')
+  }
+  return {
+    path: CONFIG_REL,
+    source,
+    values,
+    commentedFriendLinks: commentedFriendLinks(source),
+    changed,
+  }
 }

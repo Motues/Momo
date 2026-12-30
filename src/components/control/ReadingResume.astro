@@ -1,0 +1,282 @@
+---
+/**
+ * 文章页底部「继续上次阅读」提示弹窗。
+ *
+ * 外观与主题切换提示一致（底部居中毛玻璃弹窗）。是否显示、显示百分比、
+ * 点击「跳转」后的落点、滑动超过一定距离后隐藏，以及「不再显示」的持久化
+ * 都在脚本里完成；服务端只输出占位结构，没有记录 / JS 未执行时不可见。
+ * 记录与 canonical pathname 绑定（见 @utils/client/readingProgressMemory），
+ * 前进 / 后退由 scrollRestore 恢复位置，此时不重复提示（isHistoryNavigation）。
+ */
+import { i18n } from 'astro:config/client';
+import i18nit from '@i18n/translation';
+
+interface Props {
+  lang?: string;
+}
+
+const { lang } = Astro.props;
+const t = i18nit(lang || Astro.currentLocale || i18n!.defaultLocale);
+// 文案里只有一个占位符；拆成前后两段由脚本只填数字，避免在客户端重复加载语言包
+const percentTemplate = t('readingMemory.percent', { percent: '\u0000' });
+const [beforePercent, afterPercent = ''] = percentTemplate.split('\u0000');
+---
+
+<div
+  id="reading-resume"
+  class="reading-resume"
+  role="region"
+  aria-label={t('readingMemory.title')}
+  data-reading-resume
+>
+  <p class="reading-resume__text" data-reading-resume-detail>
+    {beforePercent}<span data-reading-resume-percent></span>{afterPercent}
+  </p>
+  <div class="reading-resume__actions">
+    <button type="button" class="momo-btn momo-btn--primary momo-btn--sm" data-reading-resume-continue>
+      {t('readingMemory.continue')}
+    </button>
+    <button type="button" class="momo-btn momo-btn--ghost momo-btn--sm" data-reading-resume-dismiss>
+      {t('readingMemory.dismiss')}
+    </button>
+  </div>
+</div>
+
+<script>
+  import { registerPageInit } from '@utils/client/pageInit';
+  import { isHistoryNavigation, isPopstateVisit } from '@utils/client/scrollRestore';
+  import {
+    READING_PROGRESS_COMPLETE_RATIO,
+    READING_PROGRESS_SAVE_THROTTLE,
+    computeReadingRatio,
+    dismissReadingProgress,
+    formatReadingPercent,
+    getReadingProgress,
+    isReadingProgressDismissed,
+    setReadingProgress,
+  } from '@utils/client/readingProgressMemory';
+
+  const BASE_URL = import.meta.env.BASE_URL || '/';
+  /** 页面滑动超过该距离后收起弹窗，避免一直挡在内容上 */
+  const HIDE_ON_SCROLL = 120;
+
+  /** 提示条与记录都以 canonical 的 pathname 为准；客户端换页后 canonical 会随页面更新 */
+  function currentCanonicalPath(): string {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const href = link?.getAttribute('href');
+    if (href) {
+      try {
+        return new URL(href, window.location.origin).pathname;
+      } catch {
+        /* 坏 href 时退回当前地址 */
+      }
+    }
+    return window.location.pathname;
+  }
+
+  /**
+   * 每个文章页初始化一次：读取记录、显示 / 隐藏弹窗、启动滚动节流记录。
+   * registerPageInit 在首屏与每次换页都会调用，入口先清掉上一页的监听。
+   */
+  function initReadingMemory(): void {
+    const scope = window as Window & { __momoReadingMemory?: { cleanup?: () => void } };
+    scope.__momoReadingMemory?.cleanup?.();
+    scope.__momoReadingMemory = undefined;
+
+    const existing = document.getElementById('reading-resume');
+    if (!existing) return;
+    const root = existing;
+
+    const canonicalPath = currentCanonicalPath();
+    const storedRatio = getReadingProgress(canonicalPath, { base: BASE_URL });
+    let dismissed = isReadingProgressDismissed(canonicalPath, { base: BASE_URL });
+    let lastPersisted = storedRatio;
+    const shownScrollY = window.scrollY;
+    let hiddenForGood = false;
+
+    function showBanner(): void {
+      if (root.classList.contains('is-visible')) return;
+      // 强制回流后再加类，首次显示也有同样的淡入上移动画
+      void (root as HTMLElement).offsetWidth;
+      root.classList.add('is-visible');
+    }
+
+    function hideBanner(permanent = false): void {
+      if (permanent) hiddenForGood = true;
+      root.classList.remove('is-visible');
+    }
+
+    // 弹窗：前进 / 后退时 scrollRestore 会恢复滚动位置，这里不再重复提示
+    const percentEl = root.querySelector<HTMLElement>('[data-reading-resume-percent]');
+    if (storedRatio !== null && !dismissed && !isHistoryNavigation()) {
+      if (percentEl) percentEl.textContent = String(formatReadingPercent(storedRatio));
+      showBanner();
+    }
+
+    function onRootClick(event: MouseEvent): void {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (target.closest('[data-reading-resume-dismiss]')) {
+        // 不再显示：清掉该文章的进度并持久化屏蔽，之后滚动也不再重新记录
+        dismissReadingProgress(canonicalPath, { base: BASE_URL });
+        dismissed = true;
+        lastPersisted = null;
+        hideBanner(true);
+        return;
+      }
+      if (!target.closest('[data-reading-resume-continue]')) return;
+      hideBanner(true);
+      if (storedRatio === null) return;
+      // 只有用户主动点击才滚动到保存位置，不做任何自动滚动
+      const doc = document.documentElement;
+      const maxScroll = Math.max(0, doc.scrollHeight - doc.clientHeight);
+      if (maxScroll > 0) window.scrollTo(0, Math.round(storedRatio * maxScroll));
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    function persistNow(): void {
+      if (dismissed) return;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      const doc = document.documentElement;
+      const ratio = computeReadingRatio(window.scrollY, doc.scrollHeight, doc.clientHeight);
+      if (ratio <= 0) return;
+      // 读到大部完成就清除记录；之后滚回前面会重新记下新的位置
+      if (ratio >= READING_PROGRESS_COMPLETE_RATIO) {
+        if (lastPersisted === null) return;
+        const result = setReadingProgress(canonicalPath, ratio, { base: BASE_URL, now: Date.now() });
+        if (result !== 'ignored') lastPersisted = null;
+        return;
+      }
+      if (lastPersisted !== null && Math.abs(ratio - lastPersisted) < 0.001) return;
+      const result = setReadingProgress(canonicalPath, ratio, { base: BASE_URL, now: Date.now() });
+      if (result === 'saved') lastPersisted = ratio;
+    }
+
+    function onScroll(): void {
+      if (!hiddenForGood && root.classList.contains('is-visible') && Math.abs(window.scrollY - shownScrollY) > HIDE_ON_SCROLL) {
+        hideBanner(true);
+      }
+      if (timer !== undefined) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        persistNow();
+      }, READING_PROGRESS_SAVE_THROTTLE);
+    }
+
+    function onVisibilityChange(): void {
+      if (document.visibilityState === 'hidden') persistNow();
+    }
+
+    function onPageHide(): void {
+      persistNow();
+    }
+
+    let tornDown = false;
+    function teardown(): void {
+      if (tornDown) return;
+      tornDown = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      root.classList.remove('is-visible');
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('swup:visit:start', onVisitStart);
+      root.removeEventListener('click', onRootClick);
+      if (scope.__momoReadingMemory?.cleanup === teardown) scope.__momoReadingMemory = undefined;
+    }
+
+    // 离开当前文章前补写；popstate 时滚动位置可能已被浏览器截断，交给 scrollRestore 处理
+    function onVisitStart(event: Event): void {
+      if (!isPopstateVisit((event as CustomEvent).detail)) persistNow();
+      teardown();
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('swup:visit:start', onVisitStart);
+    root.addEventListener('click', onRootClick);
+    scope.__momoReadingMemory = { cleanup: teardown };
+  }
+
+  registerPageInit(initReadingMemory);
+</script>
+
+<style>
+  /* 与 ThemeIcon 的底部提示保持同一套毛玻璃样式，但内容包含两个操作按钮 */
+  .reading-resume {
+    position: fixed;
+    left: 50%;
+    bottom: 10%;
+    z-index: var(--momo-z-toast);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--momo-space-3);
+    width: max-content;
+    max-width: min(32rem, calc(100vw - 2 * var(--momo-space-4)));
+    padding: var(--momo-space-3) var(--momo-space-4);
+    border: 1px solid var(--momo-glass-border-color);
+    border-radius: var(--momo-radius-lg);
+    background-color: var(--momo-glass-bg-strong);
+    -webkit-backdrop-filter: blur(var(--momo-glass-blur));
+    color: var(--text-color);
+    box-shadow: var(--momo-shadow-lg);
+    font-size: var(--momo-font-size-sm);
+    line-height: var(--momo-leading-normal);
+    transform: translateX(-50%) translateY(20px);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--momo-t-slow) var(--momo-ease-out),
+      transform var(--momo-t-slow) var(--momo-ease-out),
+      visibility var(--momo-t-slow);
+  }
+
+  /* 标准 backdrop-filter 必须与 -webkit- 分开并放进 @supports，避免被构建压缩器合并掉 */
+  @supports (backdrop-filter: blur(1px)) {
+    .reading-resume {
+      backdrop-filter: blur(var(--momo-glass-blur));
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .reading-resume {
+      background-color: var(--surface-color);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  .reading-resume.is-visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .reading-resume__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    color: var(--text-color);
+    font-weight: var(--momo-font-weight-medium);
+  }
+
+  .reading-resume__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--momo-space-2);
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+</style>

@@ -45,6 +45,7 @@ export function toolGroups(): ToolDef[][] {
       { tip: t('editor.toolBold'), hint: t('editor.hintBold'), icon: 'bold', wrap: ['**', '**'] },
       { tip: t('editor.toolItalic'), hint: t('editor.hintItalic'), icon: 'italic', wrap: ['*', '*'] },
       { tip: t('editor.toolUnderline'), hint: t('editor.hintUnderline'), icon: 'underline', wrap: ['++', '++'] },
+      { tip: t('editor.toolHighlight'), hint: t('editor.hintHighlight'), icon: 'highlight', wrap: ['^^', '^^'] },
     ],
     [
       { tip: t('editor.toolLink'), hint: linkHint(false), icon: 'link', kind: 'link' },

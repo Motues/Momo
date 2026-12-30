@@ -88,6 +88,12 @@ export interface Translation {
         justify: string;
         reset: string;
     },
+    readingMemory: {
+        title: string;
+        percent: string;
+        continue: string;
+        dismiss: string;
+    },
     externalLink: {
         title: string;
         note: string;
@@ -234,6 +240,7 @@ export interface Translation {
         sortNewest: string;
         sortOldest: string;
         sortHottest: string;
+        closed: string;
     },
     langNote: {
         note: string;

@@ -1,11 +1,13 @@
 import { api } from '../api'
-import type { ArticleSummary, Stats } from '../types'
+import type { ArticleSummary, Stats, StatsHeatmap } from '../types'
 import { el, encodePath, escapeHtml } from '../dom'
 import { pageHeader } from './header'
 import { openNewModal } from './new-article'
-import { t } from '../i18n'
+import { intlLocale, t } from '../i18n'
 
 const fmt = new Intl.NumberFormat('zh-CN')
+// 星期标签只标周一 / 周三 / 周五，避免 7 行小字过于拥挤
+const HEATMAP_WEEKDAY_ROWS = [1, 3, 5]
 
 export async function renderOverview(root: HTMLElement) {
   const main = el('main', { class: 'cms-main' }, [
@@ -59,12 +61,95 @@ function renderStats(main: HTMLElement, s: Stats) {
         }),
       ),
     ]),
+    heatmapPanel(s.heatmap),
     el('div', { class: 'overview-cols' }, [
       categoryPanel(s),
       langPanel(s),
     ]),
     recentPanel(s),
   )
+}
+
+function parseDayKey(key: string) {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+function heatmapPanel(h: StatsHeatmap) {
+  const locale = intlLocale()
+  const monthFmt = new Intl.DateTimeFormat(locale, { month: 'short' })
+  const weekdayFmt = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+  const dayFmt = new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  })
+
+  // 月份标签放在每月第一周所在列
+  const monthLabels: HTMLElement[] = []
+  let lastMonth = -1
+  for (let week = 0; week < h.weeks; week++) {
+    const first = h.days[week * 7]
+    if (!first) continue
+    const date = parseDayKey(first.date)
+    const month = date.getMonth()
+    if (month === lastMonth) continue
+    lastMonth = month
+    monthLabels.push(
+      el('span', { class: 'heatmap-month', style: `grid-column: ${week + 1}`, 'aria-hidden': 'true' }, [
+        monthFmt.format(date),
+      ]),
+    )
+  }
+
+  // 7 行星期标签，与热力图网格的行一一对应；2024-01-07 是周日
+  const weekdayLabels = Array.from({ length: 7 }, (_, row) =>
+    el('span', { class: 'heatmap-weekday' }, [
+      HEATMAP_WEEKDAY_ROWS.includes(row) ? weekdayFmt.format(new Date(2024, 0, 7 + row)) : '',
+    ]),
+  )
+
+  const cells = h.days.map((day) => {
+    const label = t('overview.heatmapCell', {
+      date: dayFmt.format(parseDayKey(day.date)),
+      articles: fmt.format(day.articles),
+      words: fmt.format(day.words),
+    })
+    return el('span', {
+      class: day.date > h.today ? 'heatmap-cell is-future' : 'heatmap-cell',
+      role: 'gridcell',
+      'data-level': String(day.level),
+      'data-date': day.date,
+      title: label,
+      'aria-label': label,
+    })
+  })
+
+  const legend = el('div', { class: 'heatmap-legend' }, [
+    el('span', {}, [t('overview.heatmapLess')]),
+    ...Array.from({ length: 5 }, (_, level) =>
+      el('span', { class: 'heatmap-cell', 'data-level': String(level), 'aria-hidden': 'true' }),
+    ),
+    el('span', {}, [t('overview.heatmapMore')]),
+  ])
+
+  return el('div', { class: 'panel heatmap-panel' }, [
+    el('h2', { class: 'panel-title' }, [t('overview.heatmapTitle')]),
+    el('div', { class: 'heatmap-scroll' }, [
+      el('div', { class: 'heatmap-canvas' }, [
+        el('div', { class: 'heatmap-month-row' }, [
+          el('span', { class: 'heatmap-weekday-spacer', 'aria-hidden': 'true' }),
+          el('div', { class: 'heatmap-months' }, monthLabels),
+        ]),
+        el('div', { class: 'heatmap-body' }, [
+          el('div', { class: 'heatmap-weekdays', 'aria-hidden': 'true' }, weekdayLabels),
+          el('div', { class: 'heatmap-grid', role: 'grid', 'aria-label': t('overview.heatmapTitle') }, cells),
+        ]),
+      ]),
+    ]),
+    legend,
+  ])
 }
 
 function categoryPanel(s: Stats) {

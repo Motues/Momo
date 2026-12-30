@@ -18,6 +18,11 @@
   --danger: #dc2626;
   --danger-hover: #b91c1c;
   --danger-press: #a81f1f;
+  /* 配置保存前的 diff 预览 */
+  --diff-add-bg: #e8f5ec;
+  --diff-add-fg: #166534;
+  --diff-del-bg: #fdecec;
+  --diff-del-fg: #991b1b;
   /* 列表页 / 媒体库工具栏的控件统一高度 */
   --cms-toolbar-h: 32px;
   /* 顶栏与各页面共用的内容宽度；媒体库、网站配置也必须按它对齐 */
@@ -50,6 +55,10 @@
   --danger: #f87171;
   --danger-hover: #ef4444;
   --danger-press: #dc2626;
+  --diff-add-bg: #13291c;
+  --diff-add-fg: #86efac;
+  --diff-del-bg: #321619;
+  --diff-del-fg: #fca5a5;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
@@ -77,4 +86,3 @@ body {
 }
 
 #app { min-height: 100vh; display: flex; flex-direction: column; }
-

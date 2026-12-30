@@ -76,6 +76,12 @@ const translation: Translation = {
         justify: "两端对齐",
         reset: "恢复默认"
     },
+    readingMemory: {
+        title: "继续上次阅读",
+        percent: "上次读到 {percent}%",
+        continue: "继续阅读",
+        dismiss: "不再显示"
+    },
     externalLink: {
         title: "即将离开本站",
         note: "该链接指向站外，外部网站的内容与隐私政策不受本站控制，请注意保护个人信息。",
@@ -208,6 +214,7 @@ const translation: Translation = {
         sortNewest: "最新",
         sortOldest: "最早",
         sortHottest: "最热门",
+        closed: "评论已关闭",
     },
     langNote: {
         note: "注意：",

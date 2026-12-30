@@ -23,7 +23,7 @@ export const siteConfig: SiteConfig = {
     // `image` is relative to /public when it starts with '/', otherwise relative to /src (e.g. assets/logo.svg);
     // png / jpg / webp / gif / ico / svg all work, and an SVG is inlined so `fill="currentColor"` follows the theme.
     logo: {
-        enable: false,
+        enable: true,
         image: "/logo.svg",
         text: false,
     },

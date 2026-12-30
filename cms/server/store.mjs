@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { recordHistory } from './history-store.mjs'
 import { moveToTrash } from './trash.mjs'
+import { buildHeatmap } from './heatmap.mjs'
 import {
   validateArticleFields,
   articleErrorText,
@@ -492,6 +493,7 @@ export async function overviewStats() {
 
   const counts = new Map()
   const list = []
+  const heatmapArticles = []
   let drafts = 0
   let pinned = 0
   let both = 0
@@ -503,6 +505,17 @@ export async function overviewStats() {
     for (const lang of langs) langData[lang] = byFile.get(files[lang])?.data
     const summary = toSummary(path, langs, byFile.get(files[baseLang])?.data, langData)
     list.push(summary)
+    // 热力图按文章目录聚合：每个目录 1 篇，字数为各语言文件之和，日期取基础语言
+    const heatmapFiles = {}
+    for (const lang of langs) {
+      const parsed = byFile.get(files[lang])
+      const words = parsed?.words
+      heatmapFiles[lang] = {
+        pubDate: dateStr(parsed?.data?.pubDate),
+        words: words ? words.cjk + words.latin : 0,
+      }
+    }
+    heatmapArticles.push({ files: heatmapFiles })
     if (summary.draft) drafts++
     if (summary.pinTop) pinned++
     if (summary.category) counts.set(summary.category, (counts.get(summary.category) || 0) + 1)
@@ -542,5 +555,6 @@ export async function overviewStats() {
     both,
     words: { cjk, latin, total: cjk + latin },
     recent,
+    heatmap: buildHeatmap(heatmapArticles),
   }
 }

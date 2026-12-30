@@ -6,6 +6,9 @@ import { createSelect } from '../select'
 import type { SelectControl } from '../select'
 import { createConfigToc, type ConfigToc } from './config-toc'
 import { openMediaPicker } from './media-picker'
+import { openConfigDiffDialog } from '../config-diff'
+import { openHistoryDialog } from '../history-dialog'
+import { icon } from './editor/icons'
 import { pageHeader, updateMemosNav } from './header'
 import { loadMemoStatus } from '../memo-status'
 import { toast } from '../ui'
@@ -703,10 +706,34 @@ export async function renderConfig(root: HTMLElement) {
   const badge = el('span', { class: 'dirty-badge', hidden: true }, [t('config.unsavedBadge')])
   const main = el('main', { class: 'cms-main cms-config' })
 
-  const saveBtn = el('button', { class: 'btn btn-primary', onclick: () => doSave(state, main, badge) }, [
-    t('config.save'),
-  ])
-  const reloadBtn = el('button', { class: 'btn', onclick: () => doReload(state, main, badge) }, [t('config.reload')])
+  const iconButton = (
+    id: string,
+    iconName: string,
+    label: string,
+    onclick: () => void,
+    primary = false,
+  ) =>
+    el(
+      'button',
+      {
+        class: 'icon-btn' + (primary ? ' primary' : ''),
+        id,
+        type: 'button',
+        title: label,
+        'aria-label': label,
+        onclick,
+      },
+      [icon(iconName)],
+    )
+  const historyBtn = iconButton('cfg-history-btn', 'history', t('config.history'), () =>
+    openConfigHistory(state, main, badge),
+  )
+  const saveBtn = iconButton('cfg-save-btn', 'save', t('config.save'), () => {
+    void doSave(state, main, badge)
+  }, true)
+  const reloadBtn = iconButton('cfg-reload-btn', 'refresh', t('config.reload'), () => {
+    void doReload(state, main, badge)
+  })
 
   const leaveGuard: LeaveGuard = {
     isDirty: () => state.dirty,
@@ -724,7 +751,7 @@ export async function renderConfig(root: HTMLElement) {
   )
 
   root.append(
-    pageHeader('config', el('div', { class: 'editor-actions' }, [badge, reloadBtn, saveBtn])),
+    pageHeader('config', el('div', { class: 'editor-actions' }, [badge, historyBtn, reloadBtn, saveBtn])),
     state.toc.el,
     main,
   )
@@ -1582,6 +1609,37 @@ function markDirty(state: ConfigState, badge: HTMLElement) {
   updateConfigValidation(state)
 }
 
+// 保存 / 重载 / 还原后，用服务端返回的最新配置刷新页面状态
+function applyConfigDoc(state: ConfigState, doc: ConfigDoc, main: HTMLElement, badge: HTMLElement) {
+  state.values = doc.values || state.values
+  state.source = doc.source || state.source
+  state.commentedLinks = doc.commentedFriendLinks || []
+  state.removedLinks = []
+  state.restoredLinks = []
+  tagLinkOrigins(state)
+  state.snapshot = snapshotOf(state)
+  state.dirty = false
+  badge.hidden = true
+  clearConfigDraft()
+  renderBody(main, state, badge)
+}
+
+function openConfigHistory(state: ConfigState, main: HTMLElement, badge: HTMLElement) {
+  if (state.dirty && !window.confirm(t('config.historyDirtyConfirm'))) return
+  openHistoryDialog({
+    root: document.body,
+    kind: 'config',
+    path: 'src/config.ts',
+    title: t('config.historyTitle'),
+    onRestore: async (snapshot) => {
+      const res = await api.restoreConfigHistory(snapshot.id)
+      applyConfigDoc(state, res, main, badge)
+      // 历史配置可能改变了碎碎念开关 / 数据源，立即刷新顶栏入口
+      void loadMemoStatus(true).then(updateMemosNav).catch(() => null)
+    },
+  })
+}
+
 async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement): Promise<boolean> {
   if (state.saving) return false
   const errors = updateConfigValidation(state)
@@ -1600,18 +1658,19 @@ async function doSave(state: ConfigState, main: HTMLElement, badge: HTMLElement)
   const removed = state.removedLinks.length
   const restored = state.restoredLinks.length
   try {
+    const preview = await api.previewConfig(
+      state.values,
+      [...state.removedLinks],
+      [...state.restoredLinks],
+    )
+    if (!preview.changed) {
+      applyConfigDoc(state, preview, main, badge)
+      toast(t('config.toastNoChanges'))
+      return true
+    }
+    if (!(await openConfigDiffDialog(preview.before, preview.source))) return false
     const res = await api.saveConfig(state.values, [...state.removedLinks], [...state.restoredLinks])
-    state.values = res.values || state.values
-    state.source = res.source || state.source
-    state.commentedLinks = res.commentedFriendLinks || []
-    state.removedLinks = []
-    state.restoredLinks = []
-    tagLinkOrigins(state)
-    state.snapshot = snapshotOf(state)
-    state.dirty = false
-    badge.hidden = true
-    clearConfigDraft()
-    renderBody(main, state, badge)
+    applyConfigDoc(state, res, main, badge)
     // 碎碎念的 enable / provider 刚改过：立即刷新顶栏入口
     void loadMemoStatus(true)
       .then(updateMemosNav)
@@ -1638,17 +1697,7 @@ async function doReload(state: ConfigState, main: HTMLElement, badge: HTMLElemen
   if (state.dirty && !window.confirm(t('config.reloadConfirm'))) return
   try {
     const doc = await api.getConfig()
-    state.values = doc.values || {}
-    state.source = doc.source || ''
-    state.commentedLinks = doc.commentedFriendLinks || []
-    state.removedLinks = []
-    state.restoredLinks = []
-    tagLinkOrigins(state)
-    state.snapshot = snapshotOf(state)
-    state.dirty = false
-    badge.hidden = true
-    clearConfigDraft()
-    renderBody(main, state, badge)
+    applyConfigDoc(state, doc, main, badge)
     toast(t('config.reloaded'))
   } catch (e) {
     toast((e as Error).message, 'error')

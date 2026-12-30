@@ -6,7 +6,7 @@ import { normalizeData } from './store.mjs'
 
 const history = new Hono()
 
-const KINDS = new Set(['article', 'memo'])
+const KINDS = new Set(['article', 'memo', 'config'])
 
 function readParams(c) {
   const kind = c.req.query('kind') || ''
@@ -36,22 +36,24 @@ history.get('/item', async (c) => {
     lang: entry.lang || '',
     content: entry.content,
   }
-  try {
-    const parsed = matter(entry.content)
-    if (entry.kind === 'article') {
-      snapshot.data = normalizeData(parsed.data)
-      snapshot.body = parsed.content
-    } else {
-      const rawDate = parsed.data?.date
-      if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
-        snapshot.date = rawDate.toISOString().slice(0, 10)
-      } else if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
-        snapshot.date = rawDate.slice(0, 10)
+  if (entry.kind === 'article' || entry.kind === 'memo') {
+    try {
+      const parsed = matter(entry.content)
+      if (entry.kind === 'article') {
+        snapshot.data = normalizeData(parsed.data)
+        snapshot.body = parsed.content
+      } else {
+        const rawDate = parsed.data?.date
+        if (rawDate instanceof Date && !Number.isNaN(rawDate.getTime())) {
+          snapshot.date = rawDate.toISOString().slice(0, 10)
+        } else if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+          snapshot.date = rawDate.slice(0, 10)
+        }
+        snapshot.body = parsed.content
       }
-      snapshot.body = parsed.content
+    } catch {
+      snapshot.body = entry.content
     }
-  } catch {
-    snapshot.body = entry.content
   }
   return c.json({ snapshot })
 })

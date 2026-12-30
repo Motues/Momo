@@ -236,12 +236,13 @@ const T = {
       quoteSyntax: '::quote[内容]',
       quoteBody: '同一类信息，用同一种样式呈现。',
       inline: '行内语法',
-      inlineSyntax: '{中文}(拼音) · !!折叠!! · ==彩虹== · ++下划线++',
+      inlineSyntax: '{中文}(拼音) · !!折叠!! · ==彩虹== · ++下划线++ · ^^高亮^^',
       ruby: '设计',
       rubyReading: 'shè jì',
       spoiler: '悬停或点击展开',
       rainbow: '彩虹文字',
       underline: '下划线',
+      highlight: '高亮',
     },
     comments: {
       name: '示例访客',
@@ -456,12 +457,13 @@ const T = {
       quoteSyntax: '::quote[content]',
       quoteBody: 'The same kind of information, shown the same way.',
       inline: 'Inline syntax',
-      inlineSyntax: '{base}(reading) · !!spoiler!! · ==rainbow== · ++underline++',
+      inlineSyntax: '{base}(reading) · !!spoiler!! · ==rainbow== · ++underline++ · ^^highlight^^',
       ruby: 'Design',
       rubyReading: 'dɪˈzaɪn',
       spoiler: 'hover or click to reveal',
       rainbow: 'Rainbow text',
       underline: 'Underline',
+      highlight: 'Highlight',
     },
     comments: {
       name: 'Sample guest',
@@ -1083,6 +1085,7 @@ const structureRows = t.structure.rows as unknown as string[][];
               <span class="spoiler">{t.custom.spoiler}</span>
               <span class="rainbow-text">{t.custom.rainbow}</span>
               <span class="underline-text">{t.custom.underline}</span>
+              <span class="highlight-text">{t.custom.highlight}</span>
             </p>
           </div>
         </section>

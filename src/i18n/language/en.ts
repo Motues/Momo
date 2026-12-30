@@ -76,6 +76,12 @@ const translation: Translation = {
         justify: "Justify",
         reset: "Reset to defaults"
     },
+    readingMemory: {
+        title: "Continue reading",
+        percent: "Last read {percent}%",
+        continue: "Continue reading",
+        dismiss: "Don't show again"
+    },
     externalLink: {
         title: "Leaving this site",
         note: "This link points to an external site whose content and privacy policy are not controlled by this site. Please protect your personal information.",
@@ -208,6 +214,7 @@ const translation: Translation = {
         sortNewest: "Newest",
         sortOldest: "Oldest",
         sortHottest: "Hottest",
+        closed: "Comments are closed",
     },
     langNote: {
         note: "Note: ",

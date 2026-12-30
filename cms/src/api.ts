@@ -3,6 +3,7 @@ import type {
   ArticleSummary,
   BatchUpdateResult,
   ConfigDoc,
+  ConfigPreview,
   ConfigValues,
   FrontmatterData,
   ImageBedInput,
@@ -96,13 +97,13 @@ export const api = {
     })
   },
 
-  historyList(kind: 'article' | 'memo', path: string, lang = '') {
-    const sp = new URLSearchParams({ kind, path })
-    if (lang) sp.set('lang', lang)
+  historyList(kind: 'article' | 'memo' | 'config', path: string, lang = '') {
+    // 末尾必须保留一个查询参数：Vite dev server 会把以 .ts 结尾的 URL（配置历史 path=src/config.ts）当成模块请求，返回 index.html
+    const sp = new URLSearchParams({ kind, path, lang })
     return req<{ items: HistoryItem[] }>(`/api/history?${sp.toString()}`)
   },
 
-  historyItem(kind: 'article' | 'memo', path: string, lang: string, id: string) {
+  historyItem(kind: 'article' | 'memo' | 'config', path: string, lang: string, id: string) {
     const sp = new URLSearchParams({ kind, path, id })
     if (lang) sp.set('lang', lang)
     return req<{ snapshot: HistorySnapshot }>(`/api/history/item?${sp.toString()}`)
@@ -183,6 +184,26 @@ export const api = {
   // 站点配置（src/config.ts）
   getConfig() {
     return req<ConfigDoc>('/api/config')
+  },
+
+  // 保存前 diff 预览：只计算预计写回的源码，不改文件
+  previewConfig(
+    values: ConfigValues,
+    removedFriendLinks: number[] = [],
+    restoredFriendLinks: number[] = [],
+  ) {
+    return req<ConfigPreview>('/api/config/preview', {
+      method: 'POST',
+      body: JSON.stringify({ values, removedFriendLinks, restoredFriendLinks }),
+    })
+  },
+
+  // 用配置历史快照覆盖 src/config.ts（服务端会先备份当前配置）
+  restoreConfigHistory(id: string) {
+    return req<ConfigDoc>('/api/config/history/restore', {
+      method: 'POST',
+      body: JSON.stringify({ id }),
+    })
   },
 
   // removedFriendLinks：本次删掉的友链在原文数组里的下标，服务端据此把这些项整段注释保留在文件里

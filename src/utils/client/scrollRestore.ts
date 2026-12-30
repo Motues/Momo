@@ -43,6 +43,7 @@ export function needsScrollCorrection(currentY: number, pendingY: number): boole
 
 let pendingScrollY: number | null = null;
 let scrollWriteTimer: ReturnType<typeof setTimeout> | undefined;
+let lastVisitWasPopstate = false;
 
 /** 把当前滚动位置写进当前历史条目（保留 swup 自己的 state 标记） */
 export function rememberScrollPosition(): void {
@@ -60,7 +61,8 @@ export function rememberScrollPositionThrottled(): void {
 
 /** swup:visit:start：非 popstate 离开时立即写一次 */
 export function rememberScrollOnVisitStart(detail: unknown): void {
-    if (isPopstateVisit(detail)) return;
+    lastVisitWasPopstate = isPopstateVisit(detail);
+    if (lastVisitWasPopstate) return;
     clearTimeout(scrollWriteTimer);
     rememberScrollPosition();
 }
@@ -68,6 +70,12 @@ export function rememberScrollOnVisitStart(detail: unknown): void {
 /** popstate：记录目标历史条目里的待恢复位置（不受当前文档截断影响） */
 export function capturePendingScroll(state: unknown): void {
     pendingScrollY = readPendingScrollY(state);
+    lastVisitWasPopstate = true;
+}
+
+/** 当前这次页面加载是否来自前进 / 后退；阅读进度提示据此避让原生滚动恢复，避免重复提示 */
+export function isHistoryNavigation(): boolean {
+    return lastVisitWasPopstate;
 }
 
 /** astro:after-swap：内容就位但可能还没撑开；先把待恢复位置应用一次（滚动行为临时切成 auto） */

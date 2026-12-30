@@ -6,6 +6,7 @@ import Markdown from '@components/misc/Markdown.astro'
 import PrivatePost from '@components/misc/PrivatePost.astro'
 import ImageModule from '@components/misc/ImageModule.astro'
 import ReadingProgress from '@components/control/ReadingProgress.astro'
+import ReadingResume from '@components/control/ReadingResume.astro'
 import FabMenu from '@components/control/FabMenu.astro'
 import TOC from '@components/TOC.astro'
 import LicenseCard from '@components/misc/LicenseCard.astro'
@@ -139,6 +140,7 @@ const relatedPosts = siteConfig.relatedPosts?.enable === true
     readingPage
 >
     <div class="mx-auto w-full max-w-[var(--page-width)] py-8 md:mt-0 mt-18">
+        <ReadingResume lang={currentLang} />
         <div class="mb-18 text-center">
             <h1 data-private-title={isPrivate ? '' : undefined} class="font-bold text-3xl mb-2 pt-10 text-[var(--text-color)]">{ displayTitle }</h1>
             <p class="flex flex-wrap items-center justify-center font-bold text-[var(--text-color-70)] mt-6">
