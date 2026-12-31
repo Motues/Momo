@@ -32,6 +32,8 @@ interface PickerOptions {
   scopes?: MediaScope[]
   /** 只列出这些类型的媒体（默认只列图片）：插入视频时传 ['video'] */
   kinds?: MediaKind[]
+  /** 博客图片是否同时列出其他文章的图片（默认 false，只列本文；封面等 frontmatter 字段仍只选本文） */
+  includeOtherArticles?: boolean
   onPick: (picked: PickedMedia[], imageLayout?: ImageLayout) => void
 }
 
@@ -41,6 +43,8 @@ export function openMediaPicker(opts: PickerOptions) {
   const kinds: MediaKind[] = opts.kinds && opts.kinds.length ? opts.kinds : ['image']
   const allowedKinds = new Set<MediaKind>(kinds)
   const videoOnly = kinds.length === 1 && kinds[0] === 'video'
+  // 正文插图可以引用其他文章的图片（跨文章相对路径）；封面等场景仍只列本文
+  const includeOther = !!opts.includeOtherArticles && scopes.includes('blog') && kinds.includes('image')
   let scope: MediaScope = scopes[0]
   let q = ''
   // 多张图片插入时的排版样式：自动 = 不加 ::: 框，由站点配置决定默认样式
@@ -48,6 +52,8 @@ export function openMediaPicker(opts: PickerOptions) {
   let loadSeq = 0
   let timer = 0
   let items: MediaItem[] = []
+  // 文章目录 -> 标题：分组标题显示用（来自媒体库接口的文章列表）
+  let articleTitles = new Map<string, string>()
 
   const allowMultiple = opts.multiple !== false
   // 多选默认开启：编辑器里最常见的是「一次挑几张图」；关掉后恢复点一张即插入并关闭
@@ -59,7 +65,14 @@ export function openMediaPicker(opts: PickerOptions) {
 
   const scopeTabs = (
     [
-      { scope: 'blog', label: videoOnly ? t('mediaPicker.tabBlogVideo') : t('mediaPicker.tabBlogImage') },
+      {
+        scope: 'blog',
+        label: videoOnly
+          ? t('mediaPicker.tabBlogVideo')
+          : includeOther
+            ? t('mediaPicker.tabBlogImageAll')
+            : t('mediaPicker.tabBlogImage'),
+      },
       { scope: 'public', label: videoOnly ? t('mediaPicker.tabPublicVideo') : t('mediaPicker.tabPublicImage') },
     ] as const
   )
@@ -86,7 +99,8 @@ export function openMediaPicker(opts: PickerOptions) {
   })
 
   const countEl = el('span', { class: 'cms-count' })
-  const grid = el('div', { class: 'picker-grid' }, [
+  // 列表容器：公共图片 / 仅本文图片是单个网格，文章图片（跨文章）按文章分组渲染
+  const listEl = el('div', { class: 'picker-list' }, [
     el('div', { class: 'picker-empty' }, [t('common.loading')]),
   ])
 
@@ -127,7 +141,10 @@ export function openMediaPicker(opts: PickerOptions) {
           try {
             const item = await api.mediaUpload(file, 'blog', `${opts.articleDir}/images`, 82)
             const ref = mediaRef(item, 'blog', opts.articleDir)
-            if (!items.some((existing) => existing.path === item.path)) items.push(item)
+            if (scope === 'blog' && !items.some((existing) => existing.path === item.path)) {
+              // 新上传的图片属于本文：放到最前，让当前文章分组始终排在第一
+              items.unshift(item)
+            }
             picked.set(keyOf(item, 'blog'), { item, scope: 'blog', ref })
             toast(t('mediaPicker.uploaded', { name: item.name }))
           } catch (e) {
@@ -274,7 +291,7 @@ export function openMediaPicker(opts: PickerOptions) {
   }
 
   function syncAllCards() {
-    for (const card of grid.querySelectorAll<HTMLElement>('.picker-item')) {
+    for (const card of listEl.querySelectorAll<HTMLElement>('.picker-item')) {
       const key = card.dataset.key
       if (key) syncCard(card, key)
     }
@@ -319,8 +336,87 @@ export function openMediaPicker(opts: PickerOptions) {
     close()
   }
 
+  function emptyText() {
+    if (q) return videoOnly ? t('mediaPicker.emptySearchVideo') : t('mediaPicker.emptySearchImage')
+    if (scope === 'blog') {
+      if (includeOther) return t('mediaPicker.emptyAllBlogImage')
+      return videoOnly
+        ? t('mediaPicker.emptyBlogVideo', { dir: opts.articleDir })
+        : t('mediaPicker.emptyBlogImage', { dir: opts.articleDir })
+    }
+    return videoOnly ? t('mediaPicker.emptyPublicVideo') : t('mediaPicker.emptyPublicImage')
+  }
+
+  function groupHead(dir: string) {
+    const nodes: (HTMLElement | string)[] = []
+    if (dir === opts.articleDir) {
+      // 当前文章排在最前并用强调色标出，方便一眼区分
+      nodes.push(el('span', { class: 'picker-group-badge' }, [t('mediaPicker.groupCurrent')]))
+      if (dir) nodes.push(el('span', { class: 'picker-group-dir' }, [dir]))
+      return nodes
+    }
+    if (dir === '.') {
+      nodes.push(el('span', { class: 'picker-group-title' }, [t('mediaPicker.groupUnfiled')]))
+      return nodes
+    }
+    const title = articleTitles.get(dir)
+    nodes.push(el('span', { class: 'picker-group-title' }, [title || dir]))
+    if (title && title !== dir) nodes.push(el('span', { class: 'picker-group-dir' }, [dir]))
+    return nodes
+  }
+
+  function mediaCard(item: MediaItem) {
+    const ref = mediaRef(item, scope, opts.articleDir)
+    const key = keyOf(item)
+    const selected = picked.has(key)
+    const card: HTMLButtonElement = el('button', {
+      class: `picker-item${multiMode ? ' is-multi' : ''}${selected ? ' is-selected' : ''}`,
+      type: 'button',
+      'data-key': key,
+      'aria-pressed': multiMode ? String(selected) : undefined,
+      title: multiMode
+        ? selected
+          ? t('mediaPicker.cardDeselect', { path: item.path })
+          : t('mediaPicker.cardSelect', { path: item.path })
+        : videoOnly
+          ? t('mediaPicker.cardInsertVideo', { path: item.path })
+          : t('mediaPicker.cardInsertImage', { path: item.path, ref }),
+      onclick: () => {
+        const current = { item, scope, ref }
+        if (multiMode) {
+          if (picked.has(key)) picked.delete(key)
+          else picked.set(key, current)
+          syncCard(card, key)
+          updateSelectionUi()
+        } else {
+          opts.onPick([current])
+          close()
+        }
+      },
+    }, [
+      multiMode
+        ? el('span', {
+            class: 'picker-check' + (selected ? ' is-on' : ''),
+            'aria-hidden': 'true',
+          })
+        : null,
+      mediaThumb(item, 'picker-thumb'),
+      el('div', { class: 'picker-name' }, [item.name]),
+      el('div', { class: 'picker-sub' }, [
+        item.kind === 'video'
+          ? [t('mediaPicker.kindVideo'), formatSize(item.size)].join(' · ')
+          : [
+              item.width && item.height ? `${item.width}×${item.height}` : t('mediaPicker.unknownSize'),
+              formatSize(item.size),
+            ].join(' · '),
+      ]),
+      el('div', { class: 'picker-ref' }, [ref]),
+    ])
+    return card
+  }
+
   function render() {
-    grid.textContent = ''
+    listEl.textContent = ''
     countEl.textContent = items.length
       ? videoOnly
         ? t('mediaPicker.videosCount', { count: items.length })
@@ -328,74 +424,39 @@ export function openMediaPicker(opts: PickerOptions) {
       : ''
 
     if (!items.length) {
-      grid.append(
-        el('div', { class: 'picker-empty' }, [
-          q
-            ? videoOnly
-              ? t('mediaPicker.emptySearchVideo')
-              : t('mediaPicker.emptySearchImage')
-            : scope === 'blog'
-              ? videoOnly
-                ? t('mediaPicker.emptyBlogVideo', { dir: opts.articleDir })
-                : t('mediaPicker.emptyBlogImage', { dir: opts.articleDir })
-              : videoOnly
-                ? t('mediaPicker.emptyPublicVideo')
-                : t('mediaPicker.emptyPublicImage'),
-        ]),
-      )
+      listEl.append(el('div', { class: 'picker-empty' }, [emptyText()]))
       updateSelectionUi()
       return
     }
 
-    for (const item of items) {
-      const ref = mediaRef(item, scope, opts.articleDir)
-      const key = keyOf(item)
-      const selected = picked.has(key)
-      const card: HTMLButtonElement = el('button', {
-        class: `picker-item${multiMode ? ' is-multi' : ''}${selected ? ' is-selected' : ''}`,
-        type: 'button',
-        'data-key': key,
-        'aria-pressed': multiMode ? String(selected) : undefined,
-        title: multiMode
-          ? selected
-            ? t('mediaPicker.cardDeselect', { path: item.path })
-            : t('mediaPicker.cardSelect', { path: item.path })
-          : videoOnly
-            ? t('mediaPicker.cardInsertVideo', { path: item.path })
-            : t('mediaPicker.cardInsertImage', { path: item.path, ref }),
-        onclick: () => {
-          const current = { item, scope, ref }
-          if (multiMode) {
-            if (picked.has(key)) picked.delete(key)
-            else picked.set(key, current)
-            syncCard(card, key)
-            updateSelectionUi()
-          } else {
-            opts.onPick([current])
-            close()
-          }
-        },
-      }, [
-        multiMode
-          ? el('span', {
-              class: 'picker-check' + (selected ? ' is-on' : ''),
-              'aria-hidden': 'true',
-            })
-          : null,
-        mediaThumb(item, 'picker-thumb'),
-        el('div', { class: 'picker-name' }, [item.name]),
-        el('div', { class: 'picker-sub' }, [
-          item.kind === 'video'
-            ? [t('mediaPicker.kindVideo'), formatSize(item.size)].join(' · ')
-            : [
-                item.width && item.height ? `${item.width}×${item.height}` : t('mediaPicker.unknownSize'),
-                formatSize(item.size),
-              ].join(' · '),
-        ]),
-        el('div', { class: 'picker-ref' }, [ref]),
-      ])
-      grid.append(card)
+    if (!includeOther || scope !== 'blog') {
+      listEl.append(el('div', { class: 'picker-grid' }, items.map(mediaCard)))
+      updateSelectionUi()
+      return
     }
+
+    // 按所属文章分组，保持 items 的顺序（本文在最前，其余沿用媒体库的博客顺序）
+    const groups = new Map<string, MediaItem[]>()
+    for (const item of items) {
+      const dir = item.articleDir || item.dir || '.'
+      if (!groups.has(dir)) groups.set(dir, [])
+      groups.get(dir)!.push(item)
+    }
+    const wrap = el('div', { class: 'picker-groups' })
+    for (const [dir, groupItems] of groups) {
+      wrap.append(
+        el('section', { class: 'picker-group', 'data-dir': dir }, [
+          el('div', { class: 'picker-group-head' }, [
+            ...groupHead(dir),
+            el('span', { class: 'picker-group-count' }, [
+              t('mediaPicker.imagesCount', { count: groupItems.length }),
+            ]),
+          ]),
+          el('div', { class: 'picker-grid' }, groupItems.map(mediaCard)),
+        ]),
+      )
+    }
+    listEl.append(wrap)
     updateSelectionUi()
   }
 
@@ -404,20 +465,35 @@ export function openMediaPicker(opts: PickerOptions) {
     // 清掉上一轮结果：「全选当前」在请求期间不能把旧列表按新 scope 选中
     items = []
     updateSelectionUi()
-    grid.textContent = ''
-    grid.append(el('div', { class: 'picker-empty' }, [t('common.loading')]))
+    listEl.textContent = ''
+    listEl.append(el('div', { class: 'picker-empty' }, [t('common.loading')]))
     try {
       const list = await api.mediaList({ scope, q })
       if (seq !== loadSeq) return
-      const all = list.groups.flatMap((group) => group.items)
-      const matching = all.filter((item) => allowedKinds.has(item.kind))
-      items = scope === 'blog' ? matching.filter(inCurrentArticle) : matching
+      articleTitles = new Map(list.articles.map((article) => [article.dir, article.title || article.dir]))
+      const groups = list.groups
+        .map((group) => ({
+          dir: group.dir,
+          items: group.items.filter((item) => allowedKinds.has(item.kind)),
+        }))
+        .filter((group) => group.items.length)
+      if (scope === 'blog' && !includeOther) {
+        items = groups.flatMap((group) => group.items).filter(inCurrentArticle)
+      } else if (scope === 'blog') {
+        // 本文分组固定排最前；未归类图片（根目录）排最后，其余保持媒体库的博客顺序
+        const current = groups.filter((group) => group.dir === opts.articleDir)
+        const others = groups.filter((group) => group.dir !== opts.articleDir && group.dir !== '.')
+        const root = groups.filter((group) => group.dir === '.')
+        items = [...current, ...others, ...root].flatMap((group) => group.items)
+      } else {
+        items = groups.flatMap((group) => group.items)
+      }
       render()
     } catch (e) {
       if (seq !== loadSeq) return
       items = []
-      grid.textContent = ''
-      grid.append(el('div', { class: 'picker-empty' }, [(e as Error).message]))
+      listEl.textContent = ''
+      listEl.append(el('div', { class: 'picker-empty' }, [(e as Error).message]))
       updateSelectionUi()
       toast((e as Error).message, 'error')
     }
@@ -441,7 +517,7 @@ export function openMediaPicker(opts: PickerOptions) {
         uploadBtn,
         multiBtn,
       ]),
-      el('div', { class: 'picker-scroll' }, [grid]),
+      el('div', { class: 'picker-scroll' }, [listEl]),
       actions,
       hint,
     ]),

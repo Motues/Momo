@@ -219,6 +219,8 @@ export function pickMedia(root: HTMLElement, state: EditorState) {
     articleDir: state.path,
     title: t('editor.mediaPickerImages'),
     multiple: true,
+    // 正文可以引用其他文章的图片：按当前文章目录生成相对路径
+    includeOtherArticles: true,
     onPick: (picked, layout = 'auto') => {
       const blocks = picked.map(({ item, ref }) => {
         const alt = picked.length === 1 && selected

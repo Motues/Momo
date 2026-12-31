@@ -4,6 +4,18 @@
 
 版本与 `package.json` 的 `version` 一致。
 
+## Unreleased Change
+
+#### 新增功能
+
+- CMS 编辑器从媒体库选图时可分组浏览并引用其他文章的图片，自动生成相对当前文章的引用路径（封面选图仍只列本文与 public 图片）。
+
+### English
+
+#### Added
+
+- The CMS editor's media picker now lists images from other posts grouped by post and inserts a relative reference to the current post (cover selection still lists only this post and public images).
+
 ## [26.12.31]
 
 #### 新增功能

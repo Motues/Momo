@@ -91,6 +91,54 @@
   gap: 10px;
 }
 
+/* 跨文章选图：按所属文章分组，本文分组排最前 */
+.picker-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.picker-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.picker-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.picker-group-badge {
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.picker-group-dir {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-sub);
+  word-break: break-all;
+}
+
+.picker-group-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
 .picker-item {
   position: relative;
   display: flex;
@@ -302,4 +350,3 @@
 }
 
 .media-unused-meta { flex: 1; min-width: 0; }
-

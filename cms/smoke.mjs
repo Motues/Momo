@@ -913,6 +913,21 @@ if (!(await waitFor(() => app.querySelector('.media-picker-dialog'), 5000))) {
 if (!(await waitFor(() => app.querySelector('.picker-item'), 15000))) {
   throw new Error('FAIL: 选图弹窗没有列出本文图片')
 }
+const pickerGroups = [...app.querySelectorAll('.picker-group')]
+if (pickerGroups.length < 2) {
+  throw new Error('FAIL: 选图弹窗应分组列出其他文章的图片')
+}
+if (
+  pickerGroups[0].getAttribute('data-dir') !== 'markdown' ||
+  !pickerGroups[0].querySelector('.picker-group-badge')
+) {
+  throw new Error('FAIL: 选图弹窗应把本文分组排在最前并标记')
+}
+const otherPickerGroup = pickerGroups.find((group) => group.getAttribute('data-dir') !== 'markdown')
+const otherPickerRef = otherPickerGroup?.querySelector('.picker-ref')?.textContent || ''
+if (!otherPickerRef.startsWith('../')) {
+  throw new Error('FAIL: 其他文章的图片应生成跨文章相对引用，实际: ' + otherPickerRef)
+}
 const pickerItems = app.querySelectorAll('.picker-item')
 if (pickerItems.length < 2) throw new Error('FAIL: 测试文章图片不足 2 张，无法验证多选插入')
 pickerItems[0].click()

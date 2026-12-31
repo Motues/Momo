@@ -3,6 +3,7 @@ export default {
   'mediaPicker.searchPlaceholder': '搜索文件名 / 路径…',
   'mediaPicker.tabBlogVideo': '本文视频',
   'mediaPicker.tabBlogImage': '本文图片',
+  'mediaPicker.tabBlogImageAll': '文章图片',
   'mediaPicker.tabPublicVideo': 'public 视频',
   'mediaPicker.tabPublicImage': 'public 图片',
   'mediaPicker.multiTooltip': '开启后点选多张图片，再统一插入正文；关闭后点一张即插入',
@@ -29,6 +30,7 @@ export default {
   'mediaPicker.emptySearchImage': '没有匹配的图片',
   'mediaPicker.emptyBlogVideo': '本文（{dir}）还没有视频，可以在媒体库把视频移动/上传到这里。',
   'mediaPicker.emptyBlogImage': '本文（{dir}）还没有图片，可以在媒体库把图片移动/上传到这里。',
+  'mediaPicker.emptyAllBlogImage': '还没有文章图片，可以直接上传到本文，或到媒体库上传。',
   'mediaPicker.emptyPublicVideo': 'public 下还没有视频，请先到媒体库上传视频（推荐 public/videos）。',
   'mediaPicker.emptyPublicImage': 'public 下还没有图片。',
   'mediaPicker.cardDeselect': '{path}\n点击取消选择（可多选）',
@@ -38,4 +40,6 @@ export default {
   'mediaPicker.kindVideo': '视频',
   'mediaPicker.unknownSize': '尺寸未知',
   'mediaPicker.defaultTitle': '从媒体库选择图片',
+  'mediaPicker.groupCurrent': '本文',
+  'mediaPicker.groupUnfiled': '未归类图片',
 } as const

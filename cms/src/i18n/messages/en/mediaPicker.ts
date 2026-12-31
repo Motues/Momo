@@ -5,6 +5,7 @@ const en: Record<keyof typeof zh, string> = {
   'mediaPicker.searchPlaceholder': 'Search filename / path…',
   'mediaPicker.tabBlogVideo': 'Post videos',
   'mediaPicker.tabBlogImage': 'Post images',
+  'mediaPicker.tabBlogImageAll': 'All post images',
   'mediaPicker.tabPublicVideo': 'Public videos',
   'mediaPicker.tabPublicImage': 'Public images',
   'mediaPicker.multiTooltip': 'When on, select multiple images and insert them together; when off, click one to insert.',
@@ -35,6 +36,8 @@ const en: Record<keyof typeof zh, string> = {
     'This post ({dir}) has no videos yet. You can move or upload videos here from the media library.',
   'mediaPicker.emptyBlogImage':
     'This post ({dir}) has no images yet. You can move or upload images here from the media library.',
+  'mediaPicker.emptyAllBlogImage':
+    'No post images yet. Upload one to this post, or add some in the media library.',
   'mediaPicker.emptyPublicVideo':
     'No videos in public yet. Upload videos from the media library first (public/videos recommended).',
   'mediaPicker.emptyPublicImage': 'No images in public yet.',
@@ -45,6 +48,8 @@ const en: Record<keyof typeof zh, string> = {
   'mediaPicker.kindVideo': 'Video',
   'mediaPicker.unknownSize': 'Unknown size',
   'mediaPicker.defaultTitle': 'Choose images from the media library',
+  'mediaPicker.groupCurrent': 'This post',
+  'mediaPicker.groupUnfiled': 'Unfiled images',
 }
 
 export default en
