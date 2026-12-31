@@ -4,7 +4,7 @@
 
 版本与 `package.json` 的 `version` 一致。
 
-## Unreleased Change
+## [26.12.31]
 
 #### 新增功能
 
@@ -67,7 +67,7 @@
 - 新增 `pnpm test` 与 `pnpm check` 脚本，补充仓库与 CMS 的单元测试、类型检查与语法检查，并新增 `@astrojs/check` 开发依赖。
 - 移除未使用的 `ProfileConfig.links` 字段。
 - 同步更新 README、配置文档、设计文档与 Markdown 示例文章。
-- 本次未发布改动涉及配置文件 `src/config.ts`（新增 `relatedPosts`、`readingPrefs`、`readingMemory`、`analytics`，扩展 `imageCollage` 的 `style` / `stack` 并更新默认 favicon）、`astro.config.mjs`、`src/content.config.ts`（新增 `updatedDate`，`pubDate` 支持精确到秒）与 `src/i18n/`，覆盖后请按提示合并并运行 `pnpm install`。
+- 本次改动涉及配置文件 `src/config.ts`（新增 `relatedPosts`、`readingPrefs`、`readingMemory`、`analytics`，扩展 `imageCollage` 的 `style` / `stack` 并更新默认 favicon）、`astro.config.mjs`、`src/content.config.ts`（新增 `updatedDate`，`pubDate` 支持精确到秒）与 `src/i18n/`，覆盖后请按提示合并并运行 `pnpm install`。
 
 ### English
 
@@ -132,7 +132,7 @@
 - Added `pnpm test` and `pnpm check` scripts with repository and CMS unit tests, type checking and syntax checks, plus a new `@astrojs/check` dev dependency.
 - Removed the unused `ProfileConfig.links` field.
 - Updated the README, config docs, design docs and Markdown example posts accordingly.
-- This unreleased batch touches `src/config.ts` (new `relatedPosts`, `readingPrefs`, `readingMemory` and `analytics`, extended `imageCollage.style` / `stack`, new default favicon), `astro.config.mjs`, `src/content.config.ts` (new `updatedDate`, `pubDate` with seconds) and `src/i18n/` — merge them as prompted after overwriting and run `pnpm install`.
+- This update touches `src/config.ts` (new `relatedPosts`, `readingPrefs`, `readingMemory` and `analytics`, extended `imageCollage.style` / `stack`, new default favicon), `astro.config.mjs`, `src/content.config.ts` (new `updatedDate`, `pubDate` with seconds) and `src/i18n/` — merge them as prompted after overwriting and run `pnpm install`.
 
 ## [26.12.10]
 

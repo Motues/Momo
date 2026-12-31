@@ -18,9 +18,9 @@ Momo is taken from the initial nickname of every new user on Xiaohongshu, symbol
 * **Comment feature**: Supports local deployment and Cloudflare deployment; see [Backend](https://github.com/Motues/Momo-Backend) for details; supports seamless verification, custom emojis, and comment sorting and likes when the backend enables them.
 * **Private posts**: Body text is encrypted with AES-GCM; titles and excerpts are uniformly displayed externally as "Password required"; excluded from search, RSS, and sitemap; restored after unlocking
 * **Memos**: Optional `/memos/` page for casual one-entry-per-paragraph notes; the data source can switch from local Markdown to a self-hosted Memos instance; cards show date, word count, and reading time; long content automatically collapses
-* **Local CMS admin panel**: Start with `pnpm cms`; visually edit posts, live preview, and site configuration; includes a media library (image hosting upload, adjustable compression quality, content-based deduplication, queryable references) and batch operations on lists
+* **Local CMS admin panel**: Start with `pnpm cms`; visually edit posts, live preview, and site configuration; includes a media library (image / video management, image hosting upload, adjustable compression quality, content-based deduplication, queryable references), list batch operations, config history and rollback, and edit history / trash
 * **Command-line tool**: `pnpm momo` provides config backup/restore, one-click updates, new post creation, environment checks, build-output audits and content linting, etc.; terminal output supports Chinese and English
-* Other basic features: post categories, image lightbox, table of contents, RSS / Atom / JSON Feed subscriptions, word count, reading time, reading progress bar and reading-position memory (continue-reading prompt) on post pages, archive page collapsible by year, etc.
+* Other basic features: post categories, image lightbox, table of contents, related posts, reading settings panel, RSS / Atom / JSON Feed subscriptions, configurable site analytics, word count, reading time, reading progress bar and reading-position memory (continue-reading prompt) on post pages, archive page collapsible by year, etc.
 
 ## 🚀 Quick Start
 
