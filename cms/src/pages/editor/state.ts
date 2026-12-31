@@ -51,6 +51,8 @@ export interface EditorState {
   previewMode: PreviewMode
   // 预览视口：桌面 / 手机（固定 390px CSS 视口，窗格放不下时整块缩放），只影响显示，不重新渲染正文
   previewView: PreviewView
+  // 编辑区字号（px），只影响 Markdown 编辑框，记忆在 localStorage
+  fontSize: number
   // 提示块当前类型（工具栏「提示块」按钮用它插入，拆分的箭头换类型）
   noteType: string
   // 链接是否带 target="_blank"（拆分的箭头切换）

@@ -68,9 +68,10 @@
 .editor-status {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   padding: 5px 14px;
   border-top: 1px solid var(--border);
   background: var(--bg-sub);
@@ -78,3 +79,78 @@
   color: var(--text-sub);
 }
 
+.editor-status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+/* 编辑区字号（src/pages/editor/font-size.ts）：底栏内联步进 / 直接输入 / 重置 */
+.editor-font-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.font-size-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.font-size-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.font-size-btn.is-text { padding: 0 6px; }
+.font-size-btn:hover { background: var(--bg-hover); color: var(--text); }
+.font-size-btn:active { background: var(--bg-press); color: var(--text); }
+.font-size-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.font-size-btn:disabled { opacity: 0.4; cursor: not-allowed; background: transparent; color: var(--text-sub); }
+
+.font-size-input {
+  width: 36px;
+  height: 22px;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.font-size-input:hover { border-color: var(--border); }
+.font-size-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.font-size-input::-webkit-inner-spin-button,
+.font-size-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+.font-size-unit { font-size: 10.5px; color: var(--text-sub); }

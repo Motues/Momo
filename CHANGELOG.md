@@ -40,6 +40,7 @@
 - 无障碍改进：浮窗、搜索与灯箱完善键盘焦点管理与关闭后的焦点归还，归档、卡片与时间补全读屏语义。
 - CMS 配置页支持关键词搜索并联动目录，配置项增加最小 / 最大 / 步进约束与内联校验，图片路径字段可从媒体库选图。
 - CMS 编辑器支持正文 / 完整文章与桌面 / 手机视口预览，编辑区新增行号，工具栏链接可搜索已发布文章，下拉选项直接应用并支持撤销重做，日期时间改用下拉选择。
+- CMS 编辑器底栏支持调整编辑区字号，可步进、直接输入或重置，选择自动记忆，行号随字号重新对齐。
 - CMS 列表页在会话内保留筛选与排序，主题按钮改为按「跟随系统 → 浅色 → 深色」循环切换，文章信息弹窗底部可直接保存。
 - CMS 媒体库与编辑器交互优化：工具栏控件高度统一，预览增量更新会执行新增脚本并刷新社交嵌入。
 - 评论回复框打开后自动聚焦、按 Esc 关闭，并补齐评论区的无障碍属性。
@@ -104,6 +105,7 @@
 - Accessibility: floating menus, search and the lightbox gained keyboard focus management and focus return on close, while the archive, cards and times gained screen-reader semantics.
 - The CMS config page gained keyword search that syncs with the section index, per-field min / max / step constraints with inline validation, and a media-library picker for image-path fields.
 - The CMS editor preview supports body / full-article and desktop / phone viewports, the editing area has line numbers, the link menu searches published posts, dropdowns apply immediately with undo / redo, and date-time fields use dropdowns.
+- The CMS editor status bar adjusts the editing font size with step buttons, direct input or reset; the choice is remembered and line numbers re-align with it.
 - The CMS list page remembers its filters and sorting within the session, the theme button cycles follow-system → light → dark, and the post info dialog can save directly from its footer.
 - CMS media library and editor interactions were polished: toolbar controls share one height, and incremental preview updates execute new scripts and refresh social embeds.
 - Comment reply boxes focus on open and close with Esc, and the comment area gained missing accessibility attributes.

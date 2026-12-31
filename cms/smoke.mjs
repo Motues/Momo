@@ -255,6 +255,48 @@ if (!document.querySelector('#md-editor')?.closest('.ln-editor')?.querySelector(
 }
 console.log('PASS: 编辑器渲染（表单 + textarea + 预览 iframe），标题 / 分类已写入')
 
+// ---------- 4.0 编辑区字号：步进 / 直接输入 / 重置 / 记忆 ----------
+const fontSizeInput = document.getElementById('font-size-input')
+const fontDecrease = document.getElementById('font-size-decrease')
+const fontIncrease = document.getElementById('font-size-increase')
+const fontReset = document.getElementById('font-size-reset')
+if (!fontSizeInput || !fontDecrease || !fontIncrease || !fontReset) {
+  throw new Error('FAIL: 编辑区底栏缺少字号控件')
+}
+if (fontSizeInput.value !== '13.5' || mdEditor.style.fontSize !== '13.5px') {
+  throw new Error('FAIL: 编辑区默认字号应为 13.5px，实际 ' + fontSizeInput.value + ' / ' + mdEditor.style.fontSize)
+}
+fontIncrease.click()
+if (fontSizeInput.value !== '14' || mdEditor.style.fontSize !== '14px') {
+  throw new Error('FAIL: 增大字号未生效')
+}
+if (window.localStorage.getItem('cms-editor-font-size') !== '14') {
+  throw new Error('FAIL: 字号选择未写入 localStorage')
+}
+fontDecrease.click()
+if (fontSizeInput.value !== '13.5' || mdEditor.style.fontSize !== '13.5px') {
+  throw new Error('FAIL: 减小字号未生效')
+}
+fontSizeInput.value = '18'
+fontSizeInput.dispatchEvent(new window.Event('change', { bubbles: true }))
+if (fontSizeInput.value !== '18' || mdEditor.style.fontSize !== '18px') {
+  throw new Error('FAIL: 直接输入字号未生效')
+}
+fontSizeInput.value = '999'
+fontSizeInput.dispatchEvent(new window.Event('change', { bubbles: true }))
+if (fontSizeInput.value !== '24' || mdEditor.style.fontSize !== '24px' || !fontIncrease.disabled) {
+  throw new Error('FAIL: 超界字号未夹到上限并禁用增大按钮')
+}
+fontReset.click()
+if (
+  fontSizeInput.value !== '13.5' ||
+  mdEditor.style.fontSize !== '13.5px' ||
+  window.localStorage.getItem('cms-editor-font-size') !== '13.5'
+) {
+  throw new Error('FAIL: 重置字号未恢复默认值')
+}
+console.log('PASS: 编辑区底栏可增减 / 输入 / 重置字号并持久化')
+
 // ---------- 4.1 文章信息弹窗：分类是自研下拉；私密开关控制密码框 ----------
 document.getElementById('btn-info').click()
 await sleep(150)

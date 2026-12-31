@@ -43,6 +43,7 @@ import {
   togglePreview,
 } from './editor/preview'
 import { setupImageReorder } from './editor/reorder'
+import { applyEditorFontSize, createFontSizeControl, readEditorFontSize } from './editor/font-size'
 import { bindForm, bindTabs, syncForm } from './editor/form'
 import { checkEmergencyDraft, discardEdits, writeEmergencyDraft } from './editor/draft'
 import { openEditorHistory, openInBlog, openFolder, doDelete } from './editor/article-actions'
@@ -87,6 +88,7 @@ export async function renderEditor(root: HTMLElement, path: string) {
     previewDirty: false,
     previewMode: readPreviewMode(),
     previewView: readPreviewView(),
+    fontSize: readEditorFontSize(),
     noteType: 'note',
     linkBlank: false,
     imageLayout: 'auto',
@@ -162,7 +164,10 @@ function buildShell(root: HTMLElement, state: EditorState) {
         el('div', { class: 'editor-drop-hint', id: 'editor-drop-hint', hidden: true }, [t('editor.dropHint')]),
         el('div', { class: 'editor-status' }, [
           el('span', { class: 'st-count', id: 'stat-count' }, [t('editor.charCount', { count: 0 })]),
-          el('span', { class: 'st-lines', id: 'stat-lines' }, [t('editor.lineCount', { count: 0 })]),
+          el('div', { class: 'editor-status-right' }, [
+            el('span', { class: 'st-lines', id: 'stat-lines' }, [t('editor.lineCount', { count: 0 })]),
+            createFontSizeControl(state),
+          ]),
         ]),
       ]),
       el('section', { class: 'editor-right', id: 'editor-right' }, [
@@ -216,6 +221,7 @@ function buildShell(root: HTMLElement, state: EditorState) {
 
   const mdEditor = document.querySelector('#md-editor') as HTMLTextAreaElement | null
   if (mdEditor) state.lineNumbers = attachLineNumbers(mdEditor)
+  applyEditorFontSize(state)
 
   bindForm(state)
 
