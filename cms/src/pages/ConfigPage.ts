@@ -417,6 +417,13 @@ export function buildSections(values: ConfigValues): SectionDef[] {
           type: 'bool',
           hint: t('config.pageReadingPrefsHint'),
         },
+        {
+          path: ['siteConfig', 'readingMemory', 'enable'],
+          label: t('config.pageReadingMemoryLabel'),
+          type: 'bool',
+          hint: t('config.pageReadingMemoryHint'),
+          detail: t('config.pageReadingMemoryDetail'),
+        },
       ],
     },
     {

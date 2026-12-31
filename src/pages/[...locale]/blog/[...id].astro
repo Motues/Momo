@@ -119,6 +119,8 @@ const specialFeatures = [
 const relatedPosts = siteConfig.relatedPosts?.enable === true
     ? await getRelatedPosts(entry, currentLang)
     : [];
+// 阅读进度记忆：默认关闭，开启后才会渲染「继续上次阅读」提示并记录进度
+const readingMemoryEnabled = siteConfig.readingMemory?.enable === true;
 ---
 <MainPageLayout
     title={pageTitle}
@@ -140,7 +142,7 @@ const relatedPosts = siteConfig.relatedPosts?.enable === true
     readingPage
 >
     <div class="mx-auto w-full max-w-[var(--page-width)] py-8 md:mt-0 mt-18">
-        <ReadingResume lang={currentLang} />
+        {readingMemoryEnabled && <ReadingResume lang={currentLang} />}
         <div class="mb-18 text-center">
             <h1 data-private-title={isPrivate ? '' : undefined} class="font-bold text-3xl mb-2 pt-10 text-[var(--text-color)]">{ displayTitle }</h1>
             <p class="flex flex-wrap items-center justify-center font-bold text-[var(--text-color-70)] mt-6">

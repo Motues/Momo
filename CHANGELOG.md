@@ -24,7 +24,7 @@
 - 新增 `pnpm momo check` 检查文章 frontmatter、slugId 唯一性、翻译覆盖、图片与链接、未引用图片及发行说明一致性；`pnpm momo audit --max-increase` 支持按基线检查体积增长预算。
 - 终端脚本与 CMS 界面支持中英文切换：终端可用 `pnpm momo lang` 或 `MOMO_LANG`，CMS 可在顶栏切换界面语言。
 - 移动端归档页新增分类筛选浮窗。
-- 文章页新增阅读进度记忆，再次打开文章时在页面底部弹出「继续上次阅读」提示（滑动超过一定距离自动隐藏，可跳转或选择不再显示），不干扰前进 / 后退滚动恢复。
+- 文章页新增阅读进度记忆：开启 `siteConfig.readingMemory.enable` 后记录阅读进度，再次打开文章时在页面底部弹出「继续上次阅读」提示（滑动超过一定距离自动隐藏，可跳转或选择不再显示），不干扰前进 / 后退滚动恢复；默认关闭。
 - Markdown 新增半透明主题色渐变高亮语法 `^^文字^^`，支持嵌套，CMS 预览同步支持且在工具栏下划线后新增高亮按钮。
 - CMS 首页新增近 52 周写作热力图（综合每日字数与文章数）以及宽屏下两列的最近文章布局。
 - CMS 配置页保存前新增逐行 diff 预览，并支持查看历史快照与一键回滚（回滚前自动备份当前配置）。
@@ -67,7 +67,7 @@
 - 新增 `pnpm test` 与 `pnpm check` 脚本，补充仓库与 CMS 的单元测试、类型检查与语法检查，并新增 `@astrojs/check` 开发依赖。
 - 移除未使用的 `ProfileConfig.links` 字段。
 - 同步更新 README、配置文档、设计文档与 Markdown 示例文章。
-- 本次未发布改动涉及配置文件 `src/config.ts`（新增 `relatedPosts`、`readingPrefs`、`analytics`，扩展 `imageCollage` 的 `style` / `stack` 并更新默认 favicon）、`astro.config.mjs`、`src/content.config.ts`（新增 `updatedDate`，`pubDate` 支持精确到秒）与 `src/i18n/`，覆盖后请按提示合并并运行 `pnpm install`。
+- 本次未发布改动涉及配置文件 `src/config.ts`（新增 `relatedPosts`、`readingPrefs`、`readingMemory`、`analytics`，扩展 `imageCollage` 的 `style` / `stack` 并更新默认 favicon）、`astro.config.mjs`、`src/content.config.ts`（新增 `updatedDate`，`pubDate` 支持精确到秒）与 `src/i18n/`，覆盖后请按提示合并并运行 `pnpm install`。
 
 ### English
 
@@ -89,7 +89,7 @@
 - Added `pnpm momo check` to validate post frontmatter, unique slugIds, translation coverage, images / links, unused images and release-note consistency; `pnpm momo audit --max-increase` adds a size-budget gate against a baseline.
 - Terminal scripts and the CMS UI now support Chinese and English: switch the terminal with `pnpm momo lang` or `MOMO_LANG`, and the CMS with the header language button.
 - Added a category filter popover to the mobile archive page.
-- Post pages now remember reading progress and show a bottom continue-reading toast on return (it hides after scrolling a short distance and offers Jump / Don't show again) without affecting back / forward scroll restoration.
+- Post pages now remember reading progress: enable `siteConfig.readingMemory.enable` to record progress and show a bottom continue-reading toast on return (it hides after scrolling a short distance and offers Jump / Don't show again) without affecting back / forward scroll restoration; off by default.
 - Markdown now supports translucent theme-colour gradient highlight syntax `^^text^^` with nesting, CMS preview support and a highlight button after underline in the CMS toolbar.
 - The CMS overview now has a 52-week writing heatmap (combining daily words and post counts) and a two-column recent-posts layout on wide screens.
 - The CMS config page now shows a line diff before saving and supports viewing / restoring config history snapshots, backing up the current config first.
@@ -132,7 +132,7 @@
 - Added `pnpm test` and `pnpm check` scripts with repository and CMS unit tests, type checking and syntax checks, plus a new `@astrojs/check` dev dependency.
 - Removed the unused `ProfileConfig.links` field.
 - Updated the README, config docs, design docs and Markdown example posts accordingly.
-- This unreleased batch touches `src/config.ts` (new `relatedPosts`, `readingPrefs` and `analytics`, extended `imageCollage.style` / `stack`, new default favicon), `astro.config.mjs`, `src/content.config.ts` (new `updatedDate`, `pubDate` with seconds) and `src/i18n/` — merge them as prompted after overwriting and run `pnpm install`.
+- This unreleased batch touches `src/config.ts` (new `relatedPosts`, `readingPrefs`, `readingMemory` and `analytics`, extended `imageCollage.style` / `stack`, new default favicon), `astro.config.mjs`, `src/content.config.ts` (new `updatedDate`, `pubDate` with seconds) and `src/i18n/` — merge them as prompted after overwriting and run `pnpm install`.
 
 ## [26.12.10]
 

@@ -22,6 +22,9 @@ export type SiteConfig = {
     readingPrefs?: {
         enable: boolean;
     };
+    readingMemory?: {
+        enable: boolean;
+    };
     externalLink?: {
         enable: boolean;
     };

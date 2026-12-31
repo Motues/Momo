@@ -42,6 +42,9 @@ export const siteConfig: SiteConfig = {
     readingPrefs: {
         enable: false // Show the reading preferences panel in the floating menu
     },
+    readingMemory: {
+        enable: false // Show the "continue reading" reminder on article pages and record reading progress; off by default
+    },
     externalLink: {
         // Show a confirmation dialog before leaving the site through an external link.
         // Links to subdomains of this site's own root domain (e.g. www.motues.top for momo.motues.top) are not intercepted.

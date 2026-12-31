@@ -93,6 +93,9 @@ export default {
   'config.pageRelatedPostsHint': '文章底部列出 3 篇同语言相关文章（排除草稿与私密文章），默认关闭',
   'config.pageReadingPrefsLabel': '阅读偏好面板 readingPrefs',
   'config.pageReadingPrefsHint': '在悬浮菜单中显示阅读设置（字号 / 行距 / 行宽 / 两端对齐 / 代码块自动换行），默认关闭',
+  'config.pageReadingMemoryLabel': '阅读记录提醒 readingMemory',
+  'config.pageReadingMemoryHint': '记录文章阅读进度，再次打开时在页面底部提示「继续上次阅读」，默认关闭',
+  'config.pageReadingMemoryDetail': '关闭后不记录阅读进度，也不显示提示；开启后滑动超过一定距离提示自动隐藏，可跳转或选择不再显示（需重新构建博客）',
 
   'config.externalSectionTitle': '外链提示',
   'config.externalSectionDesc': '点击站外链接时先弹窗确认「继续前往 / 留在本站」',

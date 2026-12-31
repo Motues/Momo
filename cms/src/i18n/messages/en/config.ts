@@ -95,6 +95,9 @@ const en: Record<keyof typeof zh, string> = {
   'config.pageRelatedPostsHint': 'List 3 same-language related posts at the bottom of posts (drafts and private posts excluded); off by default',
   'config.pageReadingPrefsLabel': 'Reading preferences panel',
   'config.pageReadingPrefsHint': 'Show reading settings (font size / line spacing / line width / justify / code wrap) in the floating menu; off by default',
+  'config.pageReadingMemoryLabel': 'Reading record reminder readingMemory',
+  'config.pageReadingMemoryHint': 'Remember reading progress and show a “continue reading” reminder at the bottom of the post when you return; off by default',
+  'config.pageReadingMemoryDetail': 'When off, no progress is recorded and no reminder is shown; when on, the reminder hides after scrolling a short distance and offers Jump / Don’t show again (rebuild the blog)',
 
   'config.externalSectionTitle': 'External link notice',
   'config.externalSectionDesc': 'Show a "Continue / Stay" confirmation before following external links',
